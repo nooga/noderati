@@ -74,3 +74,23 @@ fs.rmSync(base, { recursive: true });
 		}
 	}
 }
+
+// vm.measureMemory warns ExperimentalWarning once. Captured from Node v26.
+func TestMeasureMemoryExperimentalWarning(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "mm.js")
+	src := `const vm = require("vm");
+const warnings = [];
+const results = [];
+process.on("warning", (w) => warnings.push(w.name + ": " + w.message));
+vm.measureMemory({ execution: "eager" }).then((r) => results.push(typeof r.total.jsMemoryEstimate));
+vm.measureMemory({ mode: "detailed", execution: "eager" }).then((r) => results.push(Array.isArray(r.other)));
+process.on("exit", () => console.log(warnings.join("\n") + "\n" + results.join(" ")));
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "ExperimentalWarning: vm.measureMemory is an experimental feature and might change at any time\nnumber true\n"
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}

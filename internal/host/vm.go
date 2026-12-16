@@ -229,7 +229,13 @@ export function createScript(code, options) {
   return new vm.Script(code, options);
 }
 
+// As Node's emitExperimentalWarning("vm.measureMemory"): once.
+let warnedMeasureMemory = false;
 export function measureMemory(options = {}) {
+  if (!warnedMeasureMemory) {
+    warnedMeasureMemory = true;
+    process.emitWarning("vm.measureMemory is an experimental feature and might change at any time", "ExperimentalWarning");
+  }
   if (options === null || typeof options !== "object") throw invalidArgType("options", "of type object", options);
   const { mode = "summary", execution = "default" } = options;
   if (mode !== "summary" && mode !== "detailed") {
