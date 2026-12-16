@@ -401,6 +401,9 @@ func (s *h2Session) headerBlockFits(st *h2Stream, typ byte, fields []hpack.Heade
 func (s *h2Session) encodeHeaders(fields []hpack.HeaderField) []byte {
 	s.encBuf.Reset()
 	for _, f := range fields {
+		if f.Name == "cookie" && len(f.Value) < 20 {
+			f.Sensitive = true // nghttp2 never indexes short cookies
+		}
 		_ = s.enc.WriteField(f)
 	}
 	return append([]byte(nil), s.encBuf.Bytes()...)

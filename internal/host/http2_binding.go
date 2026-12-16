@@ -277,12 +277,25 @@ func parseNgHeaders(v vm.Value) []hpack.HeaderField {
 	if s == "" {
 		return nil
 	}
-	parts := strings.Split(s, "\x00")
+	// name \0 value \0 flag-byte, repeated: the flag is one raw char
+	// (NGHTTP2_NV_FLAG_NONE is itself \0), not a \0-terminated field
 	var out []hpack.HeaderField
-	for i := 0; i+2 < len(parts)+1 && i+1 < len(parts); i += 3 {
-		f := hpack.HeaderField{Name: toLatin1(parts[i]), Value: toLatin1(parts[i+1])}
-		if i+2 < len(parts) && len(parts[i+2]) > 0 && parts[i+2][0] == 1 {
-			f.Sensitive = true
+	for len(s) > 0 {
+		i := strings.IndexByte(s, 0)
+		if i < 0 {
+			break
+		}
+		name := s[:i]
+		s = s[i+1:]
+		j := strings.IndexByte(s, 0)
+		if j < 0 {
+			break
+		}
+		f := hpack.HeaderField{Name: toLatin1(name), Value: toLatin1(s[:j])}
+		s = s[j+1:]
+		if len(s) > 0 {
+			f.Sensitive = s[0] == 1
+			s = s[1:]
 		}
 		out = append(out, f)
 	}
