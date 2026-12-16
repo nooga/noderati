@@ -20,6 +20,12 @@ func TestChildProcessValidationMatchesNode(t *testing.T) {
 	compareWithNodeOutput(t, "testdata/cpvalidate")
 }
 
+// http: ClientRequest and Agent options, a path set later, and the
+// server response's header, status and body methods.
+func TestHTTPValidationMatchesNode(t *testing.T) {
+	compareWithNodeOutput(t, "testdata/httpvalidate")
+}
+
 // compareWithNodeOutput runs dir/cases.mjs and compares its completion
 // value line by line with dir/want.txt, the script's output under Node.
 func compareWithNodeOutput(t *testing.T, dir string) {

@@ -198,7 +198,9 @@ func TestHTTPServerFlushHeadersAfterEnd(t *testing.T) {
 			const server = http.createServer((req, res) => {
 				res.end("done");
 				res.flushHeaders();
-				res.writeHead(500);
+				// Node throws here (headers went out with end); what
+				// matters is that the Go side does not panic.
+				try { res.writeHead(500); result = "no throw"; } catch (e) { if (e.code !== "ERR_HTTP_HEADERS_SENT") result = String(e); }
 			});
 			server.listen(0, () => {
 				const port = server.address().port;

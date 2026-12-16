@@ -15,6 +15,8 @@ package host
 
 const httpShim = `import EventEmitter from "events";
 import { callableClass } from "noderati-internal:legacy";
+import { codes as C } from "noderati-internal:errors";
+import * as V from "noderati-internal:validators";
 import { channel as dcChannel } from "diagnostics_channel";
 const onClientRequestCreatedChannel = dcChannel("http.client.request.created");
 const onClientRequestStartChannel = dcChannel("http.client.request.start");
@@ -25,6 +27,7 @@ const onResponseCreatedChannel = dcChannel("http.server.response.created");
 const onResponseFinishChannel = dcChannel("http.server.response.finish");
 const serverDiagnostics = {
   responseCreated(request, response) {
+    guardServerResponse(response);
     if (onResponseCreatedChannel.hasSubscribers) onResponseCreatedChannel.publish({ request, response });
   },
   requestStart(request, response, socket, server) {
@@ -74,6 +77,85 @@ function validateHeaderValue(name, value) {
     }
   }
 }
+// guardServerResponse puts Node's argument and state checks
+// (_http_outgoing.js, _http_server.js) in front of a Go server
+// response's own header and body methods.
+function validateChunk(chunk) {
+  if (chunk === null) throw new C.ERR_STREAM_NULL_VALUES();
+  if (typeof chunk !== "string" && !(chunk instanceof Uint8Array)) {
+    throw new C.ERR_INVALID_ARG_TYPE("chunk", ["string", "Buffer", "Uint8Array"], chunk);
+  }
+}
+function guardServerResponse(res) {
+  const native = {
+    setHeader: res.setHeader, appendHeader: res.appendHeader, removeHeader: res.removeHeader,
+    write: res.write, end: res.end, writeHead: res.writeHead,
+  };
+  Object.assign(res, {
+    setHeader(name, value) {
+      if (this.headersSent) throw headersSentError("set");
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+      return native.setHeader.call(this, name, value);
+    },
+    appendHeader(name, value) {
+      if (this.headersSent) throw headersSentError("append");
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+      return native.appendHeader.call(this, name, value);
+    },
+    removeHeader(name) {
+      validateString(name, "name");
+      if (this.headersSent) throw headersSentError("remove");
+      return native.removeHeader.call(this, name);
+    },
+    write(chunk, encoding, cb) {
+      validateChunk(chunk);
+      return native.write.apply(this, arguments);
+    },
+    end(chunk, encoding, cb) {
+      if (typeof chunk !== "function" && chunk && !this.writableEnded) validateChunk(chunk);
+      return native.end.apply(this, arguments);
+    },
+    writeHead(statusCode, reason, obj) {
+      if (this.headersSent) throw headersSentError("write");
+      const original = statusCode;
+      statusCode |= 0;
+      if (statusCode < 100 || statusCode > 999) throw new C.ERR_HTTP_INVALID_STATUS_CODE(original);
+      const message = typeof reason === "string" ? reason : (this.statusMessage || STATUS_CODES[statusCode] || "unknown");
+      if (typeof reason !== "string") obj ??= reason;
+      if (Array.isArray(obj)) {
+        if (obj.length % 2 !== 0) throw new C.ERR_INVALID_ARG_VALUE("headers", obj);
+        for (let n = 0; n < obj.length; n += 2) {
+          if (obj[n]) {
+            validateHeaderName(obj[n]);
+            validateHeaderValue(obj[n], obj[n + 1]);
+          }
+        }
+        // The Go writeHead takes an object; repeated names append.
+        const headers = {};
+        for (let n = 0; n < obj.length; n += 2) {
+          if (!obj[n]) continue;
+          const v = obj[n + 1];
+          if (headers[obj[n]] === undefined) headers[obj[n]] = v;
+          else headers[obj[n]] = [].concat(headers[obj[n]], v);
+        }
+        obj = headers;
+      } else if (obj) {
+        for (const k of Object.keys(obj)) {
+          if (k) {
+            validateHeaderName(k);
+            validateHeaderValue(k, obj[k]);
+          }
+        }
+      }
+      if (headerCharRegex.test(message)) throw new C.ERR_INVALID_CHAR("statusMessage");
+      return typeof reason === "string" ? native.writeHead.call(this, statusCode, reason, obj)
+        : native.writeHead.call(this, statusCode, obj);
+    },
+  });
+}
+
 function headersSentError(op) {
   return makeErr(Error, "ERR_HTTP_HEADERS_SENT", "Cannot " + op + " headers after they are sent to the client");
 }
@@ -227,8 +309,11 @@ class Agent extends EventEmitter {
     this.maxSockets = this.options.maxSockets || Agent.defaultMaxSockets;
     this.maxFreeSockets = this.options.maxFreeSockets || 256;
     this.scheduling = this.options.scheduling || "lifo";
-    this.maxTotalSockets = this.options.maxTotalSockets ?? Infinity;
+    this.maxTotalSockets = this.options.maxTotalSockets;
     this.totalSocketCount = 0;
+    V.validateOneOf(this.scheduling, "scheduling", ["fifo", "lifo"]);
+    if (this.maxTotalSockets !== undefined) V.validateNumber(this.maxTotalSockets, "maxTotalSockets", 1);
+    else this.maxTotalSockets = Infinity;
     Object.defineProperty(this, "_native", { value: new NativeAgent({ keepAlive: this.keepAlive }), enumerable: false });
   }
   getName(options = {}) {
@@ -326,6 +411,29 @@ function urlToHttpOptions(url) {
 
 const INVALID_PATH_REGEX = /[^!-ÿ]/;
 const kNative = Symbol("native");
+const kPath = Symbol("kPath");
+const TIMEOUT_MAX = 2 ** 31 - 1;
+
+function validateHost(host, name) {
+  if (host !== null && host !== undefined && typeof host !== "string") {
+    throw new C.ERR_INVALID_ARG_TYPE("options." + name, ["string", "undefined", "null"], host);
+  }
+  return host;
+}
+
+// internal/timers' getTimerDuration.
+function getTimerDuration(msecs, name) {
+  V.validateNumber(msecs, name);
+  if (msecs < 0 || !Number.isFinite(msecs)) {
+    throw new C.ERR_OUT_OF_RANGE(name, "a non-negative finite number", msecs);
+  }
+  if (msecs > TIMEOUT_MAX) {
+    process.emitWarning(msecs + " does not fit into a 32-bit signed integer." +
+      "\nTimer duration was truncated to " + TIMEOUT_MAX + ".", "TimeoutOverflowWarning");
+    return TIMEOUT_MAX;
+  }
+  return msecs;
+}
 
 function hangUp() {
   const e = makeErr(Error, "ECONNRESET", "socket hang up");
@@ -372,10 +480,10 @@ class ClientRequest extends OutgoingMessage {
     }
     const defaultPort = options.defaultPort || (this.agent && this.agent.defaultPort);
     const port = options.port = options.port || defaultPort || 80;
-    const host = options.host = (typeof options.hostname === "string" && options.hostname) || (typeof options.host === "string" && options.host) || "localhost";
+    const host = options.host = validateHost(options.hostname, "hostname") || validateHost(options.host, "host") || "localhost";
     const setHost = options.setHost === undefined || Boolean(options.setHost);
     this.socketPath = options.socketPath;
-    if (options.timeout !== undefined) this.timeout = options.timeout;
+    if (options.timeout !== undefined) this.timeout = getTimerDuration(options.timeout, "timeout");
     let method = options.method;
     const methodIsString = typeof method === "string";
     if (method !== null && method !== undefined && !methodIsString) throw ERR_INVALID_ARG_TYPE("options.method", "string", method);
@@ -385,10 +493,20 @@ class ClientRequest extends OutgoingMessage {
     } else {
       method = this.method = "GET";
     }
+    if (options.maxHeaderSize !== undefined) V.validateInteger(options.maxHeaderSize, "maxHeaderSize", 0);
     this.maxHeaderSize = options.maxHeaderSize;
+    if (options.insecureHTTPParser !== undefined) V.validateBoolean(options.insecureHTTPParser, "options.insecureHTTPParser");
     this.insecureHTTPParser = options.insecureHTTPParser;
+    if (options.httpValidation !== undefined) {
+      V.validateOneOf(options.httpValidation, "options.httpValidation", ["strict", "relaxed", "insecure"]);
+      if (options.insecureHTTPParser !== undefined) {
+        throw new C.ERR_INVALID_ARG_VALUE("options.httpValidation", options.httpValidation,
+          "cannot be used together with options.insecureHTTPParser");
+      }
+    }
+    if (options.joinDuplicateHeaders !== undefined) V.validateBoolean(options.joinDuplicateHeaders, "options.joinDuplicateHeaders");
     this.joinDuplicateHeaders = options.joinDuplicateHeaders;
-    this.path = options.path || "/";
+    this[kPath] = options.path || "/";
     if (cb) this.once("response", cb);
     this.useChunkedEncodingByDefault = !(method === "GET" || method === "HEAD" || method === "DELETE" || method === "OPTIONS" || method === "TRACE" || method === "CONNECT");
     this._ended = false;
@@ -428,6 +546,11 @@ class ClientRequest extends OutgoingMessage {
       }
     } else {
       for (let i = 0; i + 1 < options.headers.length; i += 2) this.appendHeader(options.headers[i], options.headers[i + 1]);
+    }
+    // Node's Agent#addRequest (calculateServerName) checks a Host header.
+    if (this.agent && !options.servername) {
+      const hostHeader = this.getHeader("host");
+      if (hostHeader) V.validateString(hostHeader, "options.headers.host");
     }
     this._options = options;
     this[kNative] = null;
@@ -581,6 +704,8 @@ class ClientRequest extends OutgoingMessage {
   onSocket(socket) {}
   clearTimeout(cb) { this.setTimeout(0, cb); }
   setTimeout(msecs, callback) {
+    if (this._ended) return this;
+    msecs = getTimerDuration(msecs, "msecs");
     if (callback) this.once("timeout", callback);
     this._sock.setTimeout(msecs);
     return this;
@@ -747,6 +872,18 @@ Object.defineProperty(OutgoingMessage, "name", { value: "OutgoingMessage", confi
 Object.defineProperty(Agent, "name", { value: "Agent", configurable: true });
 Object.defineProperty(ClientSocket, "name", { value: "ClientSocket", configurable: true });
 Object.defineProperty(ClientRequest, "name", { value: "ClientRequest", configurable: true });
+// A path set after construction is checked as Node does, so it cannot
+// smuggle CR/LF into the request line.
+Object.defineProperty(ClientRequest.prototype, "path", {
+  get() { return this[kPath]; },
+  set(value) {
+    const path = String(value);
+    if (INVALID_PATH_REGEX.test(path)) throw new C.ERR_UNESCAPED_CHARACTERS("Request path");
+    this[kPath] = path;
+  },
+  configurable: true,
+  enumerable: true,
+});
 Object.defineProperty(Server, "name", { value: "Server", configurable: true });
 // Node's http constructors are functions: callable without new.
 Agent = callableClass(Agent);

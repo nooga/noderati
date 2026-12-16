@@ -1,0 +1,39 @@
+agent maxTotalSockets str TypeError|ERR_INVALID_ARG_TYPE|The "maxTotalSockets" argument must be of type number. Received type string ('test')
+agent maxTotalSockets 0 RangeError|ERR_OUT_OF_RANGE|The value of "maxTotalSockets" is out of range. It must be >= 1. Received 0
+agent scheduling TypeError|ERR_INVALID_ARG_VALUE|The argument 'scheduling' must be one of: 'fifo', 'lifo'. Received 'x'
+insecureHTTPParser TypeError|ERR_INVALID_ARG_TYPE|The "options.insecureHTTPParser" property must be of type boolean. Received type string ('x')
+httpValidation TypeError|ERR_INVALID_ARG_VALUE|The property 'options.httpValidation' must be one of: 'strict', 'relaxed', 'insecure'. Received 'x'
+httpValidation+insecure TypeError|ERR_INVALID_ARG_VALUE|The property 'options.httpValidation' cannot be used together with options.insecureHTTPParser. Received 'strict'
+joinDuplicateHeaders TypeError|ERR_INVALID_ARG_TYPE|The "options.joinDuplicateHeaders" property must be of type boolean. Received type number (1)
+maxHeaderSize RangeError|ERR_OUT_OF_RANGE|The value of "maxHeaderSize" is out of range. It must be >= 0 && <= 9007199254740991. Received -1
+timeout str TypeError|ERR_INVALID_ARG_TYPE|The "timeout" argument must be of type number. Received type string ('1')
+timeout neg RangeError|ERR_OUT_OF_RANGE|The value of "timeout" is out of range. It must be a non-negative finite number. Received -1
+hostname obj TypeError|ERR_INVALID_ARG_TYPE|The "options.hostname" property must be of type string or one of undefined or null. Received an instance of Object
+host arr TypeError|ERR_INVALID_ARG_TYPE|The "options.host" property must be of type string or one of undefined or null. Received an instance of Array
+method num TypeError|ERR_INVALID_ARG_TYPE|The "options.method" property must be of type string. Received type number (1)
+method token TypeError|ERR_INVALID_HTTP_TOKEN|Method must be a valid HTTP token ["G T"]
+path bad TypeError|ERR_UNESCAPED_CHARACTERS|Request path contains unescaped characters
+path now /ok
+path set TypeError|ERR_UNESCAPED_CHARACTERS|Request path contains unescaped characters
+setTimeout str TypeError|ERR_INVALID_ARG_TYPE|The "msecs" argument must be of type number. Received type string ('x')
+write array TypeError|ERR_INVALID_ARG_TYPE|The "chunk" argument must be of type string or an instance of Buffer or Uint8Array. Received an instance of Array
+write null TypeError|ERR_STREAM_NULL_VALUES|May not write null values to stream
+write num TypeError|ERR_INVALID_ARG_TYPE|The "chunk" argument must be of type string or an instance of Buffer or Uint8Array. Received type number (1)
+setHeader bad name TypeError|ERR_INVALID_HTTP_TOKEN|Header name must be a valid HTTP token ["a b"]
+setHeader undefined TypeError|ERR_HTTP_INVALID_HEADER_VALUE|Invalid value "undefined" for header "foo"
+setHeader crlf TypeError|ERR_INVALID_CHAR|Invalid character in header content ["Location"]
+appendHeader crlf TypeError|ERR_INVALID_CHAR|Invalid character in header content ["foo"]
+removeHeader num TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (1)
+writeHead code RangeError|ERR_HTTP_INVALID_STATUS_CODE|Invalid status code: 99
+writeHead code big RangeError|ERR_HTTP_INVALID_STATUS_CODE|Invalid status code: 1000
+writeHead name TypeError|ERR_INVALID_HTTP_TOKEN|Header name must be a valid HTTP token ["a b"]
+writeHead undefined TypeError|ERR_HTTP_INVALID_HEADER_VALUE|Invalid value "undefined" for header "foo"
+writeHead odd array TypeError|ERR_INVALID_ARG_VALUE|The argument 'headers' is invalid. Received [ 'a' ]
+writeHead reason TypeError|ERR_INVALID_CHAR|Invalid character in statusMessage
+writeHead ok ok
+writeHead again Error|ERR_HTTP_HEADERS_SENT|Cannot write headers after they are sent to the client
+setHeader sent Error|ERR_HTTP_HEADERS_SENT|Cannot set headers after they are sent to the client
+removeHeader sent Error|ERR_HTTP_HEADERS_SENT|Cannot remove headers after they are sent to the client
+appendHeader sent Error|ERR_HTTP_HEADERS_SENT|Cannot append headers after they are sent to the client
+status 201 "1, 2" 3
+body done
