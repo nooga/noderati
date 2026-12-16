@@ -1,8 +1,10 @@
 package host
 
 const childProcessShim = `import { Buffer } from "node:buffer";
+import { callableClass } from "noderati-internal:legacy";
 import { promisify } from "node:util";
 import EventEmitter from "node:events";
+import { Readable, Writable } from "node:stream";
 import { channel as dcChannel, tracingChannel as dcTracingChannel } from "diagnostics_channel";
 const childProcessChannel = dcChannel("child_process");
 const childProcessSpawn = dcTracingChannel("child_process.spawn");
@@ -100,6 +102,7 @@ export class ChildProcess extends EventEmitter {
     this.spawnfile = options.file;
     if (childProcessSpawn.hasSubscribers) childProcessSpawn.start.publish({ process: this, options });
     const error = globalThis.__noderatiSpawn(options.file, args.slice(1).map(String), opts, this);
+    adoptStdio(this);
     this.spawnargs = args.map(String);
     this._handle = this.pid === undefined ? null : { pid: this.pid };
     if (childProcessSpawn.hasSubscribers) {
@@ -126,7 +129,59 @@ function asChildProcess(child) {
   if (child && typeof child === "object" && Object.getPrototypeOf(child) !== ChildProcess.prototype) {
     Object.setPrototypeOf(child, ChildProcess.prototype);
   }
+  adoptStdio(child);
   return child;
+}
+
+// adoptStdio puts real stream.Readable/Writable objects in front of the
+// Go pipe emitters on child.stdin/stdout/stderr (and child.stdio), so
+// the child's stdio has Node's stream semantics: readableEnded,
+// 'close' after 'end', finished(), async iteration, pipe() backpressure.
+// Packages such as execa wait on exactly those.
+function adoptReadable(fake) {
+  if (fake === null || typeof fake !== "object" || fake instanceof Readable) return fake;
+  const r = new Readable({ read() {} });
+  fake.on("data", (chunk) => r.push(chunk));
+  fake.on("end", () => r.push(null));
+  fake.on("error", (e) => r.destroy(typeof e === "string" ? new Error(e) : e));
+  return r;
+}
+function adoptWritable(fake) {
+  if (fake === null || typeof fake !== "object" || fake instanceof Writable) return fake;
+  const w = new Writable({
+    write(chunk, encoding, cb) {
+      fake.write(chunk);
+      cb();
+    },
+    final(cb) {
+      fake.end();
+      cb();
+    },
+  });
+  if (typeof fake.on === "function") fake.on("error", (e) => w.destroy(typeof e === "string" ? new Error(e) : e));
+  return w;
+}
+function adoptStdio(child) {
+  if (child === null || typeof child !== "object" || child.__noderatiStdioAdopted) return;
+  Object.defineProperty(child, "__noderatiStdioAdopted", { value: true });
+  const stdio = Array.isArray(child.stdio) ? child.stdio : null;
+  const stdin = adoptWritable(child.stdin);
+  const stdout = adoptReadable(child.stdout);
+  const stderr = adoptReadable(child.stderr);
+  child.stdin = stdin ?? null;
+  child.stdout = stdout ?? null;
+  child.stderr = stderr ?? null;
+  // Node's onexit: the child's stdin goes away with the child.
+  if (stdin && typeof child.once === "function") {
+    child.once("exit", () => {
+      if (!stdin.destroyed) stdin.destroy();
+    });
+  }
+  if (stdio) {
+    stdio[0] = child.stdin;
+    stdio[1] = child.stdout;
+    stdio[2] = child.stderr;
+  }
 }
 
 export function spawn(file, args, spawnOptions) {
@@ -141,6 +196,7 @@ export function spawn(file, args, spawnOptions) {
   child.spawnfile = n.file;
   if (childProcessSpawn.hasSubscribers) childProcessSpawn.start.publish({ process: child, options });
   const error = globalThis.__noderatiSpawn(n.file, n.args, n.options, child);
+  adoptStdio(child);
   child.spawnargs = options.args.map(String);
   if (childProcessSpawn.hasSubscribers) {
     if (error !== undefined) childProcessSpawn.error.publish({ process: child, error });
@@ -390,6 +446,9 @@ export function fork(modulePath, args, options) {
   const argv = [...execArgv, modulePath, ...args.map(String)];
   return asChildProcess(globalThis.__noderatiFork(execPath, argv, options));
 }
+
+// Node's ChildProcess is a function: callable without new.
+ChildProcess = callableClass(ChildProcess);
 
 export default { ChildProcess, spawn, spawnSync, fork, exec, execSync, execFile, execFileSync };
 `

@@ -447,6 +447,9 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 		return child, false
 	}
 	child.SetOwn("pid", vm.IntegerValue(int32(cmd.Process.Pid)))
+	// Node emits 'spawn' once the process has started, before any
+	// output or exit event.
+	scheduleEmit(vmInst, child, "spawn")
 
 	// cmd.Wait() must not run concurrently with the pipe reads below - Go's
 	// own StdoutPipe/StderrPipe docs say so explicitly ("it is incorrect to
