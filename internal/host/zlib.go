@@ -57,6 +57,7 @@ func installZlibNatives(p *driver.Paserati) {
 }
 
 const zlibShim = `import Stream from "stream";
+import { callableClass } from "noderati-internal:legacy";
 
 const Transform = Stream.Transform;
 const __zlibHandle = globalThis.__noderatiZlibHandle;
@@ -537,6 +538,24 @@ function asyncFn(Ctor) {
     return zlibBuffer(new Ctor(opts), buffer, callback);
   };
 }
+
+// Node's zlib classes are functions: callable without new, which is
+// deprecated (DEP0184, warned once).
+let warnedNoNew = false;
+function warnNoNew(C) {
+  if (warnedNoNew) return;
+  warnedNoNew = true;
+  process.emitWarning(` + "`" + `Instantiating ${C.name} without the 'new' keyword has been deprecated.` + "`" + `, "DeprecationWarning", "DEP0184");
+}
+Deflate = callableClass(Deflate, undefined, warnNoNew);
+Inflate = callableClass(Inflate, undefined, warnNoNew);
+Gzip = callableClass(Gzip, undefined, warnNoNew);
+Gunzip = callableClass(Gunzip, undefined, warnNoNew);
+DeflateRaw = callableClass(DeflateRaw, undefined, warnNoNew);
+InflateRaw = callableClass(InflateRaw, undefined, warnNoNew);
+Unzip = callableClass(Unzip, undefined, warnNoNew);
+BrotliCompress = callableClass(BrotliCompress, undefined, warnNoNew);
+BrotliDecompress = callableClass(BrotliDecompress, undefined, warnNoNew);
 
 const deflate = asyncFn(Deflate), deflateSync = syncFn(Deflate);
 const gzip = asyncFn(Gzip), gzipSync = syncFn(Gzip);

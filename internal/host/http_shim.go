@@ -14,6 +14,7 @@ package host
 // without it.
 
 const httpShim = `import EventEmitter from "events";
+import { callableClass } from "noderati-internal:legacy";
 import { channel as dcChannel } from "diagnostics_channel";
 const onClientRequestCreatedChannel = dcChannel("http.client.request.created");
 const onClientRequestStartChannel = dcChannel("http.client.request.start");
@@ -740,6 +741,13 @@ Object.defineProperty(Agent, "name", { value: "Agent", configurable: true });
 Object.defineProperty(ClientSocket, "name", { value: "ClientSocket", configurable: true });
 Object.defineProperty(ClientRequest, "name", { value: "ClientRequest", configurable: true });
 Object.defineProperty(Server, "name", { value: "Server", configurable: true });
+// Node's http constructors are functions: callable without new.
+Agent = callableClass(Agent);
+ClientRequest = callableClass(ClientRequest);
+IncomingMessage = callableClass(IncomingMessage);
+OutgoingMessage = callableClass(OutgoingMessage);
+Server = callableClass(Server);
+ServerResponse = callableClass(ServerResponse);
 
 globalThis.__noderatiHTTPInternals = { ClientRequest, Agent, Server, urlToHttpOptions };
 Object.defineProperty(globalThis, "__noderatiHTTPInternals", { enumerable: false });
@@ -757,6 +765,7 @@ export default {
 `
 
 const httpsShim = `import http from "http";
+import { callableClass } from "noderati-internal:legacy";
 import tls from "tls";
 
 const H = globalThis.__noderatiHTTPInternals;
@@ -852,6 +861,8 @@ Object.setPrototypeOf(Server.prototype, tls.Server.prototype);
 
 Object.defineProperty(Agent, "name", { value: "Agent", configurable: true });
 Object.defineProperty(Server, "name", { value: "Server", configurable: true });
+Agent = callableClass(Agent);
+Server = callableClass(Server);
 
 function createServer(options, requestListener) {
   return new Server(options, requestListener);

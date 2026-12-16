@@ -31,6 +31,12 @@ var ansiControlSequenceRe = regexp.MustCompile(
 // worth fixing upstream in its own right (filed), worked around here
 // directly since util.inherits needs it now.
 func functionPrototype(vmInst *vm.VM, v vm.Value) (vm.Value, error) {
+	// A class keeps its prototype as a real property, and
+	// GetOrCreatePrototypeWithVM on a class closure hands back a fresh
+	// object instead of it: prefer the property when it is there.
+	if p, err := vmInst.GetProperty(v, "prototype"); err == nil && (p.IsObject() || p.Type() == vm.TypeNull) {
+		return p, nil
+	}
 	switch v.Type() {
 	case vm.TypeClosure:
 		return v.AsClosure().Fn.GetOrCreatePrototypeWithVM(vmInst), nil

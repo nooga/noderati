@@ -5,6 +5,7 @@ package host
 // EventEmitter over a native listening handle), with the libuv handle
 // replaced by net.go's binding. See net.go for the handle contract.
 const netShim = `import EventEmitter from "events";
+import { callableClass } from "noderati-internal:legacy";
 import * as __stream from "stream";
 import dns from "dns";
 import { channel as dcChannel, tracingChannel as dcTracingChannel } from "diagnostics_channel";
@@ -1264,7 +1265,7 @@ class BlockList {
   }
 }
 
-const Stream = Socket;
+let Stream = Socket;
 const createConnection = connect;
 const _normalizeArgs = normalizeArgs;
 
@@ -1275,6 +1276,10 @@ Object.defineProperty(Socket, "name", { value: "Socket", configurable: true });
 Object.defineProperty(Server, "name", { value: "Server", configurable: true });
 Object.defineProperty(BlockList, "name", { value: "BlockList", configurable: true });
 Object.defineProperty(SocketAddress, "name", { value: "SocketAddress", configurable: true });
+// Node's net.Server and net.Socket are functions: callable without new.
+Socket = callableClass(Socket);
+Stream = Socket;
+Server = callableClass(Server);
 
 globalThis.__noderatiNetInternals = {
   errnoException, exceptionWithHostPort, uvExceptionWithHostPort, makeErr, validatePort, ERR_INVALID_ARG_TYPE,

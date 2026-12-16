@@ -26,17 +26,29 @@
 //
 // onCall, when given, runs on every call without `new` (zlib uses it for
 // its DEP0184 deprecation warning).
+//
+// Instances are made with `new C(...)`, then moved to new.target's
+// prototype for a subclass, not with Reflect.construct: under it paserati
+// runs Number()/String()/Boolean() as constructors for the whole call
+// (nooga/paserati#765), so `Number(url.port)` in C's body would yield a
+// wrapper object.
 export function callableClass(C, init, onCall) {
   const X = function(...args) {
-    if (new.target !== undefined) return Reflect.construct(C, args, new.target);
+    if (new.target !== undefined) {
+      const inst = new C(...args);
+      if (new.target !== X && new.target.prototype !== C.prototype) {
+        Object.setPrototypeOf(inst, new.target.prototype);
+      }
+      return inst;
+    }
     if (onCall !== undefined) onCall(C);
     if (init !== undefined) return init.apply(this, args);
     if (this !== null && typeof this === "object" && this instanceof C) {
-      const inst = Reflect.construct(C, args, this.constructor);
+      const inst = new C(...args);
       Object.defineProperties(this, Object.getOwnPropertyDescriptors(inst));
       return undefined;
     }
-    return Reflect.construct(C, args);
+    return new C(...args);
   };
   Object.defineProperty(X, "name", { value: C.name, configurable: true });
   Object.defineProperty(X, "length", { value: C.length, configurable: true });

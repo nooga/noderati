@@ -5,6 +5,7 @@ package host
 // the native handle, see tls.go's startTLS), tls.Server extends
 // net.Server and wraps each accepted socket.
 const tlsShim = `import net from "net";
+import { callableClass } from "noderati-internal:legacy";
 import { Buffer } from "buffer";
 
 const I = globalThis.__noderatiNetInternals;
@@ -713,6 +714,10 @@ function createServer(options, listener) {
 Object.defineProperty(TLSSocket, "name", { value: "TLSSocket", configurable: true });
 Object.defineProperty(Server, "name", { value: "Server", configurable: true });
 Object.defineProperty(SecureContext, "name", { value: "SecureContext", configurable: true });
+// Node's tls constructors are functions: callable without new.
+SecureContext = callableClass(SecureContext);
+TLSSocket = callableClass(TLSSocket);
+Server = callableClass(Server);
 
 const tlsModule = {
   CLIENT_RENEG_LIMIT, CLIENT_RENEG_WINDOW,

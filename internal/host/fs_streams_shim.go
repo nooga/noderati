@@ -7,7 +7,8 @@ package host
 // that wait for it, and destroy() during the open closes the fd once it
 // arrives. `fd` may be a number or a fs/promises FileHandle; `fs` may
 // supply replacement open/read/write/writev/close/fsync implementations.
-const fsStreamsShim = `import fs, { ReadStream as RSForward, FileReadStream as FRSForward, WriteStream as WSForward, FileWriteStream as FWSForward } from "fs";
+const fsStreamsShim = `import { callableClass } from "noderati-internal:legacy";
+import fs, { ReadStream as RSForward, FileReadStream as FRSForward, WriteStream as WSForward, FileWriteStream as FWSForward } from "fs";
 import { Readable, Writable } from "stream";
 import { createInterface } from "readline";
 
@@ -342,6 +343,10 @@ function linkLazyClass(cls, ...forwards) {
 }
 linkLazyClass(ReadStream, RSForward, FRSForward);
 linkLazyClass(WriteStream, WSForward, FWSForward);
+// Node's fs.ReadStream and fs.WriteStream are functions: callable
+// without new.
+ReadStream = callableClass(ReadStream);
+WriteStream = callableClass(WriteStream);
 
 export const FileReadStream = ReadStream;
 export const FileWriteStream = WriteStream;

@@ -11,6 +11,7 @@ package host
 // sequences. Both modules live here so readline.promises needs no import
 // cycle.
 const readlineShim = `import { EventEmitter } from "node:events";
+import { callableClass } from "noderati-internal:legacy";
 import { StringDecoder } from "node:string_decoder";
 
 const CSI = "\x1b[";
@@ -391,6 +392,8 @@ class Readline {
 }
 
 const promises = { Interface: PromisesInterface, Readline, createInterface: createPromisesInterface };
+// Node's readline.Interface is a function: callable without new.
+Interface = callableClass(Interface);
 
 export { createInterface, emitKeypressEvents, Interface, clearLine, clearScreenDown, cursorTo, moveCursor, promises };
 export default { createInterface, emitKeypressEvents, Interface, clearLine, clearScreenDown, cursorTo, moveCursor, promises };
