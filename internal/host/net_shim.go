@@ -1280,6 +1280,8 @@ globalThis.__noderatiNetInternals = {
   errnoException, exceptionWithHostPort, uvExceptionWithHostPort, makeErr, validatePort, ERR_INVALID_ARG_TYPE,
   ERR_INVALID_ARG_VALUE, validateString, validateFunction, validateBoolean, validateNumber, validateInt32,
   validateAbortSignal, abortError, kOwner, normalizedArgsSymbol, normalizeArgs, onconnection, describe,
+  // wraps a Go-attached handle (an HTTP upgrade's hijacked conn) as a Socket
+  wrapHandle: (handle) => new Socket({ handle, readable: true, writable: true }),
 };
 Object.defineProperty(globalThis, "__noderatiNetInternals", { enumerable: false });
 

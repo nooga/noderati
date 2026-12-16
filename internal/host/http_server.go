@@ -475,6 +475,9 @@ func (s *httpServerState) handleRequest(w http.ResponseWriter, r *http.Request) 
 	sockSelf := vm.NewValueFromPlainObject(sockObj)
 
 	reqObj, reqSelf := buildServerIncomingMessage(vmInst, r, sockSelf)
+	if isUpgradeRequest(r) && s.handleUpgrade(w, r, reqObj, reqSelf) {
+		return
+	}
 	writeCh := make(chan srvWriteItem, 64)
 	resObj, resSelf := buildServerResponse(vmInst, sockSelf, writeCh)
 
@@ -486,7 +489,27 @@ func (s *httpServerState) handleRequest(w http.ResponseWriter, r *http.Request) 
 
 	go pumpServerRequestBody(vmInst, r, reqObj)
 
-	for item := range writeCh {
+	for {
+		var item srvWriteItem
+		var open bool
+		select {
+		case item, open = <-writeCh:
+		case <-r.Context().Done():
+			// the client went away before end(): Node closes the
+			// response; returning lets server.close() finish
+			go func() {
+				for range writeCh {
+				}
+			}()
+			rt.ScheduleNextTick(func() {
+				emitOnObject(vmInst, reqObj, "aborted")
+				emitOnObject(vmInst, resObj, "close")
+			})
+			return
+		}
+		if !open {
+			break
+		}
 		if item.headerSnapshot != nil {
 			maps.Copy(w.Header(), item.headerSnapshot)
 			w.WriteHeader(item.status)
@@ -920,4 +943,51 @@ func installHTTPServerNatives(p *driver.Paserati) {
 		return
 	}
 	declareHTTPCreateServerNative(vmInst, obj)
+}
+
+// handleUpgrade asks the server (shouldUpgradeCallback, by default "has
+// an 'upgrade' listener") whether to take an upgrade request over, and
+// if so hijacks the conn and emits 'upgrade'(req, socket, head) with a
+// real net.Socket. false leaves the request to the 'request' path.
+func (s *httpServerState) handleUpgrade(w http.ResponseWriter, r *http.Request, reqObj *vm.PlainObject, reqSelf vm.Value) bool {
+	vmInst := s.vmInst
+	decide := make(chan bool, 1)
+	scheduleIO(s.rt, func() {
+		ok := false
+		if fn, has := s.obj.Get("shouldUpgradeCallback"); has && fn.IsCallable() {
+			v, err := vmInst.Call(fn, s.self, []vm.Value{reqSelf})
+			if err != nil {
+				reportUncaughtCallbackException(vmInst, err)
+			} else {
+				ok = v.IsTruthy()
+			}
+		} else {
+			ok = listenerCount(s.obj, "upgrade") > 0
+		}
+		decide <- ok
+	})
+	if !<-decide {
+		return false
+	}
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		return false
+	}
+	conn, brw, err := hj.Hijack()
+	if err != nil {
+		return false
+	}
+	var head []byte
+	if n := brw.Reader.Buffered(); n > 0 {
+		head, _ = brw.Reader.Peek(n)
+		head = append([]byte(nil), head...)
+	}
+	scheduleIO(s.rt, func() {
+		sock := wrapConnAsSocket(vmInst, conn)
+		reqObj.SetOwn("socket", sock)
+		reqObj.SetOwn("connection", sock)
+		reqObj.SetOwn("upgrade", vm.True)
+		emitOnObject(vmInst, s.obj, "upgrade", reqSelf, sock, wrapBuffer(vmInst, head))
+	})
+	return true
 }

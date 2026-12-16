@@ -488,6 +488,17 @@ class ClientRequest extends OutgoingMessage {
         if (typeof res.resume === "function") res.resume();
       }
     });
+    // 101: the native side hands over a real net.Socket for the conn
+    native.on("upgrade", (nres, socket, head) => {
+      const res = new ClientIncomingMessage(nres, this);
+      res.upgrade = true;
+      res.socket = socket;
+      this.res = res;
+      this.upgradeOrConnect = true;
+      if (!this.emit("upgrade", res, socket, head)) socket.destroy();
+      this._closed = true;
+      process.nextTick(() => this.emit("close"));
+    });
     native.on("error", (err) => {
       if (this.destroyed) return;
       this.destroyed = true;

@@ -129,6 +129,9 @@ func transportFromAgentOption(opts *vm.PlainObject) *http.Transport {
 	if !ok {
 		return defaultHTTPTransport
 	}
+	if agentVal.Type() != vm.TypeObject {
+		return defaultHTTPTransport // agent: false / undefined / null
+	}
 	agentObj := agentVal.AsPlainObject()
 	if agentObj == nil {
 		return defaultHTTPTransport
@@ -331,8 +334,13 @@ func doHTTPRequest(vmInst *vm.VM, scheme string, optsVal vm.Value) vm.Value {
 		transport = t
 	}
 
+	var connLocal, connRemote atomic.Value // net.Addr, for an upgraded socket
 	trace := &httptrace.ClientTrace{
-		GotConn: func(_ httptrace.GotConnInfo) {
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Conn != nil {
+				connLocal.Store(info.Conn.LocalAddr())
+				connRemote.Store(info.Conn.RemoteAddr())
+			}
 			rt.ScheduleNextTick(func() {
 				connecting, _ := socketObj.GetOwn("connecting")
 				if connecting.IsTruthy() {
@@ -391,12 +399,40 @@ func doHTTPRequest(vmInst *vm.VM, scheme string, optsVal vm.Value) vm.Value {
 	rt.BeginExternalOp()
 	go func() {
 		defer rt.EndExternalOp()
-		defer cancel()
+		upgraded := false
+		defer func() {
+			// cancelling would tear down a conn handed over by a 101
+			if !upgraded {
+				cancel()
+			}
+		}()
+		if isUpgradeRequest(httpReq) {
+			// Node sends an upgrade request without a body; a chunked
+			// terminator here would land in the upgraded stream.
+			httpReq.Body = nil
+			httpReq.ContentLength = 0
+			_ = pr.Close()
+		}
 		client := &http.Client{Transport: transport}
 		resp, err := client.Do(httpReq)
 		if err != nil {
 			rt.ScheduleNextTick(func() {
 				emitOnObject(vmInst, reqObj, "error", httpClientErrorValue(vmInst, err, host))
+			})
+			return
+		}
+		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok && resp.StatusCode == http.StatusSwitchingProtocols {
+			// Node: 'upgrade'(res, socket, head) on the ClientRequest
+			upgraded = true
+			local, _ := connLocal.Load().(net.Addr)
+			remote, _ := connRemote.Load().(net.Addr)
+			conn := &rwcConn{ReadWriteCloser: rwc, local: addrOrZero(local), remote: addrOrZero(remote)}
+			incoming := buildIncomingMessage(vmInst, resp)
+			scheduleIO(rt, func() {
+				sock := wrapConnAsSocket(vmInst, conn)
+				incoming.SetOwn("socket", sock)
+				emitOnObject(vmInst, reqObj, "upgrade", vm.NewValueFromPlainObject(incoming), sock,
+					wrapBuffer(vmInst, nil))
 			})
 			return
 		}
