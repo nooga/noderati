@@ -35,6 +35,7 @@ func New(argv []string) *driver.Paserati {
 	installFSPromisesAlias(p)
 	installFSRealpathNative(p)
 	installFSLazyExtras(p)
+	installFSValidation(p)
 	installFileGlobal(p)
 	installEscapeGlobals(p)
 	installStreamWebGlobals(p)

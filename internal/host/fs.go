@@ -2,6 +2,7 @@ package host
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -277,14 +278,30 @@ func declareFS(p *driver.Paserati) {
 	vmInst := p.GetVM()
 	p.DeclareModule("fs", func(m *driver.ModuleBuilder) {
 		m.Function("readFileSync", func(pathVal vm.Value, opts ...interface{}) (vm.Value, error) {
-			path, perr := pathArg(vmInst, pathVal)
-			if perr != nil {
-				return vm.Undefined, perr
-			}
-			fsTouch("read", path)
-			b, err := os.ReadFile(path)
-			if err != nil {
-				return vm.Undefined, wrapFsErr(vmInst, "open", path, err)
+			var b []byte
+			if pathVal.IsNumber() {
+				// An fd: read from its current position to the end,
+				// as Node's readFileSync(fd).
+				f, ok := fsFile(int64(pathVal.ToFloat()))
+				if !ok {
+					return vm.Undefined, wrapFsErr(vmInst, "read", "", syscall.EBADF)
+				}
+				data, err := io.ReadAll(f)
+				if err != nil {
+					return vm.Undefined, wrapFsErr(vmInst, "read", "", err)
+				}
+				b = data
+			} else {
+				path, perr := pathArg(vmInst, pathVal)
+				if perr != nil {
+					return vm.Undefined, perr
+				}
+				fsTouch("read", path)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return vm.Undefined, wrapFsErr(vmInst, "open", path, err)
+				}
+				b = data
 			}
 			// Real Node's fs.readFileSync(path) returns a Buffer by
 			// default and only decodes to a string when an explicit
