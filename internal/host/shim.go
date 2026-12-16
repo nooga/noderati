@@ -3,14 +3,23 @@ package host
 import (
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/nooga/paserati/pkg/modules"
 )
 
-var jsShimRegistry = map[string]string{}
+// jsShimRegistry is process-wide, and every host instance (a worker
+// thread's included, which starts on its own goroutine) registers its
+// shims again, so it is guarded.
+var (
+	jsShimMu       sync.Mutex
+	jsShimRegistry = map[string]string{}
+)
 
 // registerJSShim adds an ESM shim served by JSShimResolver for specifier and node: alias.
 func registerJSShim(specifier, source string) {
+	jsShimMu.Lock()
+	defer jsShimMu.Unlock()
 	jsShimRegistry[specifier] = source
 	if !strings.HasPrefix(specifier, "node:") {
 		jsShimRegistry["node:"+specifier] = source
@@ -42,9 +51,11 @@ export const exit = function (code) { return p.exit(code); };
 		"process":      src,
 		"node:process": src,
 	}
+	jsShimMu.Lock()
 	for k, v := range jsShimRegistry {
 		shims[k] = v
 	}
+	jsShimMu.Unlock()
 	return &JSShimResolver{
 		priority: -50,
 		shims:    shims,

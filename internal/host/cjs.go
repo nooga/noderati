@@ -73,13 +73,21 @@ var nativeRequireNames = map[string]bool{
 var schemeOnlyBuiltins = map[string]bool{}
 
 // registerBuiltinName adds a builtin implemented by a later declareX call.
+//
+// Every host instance registers again, a worker thread's on its own
+// goroutine while other threads read the map; after the first instance
+// the name is present, and only a missing name is written.
 func registerBuiltinName(name string) {
-	nativeRequireNames[name] = true
+	if !nativeRequireNames[name] {
+		nativeRequireNames[name] = true
+	}
 }
 
 // registerSchemeOnlyBuiltin adds a builtin reachable only as node:name.
 func registerSchemeOnlyBuiltin(name string) {
-	schemeOnlyBuiltins[name] = true
+	if !schemeOnlyBuiltins[name] {
+		schemeOnlyBuiltins[name] = true
+	}
 }
 
 // builtinModulesArray mirrors Module.builtinModules: every name require()
