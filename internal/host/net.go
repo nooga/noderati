@@ -67,9 +67,11 @@ type netHandle struct {
 	prefix   []byte // bytes read off the raw conn just before a TLS upgrade
 	tlsState *tlsHandleState
 
-	refed  bool
-	active bool
-	opHeld bool
+	refed    bool
+	active   bool
+	opHeld   bool
+	readDone bool // the read side hit EOF or an error
+	writing  bool // a write or shutdown is in flight
 
 	bytesRead    atomic.Int64
 	bytesWritten atomic.Int64
@@ -96,9 +98,12 @@ func netHandleFromValue(v vm.Value) *netHandle {
 }
 
 // updateOpLocked keeps exactly one external op registered while the
-// handle is active (dialing or open), not closed, and ref'd.
+// handle is ref'd, not closed, and active the way a libuv stream is:
+// connecting (or mid TLS upgrade), reading, or with writes pending. A
+// paused socket with nothing to write does not keep the loop alive.
 func (h *netHandle) updateOpLocked() {
-	want := h.refed && h.active && !h.closed
+	want := h.refed && h.active && !h.closed &&
+		(!h.ready || (h.reading && !h.readDone) || len(h.writeQ) > 0 || h.writing)
 	if want == h.opHeld {
 		return
 	}
@@ -254,6 +259,11 @@ func (h *netHandle) readLoop() {
 					}
 				})
 			}
+			// after the EOF/error is queued, so the loop runs it
+			h.mu.Lock()
+			h.readDone = true
+			h.updateOpLocked()
+			h.mu.Unlock()
 			return
 		}
 	}
@@ -285,6 +295,7 @@ func (h *netHandle) writeLoop() {
 		}
 		req := h.writeQ[0]
 		h.writeQ = h.writeQ[1:]
+		h.writing = true
 		conn := h.conn
 		h.mu.Unlock()
 
@@ -317,6 +328,12 @@ func (h *netHandle) writeLoop() {
 				}
 			})
 		}
+		// drop the op only after the callback is queued, so the loop
+		// stays alive to run it
+		h.mu.Lock()
+		h.writing = false
+		h.updateOpLocked()
+		h.mu.Unlock()
 	}
 }
 
@@ -331,6 +348,7 @@ func (h *netHandle) enqueue(req netWriteReq) {
 		return
 	}
 	h.writeQ = append(h.writeQ, req)
+	h.updateOpLocked()
 	h.mu.Unlock()
 	h.cond.Broadcast()
 }
@@ -494,6 +512,7 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 	fn("readStart", 0, func(_ []vm.Value) (vm.Value, error) {
 		h.mu.Lock()
 		h.reading = true
+		h.updateOpLocked()
 		h.mu.Unlock()
 		h.cond.Broadcast()
 		return vm.Undefined, nil
@@ -501,6 +520,7 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 	fn("readStop", 0, func(_ []vm.Value) (vm.Value, error) {
 		h.mu.Lock()
 		h.reading = false
+		h.updateOpLocked()
 		h.mu.Unlock()
 		return vm.Undefined, nil
 	})
