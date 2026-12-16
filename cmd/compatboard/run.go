@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -94,30 +98,57 @@ func run(ctx context.Context, bin string, args []string, dir string, env []strin
 	return res
 }
 
-// sweepStragglers SIGKILLs every process whose command line mentions marker
-// (the Node checkout or the scoreboard's temp dir). Tests that spawn
-// detached children (setsid) escape the process-group kill; this runs once
-// after a tier so none outlive the scoreboard.
-func sweepStragglers(marker string) int {
-	out, err := exec.Command("ps", "-axo", "pid=,command=").Output()
+// runMarker is put in every child's environment as runMarkerVar=<id>, with
+// an id unique to this scoreboard run. Children inherit it, so it also tags
+// the grandchildren tests spawn, including detached ones.
+const runMarkerVar = "COMPATBOARD_RUN"
+
+var runMarker = func() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	}
+	return fmt.Sprintf("%d-%x", os.Getpid(), b)
+}()
+
+// sweepStragglers SIGKILLs the processes this run started that are still
+// alive: tests that spawn detached children (setsid) escape the
+// process-group kill. A process qualifies only if its environment holds
+// this run's exact COMPATBOARD_RUN=<id> token (read with ps -E, which shows
+// the environment of the user's own processes), so nothing outside this run,
+// such as another session's shell or editor, or a second compatboard, is
+// ever touched. A child whose test replaced its whole environment loses the
+// marker and is left alone.
+func sweepStragglers() int {
+	out, err := exec.Command("ps", "-axwwE", "-o", "pid=,command=").Output()
 	if err != nil {
 		return 0
 	}
+	return killMarked(out, runMarkerVar+"="+runMarker, func(pid int) error {
+		return syscall.Kill(pid, syscall.SIGKILL)
+	})
+}
+
+// killMarked applies kill to every pid in ps output whose fields include
+// token exactly (not as a substring of a longer field).
+func killMarked(psOut []byte, token string, kill func(int) error) int {
 	self := os.Getpid()
 	n := 0
-	for _, line := range bytes.Split(out, []byte("\n")) {
-		line = bytes.TrimSpace(line)
-		sp := bytes.IndexByte(line, ' ')
-		if sp < 0 || !bytes.Contains(line[sp:], []byte(marker)) {
+	for _, line := range strings.Split(string(psOut), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
 			continue
 		}
-		var pid int
-		for _, c := range line[:sp] {
-			pid = pid*10 + int(c-'0')
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid <= 1 || pid == self {
+			continue
 		}
-		if pid > 1 && pid != self {
-			if syscall.Kill(pid, syscall.SIGKILL) == nil {
-				n++
+		for _, f := range fields[1:] {
+			if f == token {
+				if kill(pid) == nil {
+					n++
+				}
+				break
 			}
 		}
 	}
@@ -132,11 +163,14 @@ func baseEnv(extra ...string) []string {
 		switch {
 		case hasPrefix(kv, "NODE_OPTIONS="), hasPrefix(kv, "NODE_PATH="),
 			hasPrefix(kv, "FORCE_COLOR="), hasPrefix(kv, "NO_COLOR="),
-			hasPrefix(kv, "NODE_DEBUG="), hasPrefix(kv, "DEBUG="):
+			hasPrefix(kv, "NODE_DEBUG="), hasPrefix(kv, "DEBUG="),
+			hasPrefix(kv, runMarkerVar+"="): // a scoreboard run inside another's child
+
 			continue
 		}
 		env = append(env, kv)
 	}
+	env = append(env, runMarkerVar+"="+runMarker)
 	return append(env, extra...)
 }
 

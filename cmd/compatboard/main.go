@@ -155,7 +155,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "tier 1: %d tests from %s (%s) under %s, -j %d, timeout %v\n",
 			len(tests), strings.Join(suiteList, ","), nodeTag, label, *jobs, *timeout)
 		res := runNodeTests(ctx, bin, tests, ref, *jobs, *timeout, tmpRoot, progressPrinter("tier 1"))
-		if n := sweepStragglers(nodeRoot + "/test/"); n > 0 {
+		if n := sweepStragglers(); n > 0 {
 			fmt.Fprintf(os.Stderr, "  killed %d detached processes left behind by tests\n", n)
 		}
 		all = append(all, res...)
@@ -170,6 +170,9 @@ func main() {
 		sel := selectProbes(*probePat)
 		fmt.Fprintf(os.Stderr, "tier 2: %d probes, node %s vs noderati\n", len(sel), nodeVersion)
 		res := runProbes(ctx, repo, bin, node, sel, *jobs, *probeTO, progressPrinter("tier 2"))
+		if n := sweepStragglers(); n > 0 {
+			fmt.Fprintf(os.Stderr, "  killed %d detached processes left behind by probes\n", n)
+		}
 		all = append(all, res...)
 	}
 	if ctx.Err() != nil {

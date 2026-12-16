@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -117,5 +118,38 @@ func TestExtractErrorUncaughtAssertion(t *testing.T) {
 	out = "Uncaught exception: TypeError: x is not a function\n    at f (/t.js:1:2)\n"
 	if got := extractError(out, 1); got != "TypeError: x is not a function" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestKillMarkedOnlyExactToken(t *testing.T) {
+	token := runMarkerVar + "=123-abc"
+	ps := []byte(`    1 /sbin/launchd COMPATBOARD_RUN=123-abc
+  200 /opt/node /t/test-a.js PATH=/bin COMPATBOARD_RUN=123-abc HOME=/h
+  201 /bin/zsh -c vim /checkout/test/parallel/test-a.js PATH=/bin
+  202 grep COMPATBOARD_RUN=123-abcd
+  203 /opt/node x COMPATBOARD_RUN=999-fff
+  204 /opt/node y XCOMPATBOARD_RUN=123-abc
+  205 noderati z COMPATBOARD_RUN=123-abc
+`)
+	var killed []int
+	n := killMarked(ps, token, func(pid int) error { killed = append(killed, pid); return nil })
+	if n != 2 || len(killed) != 2 || killed[0] != 200 || killed[1] != 205 {
+		t.Fatalf("killed %v (n=%d), want [200 205]", killed, n)
+	}
+}
+
+func TestBaseEnvCarriesOneMarker(t *testing.T) {
+	t.Setenv(runMarkerVar, "outer-run")
+	count := 0
+	for _, kv := range baseEnv() {
+		if strings.HasPrefix(kv, runMarkerVar+"=") {
+			count++
+			if kv != runMarkerVar+"="+runMarker {
+				t.Errorf("marker %q, want this run's %q", kv, runMarker)
+			}
+		}
+	}
+	if count != 1 {
+		t.Errorf("%d markers in env, want 1", count)
 	}
 }
