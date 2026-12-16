@@ -1,0 +1,617 @@
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received undefined
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received undefined
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received undefined|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received undefined
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received undefined.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received undefined.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received null
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received null
+ok
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received null.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received null.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received undefined|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received undefined
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (0)
+ok
+ok
+ok
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received 0|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received 0
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (0)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 0|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 0
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (0)
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (0)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (-0)
+ok
+ok
+ok
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received -0|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received -0
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (-0)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received -0|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received -0
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (-0)
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (-0)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (-0)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (1.5)
+ok
+RangeError|ERR_OUT_OF_RANGE|The value of "i" is out of range. It must be an integer. Received 1.5|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i" is out of range. It must be an integer. Received 1.5
+RangeError|ERR_OUT_OF_RANGE|The value of "i32" is out of range. It must be an integer. Received 1.5|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i32" is out of range. It must be an integer. Received 1.5
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be an integer. Received 1.5|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be an integer. Received 1.5
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (1.5)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 1.5|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 1.5
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type number (1.5).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (1.5).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (1.5)
+RangeError|ERR_OUT_OF_RANGE|The value of "mode" is out of range. It must be an integer. Received 1.5|code|RangeError [ERR_OUT_OF_RANGE]: The value of "mode" is out of range. It must be an integer. Received 1.5
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (1.5)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (1.5)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (NaN)
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be >= 0 && <= 10. Received NaN|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be >= 0 && <= 10. Received NaN
+RangeError|ERR_OUT_OF_RANGE|The value of "i" is out of range. It must be an integer. Received NaN|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i" is out of range. It must be an integer. Received NaN
+RangeError|ERR_OUT_OF_RANGE|The value of "i32" is out of range. It must be an integer. Received NaN|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i32" is out of range. It must be an integer. Received NaN
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be an integer. Received NaN|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be an integer. Received NaN
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (NaN)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received NaN|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received NaN
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type number (NaN).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (NaN).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (NaN)
+RangeError|ERR_OUT_OF_RANGE|The value of "mode" is out of range. It must be an integer. Received NaN|code|RangeError [ERR_OUT_OF_RANGE]: The value of "mode" is out of range. It must be an integer. Received NaN
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (NaN)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (NaN)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (Infinity)
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be >= 0 && <= 10. Received Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be >= 0 && <= 10. Received Infinity
+RangeError|ERR_OUT_OF_RANGE|The value of "i" is out of range. It must be an integer. Received Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i" is out of range. It must be an integer. Received Infinity
+RangeError|ERR_OUT_OF_RANGE|The value of "i32" is out of range. It must be an integer. Received Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i32" is out of range. It must be an integer. Received Infinity
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be an integer. Received Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be an integer. Received Infinity
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received Infinity|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received Infinity
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type number (Infinity).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (Infinity).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (Infinity)
+RangeError|ERR_OUT_OF_RANGE|The value of "mode" is out of range. It must be an integer. Received Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "mode" is out of range. It must be an integer. Received Infinity
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (-Infinity)
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be >= 0 && <= 10. Received -Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be >= 0 && <= 10. Received -Infinity
+RangeError|ERR_OUT_OF_RANGE|The value of "i" is out of range. It must be an integer. Received -Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i" is out of range. It must be an integer. Received -Infinity
+RangeError|ERR_OUT_OF_RANGE|The value of "i32" is out of range. It must be an integer. Received -Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i32" is out of range. It must be an integer. Received -Infinity
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be an integer. Received -Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be an integer. Received -Infinity
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received -Infinity|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received -Infinity
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type number (-Infinity).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (-Infinity).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (-Infinity)
+RangeError|ERR_OUT_OF_RANGE|The value of "mode" is out of range. It must be an integer. Received -Infinity|code|RangeError [ERR_OUT_OF_RANGE]: The value of "mode" is out of range. It must be an integer. Received -Infinity
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (-Infinity)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (-Infinity)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (1099511627776)
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be >= 0 && <= 10. Received 1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be >= 0 && <= 10. Received 1_099_511_627_776
+RangeError|ERR_OUT_OF_RANGE|The value of "i" is out of range. It must be >= 0 && <= 10. Received 1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i" is out of range. It must be >= 0 && <= 10. Received 1_099_511_627_776
+RangeError|ERR_OUT_OF_RANGE|The value of "i32" is out of range. It must be >= -2147483648 && <= 2147483647. Received 1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i32" is out of range. It must be >= -2147483648 && <= 2147483647. Received 1_099_511_627_776
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received 1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received 1_099_511_627_776
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 1099511627776|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 1099511627776
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type number (1099511627776).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (1099511627776).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (1099511627776)
+RangeError|ERR_OUT_OF_RANGE|The value of "mode" is out of range. It must be >= 0 && <= 4294967295. Received 1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "mode" is out of range. It must be >= 0 && <= 4294967295. Received 1_099_511_627_776
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type number (-1099511627776)
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be >= 0 && <= 10. Received -1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be >= 0 && <= 10. Received -1_099_511_627_776
+RangeError|ERR_OUT_OF_RANGE|The value of "i" is out of range. It must be >= 0 && <= 10. Received -1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i" is out of range. It must be >= 0 && <= 10. Received -1_099_511_627_776
+RangeError|ERR_OUT_OF_RANGE|The value of "i32" is out of range. It must be >= -2147483648 && <= 2147483647. Received -1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "i32" is out of range. It must be >= -2147483648 && <= 2147483647. Received -1_099_511_627_776
+RangeError|ERR_OUT_OF_RANGE|The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received -1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "u32" is out of range. It must be >= 1 && <= 4294967295. Received -1_099_511_627_776
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received -1099511627776|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received -1099511627776
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type number (-1099511627776).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (-1099511627776).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type number (-1099511627776)
+RangeError|ERR_OUT_OF_RANGE|The value of "mode" is out of range. It must be >= 0 && <= 4294967295. Received -1_099_511_627_776|code|RangeError [ERR_OUT_OF_RANGE]: The value of "mode" is out of range. It must be >= 0 && <= 4294967295. Received -1_099_511_627_776
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type number (-1099511627776)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type number (-1099511627776)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 5n|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 5n
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type bigint (5n).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type bigint (5n).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type bigint (5n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type bigint (5n)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 1099511627776n|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 1099511627776n
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type bigint (1099511627776n).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type bigint (1099511627776n).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type bigint (1099511627776n)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type bigint (1099511627776n)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type boolean (true)
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received true|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received true
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type boolean (true).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type boolean (true).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type boolean (true)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type boolean (true)
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type boolean (false)
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received false|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received false
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type boolean (false).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type boolean (false).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received type boolean (false)
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type boolean (false)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type boolean (false)
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type string ('')
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received ''|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received ''
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type string ('').|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type string ('').
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type string ('')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received ''|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received ''
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type string ('')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type string ('')
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 'abc'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 'abc'
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type string ('abc').|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type string ('abc').
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type string ('abc')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received 'abc'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received 'abc'
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type string ('abc')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type string ('abc')
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received "it's"|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received "it's"
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type string ("it's").|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type string ("it's").
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type string ("it's")
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received "it's"|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received "it's"
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type string ("it's")|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type string ("it's")
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa').|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa').
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...').|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...').
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be a 32-bit unsigned integer or an octal string. Received 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type string ('aaaaaaaaaaaaaaaaaaaaaaaaa...')
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received Symbol(s)|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received Symbol(s)
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type symbol (Symbol(s)).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type symbol (Symbol(s)).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type symbol (Symbol(s))|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type symbol (Symbol(s))
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received Symbol()|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received Symbol()
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received type symbol (Symbol()).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type symbol (Symbol()).
+TypeError|ERR_INVALID_ARG_TYPE|The "dict" argument must be a dictionary. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "dict" argument must be a dictionary. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received type symbol (Symbol())|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received type symbol (Symbol())
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received function named
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received function named
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received [Function: named]|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received [Function: named]
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received function named.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received function named.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received function named|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received function named
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received function 
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received function 
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received [Function (anonymous)]|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received [Function (anonymous)]
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received function .|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received function .
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received function K
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received function K
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received [class K]|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received [class K]
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received function K.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received function K.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received function K|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received function K
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Object
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received {}|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received {}
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Object.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Object.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Object|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Object
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received an instance of Array
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Array
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'arr' must have a length of at least 1. Received []|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'arr' must have a length of at least 1. Received []
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received []|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received []
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Array.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Array.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "opts" argument must be of type object. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "opts" argument must be of type object. Received an instance of Array
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Array
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received [ 1, 2 ]|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received [ 1, 2 ]
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Array.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Array.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Array
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Foo
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received Foo {}|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received Foo {}
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Foo.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Foo.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Foo|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Foo
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received [Object: null prototype] {}
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received [Object: null prototype] {}
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received [Object: null prototype] {}.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received [Object: null prototype] {}.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received [Object: null prototype] {}|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received [Object: null prototype] {}
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Map
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Map
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received Map(0) {}|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received Map(0) {}
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Map.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Map.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Map|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Map
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of RegExp
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received /x/|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received /x/
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of RegExp.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of RegExp.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of RegExp|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of RegExp
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Date
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Date
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received 1970-01-01T00:00:00.000Z|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received 1970-01-01T00:00:00.000Z
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Date.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Date.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Date|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Date
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Buffer
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Buffer
+ok
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received <Buffer 61 62>|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received <Buffer 61 62>
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Buffer.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Buffer.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Buffer|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Buffer
+TypeError|ERR_INVALID_ARG_TYPE|The "name" argument must be of type string. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "name" argument must be of type string. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "n" argument must be of type number. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "n" argument must be of type number. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "i" argument must be of type number. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i" argument must be of type number. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "i32" argument must be of type number. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "i32" argument must be of type number. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "u32" argument must be of type number. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u32" argument must be of type number. Received an instance of Uint8Array
+ok
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "cb" argument must be of type function. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "cb" argument must be of type function. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "b" argument must be of type boolean. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "b" argument must be of type boolean. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "arr" argument must be an instance of Array. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "arr" argument must be an instance of Array. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "options.signal" property must be an instance of AbortSignal. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "options.signal" property must be an instance of AbortSignal. Received an instance of Uint8Array
+ok
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'mode' must be one of: 'a', 1, null. Received Uint8Array(2) [ 0, 0 ]|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'mode' must be one of: 'a', 1, null. Received Uint8Array(2) [ 0, 0 ]
+RangeError|ERR_SOCKET_BAD_PORT|Port should be >= 0 and < 65536. Received an instance of Uint8Array.|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received an instance of Uint8Array.
+ok
+TypeError|ERR_INVALID_ARG_TYPE|The "mode" argument must be of type number. Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "mode" argument must be of type number. Received an instance of Uint8Array
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be ('x|y'). Received an instance of Uint8Array|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be ('x|y'). Received an instance of Uint8Array
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be >= 0. Received -1|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be >= 0. Received -1
+RangeError|ERR_OUT_OF_RANGE|The value of "n" is out of range. It must be <= 10. Received 11|code|RangeError [ERR_OUT_OF_RANGE]: The value of "n" is out of range. It must be <= 10. Received 11
+TypeError|ERR_INVALID_ARG_TYPE|The "list[1]" argument must be of type string. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "list[1]" argument must be of type string. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "list[1]" argument must be of type boolean. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "list[1]" argument must be of type boolean. Received type number (1)
+TypeError|ERR_UNKNOWN_SIGNAL|Unknown signal: sigterm (signals must use all capital letters)|code|TypeError [ERR_UNKNOWN_SIGNAL]: Unknown signal: sigterm (signals must use all capital letters)
+TypeError|ERR_UNKNOWN_SIGNAL|Unknown signal: SIGFOO|code|TypeError [ERR_UNKNOWN_SIGNAL]: Unknown signal: SIGFOO
+RangeError|ERR_SOCKET_BAD_PORT|Port should be > 0 and < 65536. Received type number (0).|code|RangeError [ERR_SOCKET_BAD_PORT]: Port should be > 0 and < 65536. Received type number (0).
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'encoding' is invalid for data of length 3. Received 'hex'|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'encoding' is invalid for data of length 3. Received 'hex'
+TypeError|ERR_INVALID_ARG_TYPE|The "signals[0]" argument must be an instance of AbortSignal. Received null|code|TypeError [ERR_INVALID_ARG_TYPE]: The "signals[0]" argument must be an instance of AbortSignal. Received null
+TypeError|ERR_INVALID_ARG_TYPE|The "fn" argument must be of type function. Received function |code|TypeError [ERR_INVALID_ARG_TYPE]: The "fn" argument must be of type function. Received function 
+TypeError|ERR_INVALID_ARG_TYPE|The "u" argument must be undefined. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "u" argument must be undefined. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "x" argument must be an instance of Foo or Object. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "x" argument must be an instance of Foo or Object. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "x" argument must be one of type string, number, or boolean. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "x" argument must be one of type string, number, or boolean. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "x" argument must be an instance of A or B. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "x" argument must be an instance of A or B. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "x" argument must be one of a b or c d. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "x" argument must be one of a b or c d. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "x" argument must be one of a b, c d, or e f. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "x" argument must be one of a b, c d, or e f. Received type number (1)
+TypeError|ERR_INVALID_ARG_TYPE|The "x" argument must be null or undefined. Received type number (1)|code|TypeError [ERR_INVALID_ARG_TYPE]: The "x" argument must be null or undefined. Received type number (1)
+TypeError|ERR_INVALID_ARG_VALUE|The argument 'x' is invalid. Received {
+  a: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...|code|TypeError [ERR_INVALID_ARG_VALUE]: The argument 'x' is invalid. Received {
+  a: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...
+RangeError|ERR_INVALID_ARG_VALUE|The argument 'x' is bad. Received 5|code|RangeError [ERR_INVALID_ARG_VALUE]: The argument 'x' is bad. Received 5
+RangeError|ERR_OUT_OF_RANGE|The value of "x" is out of range. It must be > 0. Received 'str'|code|RangeError [ERR_OUT_OF_RANGE]: The value of "x" is out of range. It must be > 0. Received 'str'
+RangeError|ERR_OUT_OF_RANGE|The value of "x" is out of range. It must be > 0. Received -8_589_934_592n|code|RangeError [ERR_OUT_OF_RANGE]: The value of "x" is out of range. It must be > 0. Received -8_589_934_592n
+RangeError|ERR_OUT_OF_RANGE|custom message. It must be > 0. Received 3|code|RangeError [ERR_OUT_OF_RANGE]: custom message. It must be > 0. Received 3
+TypeError|ERR_MISSING_ARGS|The "a" argument must be specified|code|TypeError [ERR_MISSING_ARGS]: The "a" argument must be specified
+TypeError|ERR_MISSING_ARGS|The "a" and "b" arguments must be specified|code|TypeError [ERR_MISSING_ARGS]: The "a" and "b" arguments must be specified
+TypeError|ERR_MISSING_ARGS|The "a", "b" or "c", and "d" arguments must be specified|code|TypeError [ERR_MISSING_ARGS]: The "a", "b" or "c", and "d" arguments must be specified
+TypeError|ERR_INVALID_RETURN_VALUE|Expected an object to be returned from the "fn" function but got type number (5).|code|TypeError [ERR_INVALID_RETURN_VALUE]: Expected an object to be returned from the "fn" function but got type number (5).
+TypeError|ERR_UNKNOWN_ENCODING|Unknown encoding: x|code|TypeError [ERR_UNKNOWN_ENCODING]: Unknown encoding: x
+TypeError [ERR_INVALID_THIS]: Value of "this" must be of type Foo
+false
+true
+false
+code,message,stack
+true
+NodeError
+TypeError [ERR_MISSING_ARGS]: The "q" argument must be specified
+RangeError [ERR_OUT_OF_RANGE]: The value of "x" is out of range. It must be y. Received 1

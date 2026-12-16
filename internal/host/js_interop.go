@@ -1,6 +1,12 @@
 package host
 
 import (
+	"bytes"
+	"encoding/json"
+	"math"
+	"strings"
+	"unicode/utf16"
+
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -79,12 +85,25 @@ func receivedSuffix(vmInst *vm.VM, v vm.Value) string {
 		}
 		return " Received function " + name
 	case v.IsString():
-		s := []rune(v.ToString())
-		if len(s) > 25 {
-			return " Received type string ('" + string(s[:25]) + "...')"
+		// determineSpecificType: longer than 28 UTF-16 units is cut to
+		// 25 and an embedded ' switches to JSON quoting.
+		u := utf16.Encode([]rune(v.ToString()))
+		s := string(utf16.Decode(u))
+		if len(u) > 28 {
+			s = string(utf16.Decode(u[:25])) + "..."
 		}
-		return " Received type string ('" + string(s) + "')"
+		if strings.Contains(s, "'") {
+			var b bytes.Buffer
+			enc := json.NewEncoder(&b)
+			enc.SetEscapeHTML(false)
+			_ = enc.Encode(s)
+			return " Received type string (" + strings.TrimSuffix(b.String(), "\n") + ")"
+		}
+		return " Received type string ('" + s + "')"
 	case v.IsNumber():
+		if f := v.ToFloat(); f == 0 && math.Signbit(f) {
+			return " Received type number (-0)"
+		}
 		return " Received type number (" + v.ToString() + ")"
 	case v.Type() == vm.TypeBoolean:
 		return " Received type boolean (" + v.ToString() + ")"

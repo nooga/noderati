@@ -1,0 +1,57 @@
+const out = [];
+const t = (f) => { try { f(); return "ok"; } catch (e) { return [e.name, e.code, e.message, Object.keys(e).join(","), String(e)].join("|"); } };
+class Foo {}
+const nullProto = Object.create(null);
+const vals = [undefined, null, 0, -0, 1.5, NaN, Infinity, -Infinity, 2 ** 40, -(2 ** 40), 5n, 2n ** 40n, true, false, "", "abc", "it's", "a".repeat(28), "a".repeat(29), Symbol("s"), Symbol(), function named() {}, () => {}, class K {}, {}, [], [1, 2], new Foo(), nullProto, new Map(), /x/, new Date(0), Buffer.from("ab"), new Uint8Array(2)];
+for (const v of vals) {
+  out.push(t(() => V.validateString(v, "name")));
+  out.push(t(() => V.validateNumber(v, "n", 0, 10)));
+  out.push(t(() => V.validateInteger(v, "i", 0, 10)));
+  out.push(t(() => V.validateInt32(v, "i32")));
+  out.push(t(() => V.validateUint32(v, "u32", true)));
+  out.push(t(() => V.validateObject(v, "opts")));
+  out.push(t(() => V.validateObject(v, "opts", V.kValidateObjectAllowObjectsAndNull)));
+  out.push(t(() => V.validateFunction(v, "cb")));
+  out.push(t(() => V.validateBoolean(v, "b")));
+  out.push(t(() => V.validateArray(v, "arr", 1)));
+  out.push(t(() => V.validateAbortSignal(v, "options.signal")));
+  out.push(t(() => V.validateBuffer(v)));
+  out.push(t(() => V.validateOneOf(v, "mode", ["a", 1, null])));
+  out.push(t(() => V.validatePort(v)));
+  out.push(t(() => V.validateDictionary(v, "dict")));
+  out.push(t(() => V.parseFileMode(v, "mode")));
+  out.push(t(() => V.validateUnion(v, "u", ["x", "y"])));
+}
+out.push(t(() => V.validateNumber(-1, "n", 0)));
+out.push(t(() => V.validateNumber(11, "n", undefined, 10)));
+out.push(t(() => V.validateStringArray(["a", 1], "list")));
+out.push(t(() => V.validateBooleanArray([true, 1], "list")));
+out.push(t(() => V.validateSignalName("sigterm")));
+out.push(t(() => V.validateSignalName("SIGFOO")));
+out.push(t(() => V.validatePort(0, "Port", false)));
+out.push(t(() => V.validateEncoding("abc", "hex")));
+out.push(t(() => V.validateAbortSignalArray([null], "signals")));
+out.push(t(() => V.validatePlainFunction(async () => {}, "fn")));
+out.push(t(() => V.validateUndefined(1, "u")));
+const E = codes;
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("first argument", ["string", "Buffer", "ArrayBuffer", "Array", "Array-like Object"], 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("x", ["object", "Foo"], 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("x", ["string", "number", "boolean"], 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("x", ["A", "B"], 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("x", ["a b", "c d"], 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("x", ["a b", "c d", "e f"], 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_TYPE("x", "null or undefined", 1); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_VALUE("x", { a: "x".repeat(200) }); }));
+out.push(t(() => { throw new E.ERR_INVALID_ARG_VALUE.RangeError("x", 5, "is bad"); }));
+out.push(t(() => { throw new E.ERR_OUT_OF_RANGE("x", "> 0", "str"); }));
+out.push(t(() => { throw new E.ERR_OUT_OF_RANGE("x", "> 0", -(2n ** 33n)); }));
+out.push(t(() => { throw new E.ERR_OUT_OF_RANGE("custom message.", "> 0", 3, true); }));
+out.push(t(() => { throw new E.ERR_MISSING_ARGS("a"); }));
+out.push(t(() => { throw new E.ERR_MISSING_ARGS("a", "b"); }));
+out.push(t(() => { throw new E.ERR_MISSING_ARGS("a", ["b", "c"], "d"); }));
+out.push(t(() => { throw new E.ERR_INVALID_RETURN_VALUE("an object", "fn", 5); }));
+out.push(t(() => { throw new E.ERR_UNKNOWN_ENCODING("x"); }));
+const e = new E.ERR_INVALID_THIS("Foo");
+out.push(e.stack.split("\n")[0], Object.getOwnPropertyDescriptor(e, "message").enumerable, e instanceof TypeError, Object.getPrototypeOf(e) === TypeError.prototype);
+out.push(Object.getOwnPropertyNames(e).sort().join(), e.constructor === TypeError, codes.ERR_INVALID_ARG_TYPE.name, String(new codes.ERR_MISSING_ARGS("q")), new codes.ERR_OUT_OF_RANGE("x", "y", 1).stack.split("\n")[0]);
+out.join("\n")
