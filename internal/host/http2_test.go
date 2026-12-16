@@ -61,27 +61,23 @@ func TestHTTP2RequireWorks(t *testing.T) {
 	}
 }
 
-// TestHTTP2UnimplementedThrowsClearly guards this being an honest gap
-// (a clear thrown error naming what's missing) rather than a silent
-// no-op that would hide the fact that connect()/createServer()/etc.
-// don't actually do anything yet.
-func TestHTTP2UnimplementedThrowsClearly(t *testing.T) {
+// TestHTTP2ServerClasses checks the server side is Node's own classes
+// (the module used to throw "not implemented"); the wire behaviour is
+// covered by cmd/noderati's interop test against real Node and by
+// Node's test-http2-* suite.
+func TestHTTP2ServerClasses(t *testing.T) {
 	p := New([]string{"noderati"})
 	p.SetSkipTypeCheck(true)
 	val, errs := p.RunCode(`
-		import { connect } from "node:http2";
-		let message = "";
-		try {
-			connect("https://example.com");
-		} catch (e) {
-			message = e.message;
-		}
-		message
+		import http2 from "node:http2";
+		const s = http2.createServer();
+		[s.constructor.name, typeof s.listen, http2.getPackedSettings({ enablePush: false }).length,
+		 typeof http2.Http2ServerResponse].join(",")
 	`, driver.RunOptions{})
 	if len(errs) > 0 {
 		t.Fatalf("RunCode: %v", errs[0])
 	}
-	if val.ToString() == "" {
-		t.Error("expected connect() to throw a clear 'not implemented' error, got no exception at all")
+	if got, want := val.ToString(), "Http2Server,function,6,function"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
