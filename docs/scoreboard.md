@@ -130,33 +130,37 @@ packages are in `examples/package.json`. A probe must:
 A probe that fails under real Node is reported as `inconclusive` and is
 not counted.
 
-## Results (baseline of 2026-12-16)
+## Results (baseline of 2026-12-17)
 
-noderati `main` with the zlib port (PR #9), paserati `main` 07df670b, Node v26.3.0 (refreshed 2026-12-16):
+noderati `main` with the HTTP/2 server and argument validation, paserati `main` 01498674, Node v26.3.0 (refreshed 2026-12-17):
 
-- **Tier 1: 1319 / 3799 Node tests pass (34.7%)**, 153 time out; 977
+- **Tier 1: 1812 / 3792 Node tests pass (47.8%)**, 166 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
-  mostly QUIC; 203 need the inspector; 44 fail under real Node here; 36
-  self-skip under noderati; 13 other internals/addon cases).
-- **Tier 2: 19 / 31 probes print byte-identical output to Node.**
+  mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
+  rest self-skip or need internals/addons).
+- **Tier 2: 26 / 31 probes print byte-identical output to Node.**
 
-Tests seen to flip between runs on an unchanged tree (13 so far, about 0.3%)
+Tests seen to flip between runs on an unchanged tree (21 so far, about 0.5%)
 are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 99 / 395 (25%) | | child-process | 47 / 100 (47%) |
-| fs | 146 / 317 (46%) | | repl | 2 / 84 (2%) |
-| http2 | 4 / 248 (2%) | | process | 18 / 82 (22%) |
-| stream | 150 / 209 (72%) | | cluster | 0 / 80 |
-| tls | 37 / 193 (19%) | | dgram | 50 / 67 (75%) |
-| net | 96 / 153 (63%) | | test runner | 0 / 66 |
-| esm | 44 / 142 (31%) | | buffer | 18 / 63 (29%) |
-| worker | 51 / 137 (37%) | | zlib | 37 / 62 (60%) |
-| crypto | 59 / 121 (49%) | | webcrypto | 36 / 44 (82%) |
-| vm | 33 / 107 (31%) | | timers | 32 / 48 (67%) |
+| http | 137 / 395 (35%) | | child-process | 61 / 100 (61%) |
+| fs | 203 / 317 (64%) | | repl | 7 / 84 (8%) |
+| http2 | 220 / 248 (89%) | | process | 41 / 82 (50%) |
+| stream | 152 / 209 (73%) | | cluster | 41 / 80 (51%) |
+| tls | 50 / 193 (26%) | | dgram | 58 / 67 (87%) |
+| net | 112 / 153 (73%) | | buffer | 26 / 62 (42%) |
+| esm | 38 / 142 (27%) | | zlib | 42 / 62 (68%) |
+| worker | 52 / 137 (38%) | | webcrypto | 8 / 44 (18%) |
+| crypto | 58 / 121 (48%) | | timers | 39 / 48 (81%) |
+| vm | 18 / 107 (17%) | | | |
 
-Ten largest tier-1 failure clusters:
+Ten largest tier-1 failure clusters, as of the previous baseline (since then
+argument validation and callable constructors brought "Missing expected
+exception (TypeError)" down to 44, other "Missing expected exception" to 100,
+and "cannot be invoked without 'new'" to 1; the HTTP/2 server also landed,
+so the first row below is down to 28 failing tests):
 
 | tests | cause | example |
 | ---: | --- | --- |
@@ -181,13 +185,10 @@ Tier-2 failures and their first cause:
 | axios | engine: a call to a function named `async` doesn't parse ([nooga/paserati#738](https://github.com/nooga/paserati/issues/738)), in asynckit |
 | postcss | engine: `/^[^]*\S$/` never matches ([nooga/paserati#739](https://github.com/nooga/paserati/issues/739)) |
 | date-fns | engine: arrow functions have a `prototype` ([nooga/paserati#740](https://github.com/nooga/paserati/issues/740)) |
-| lodash | `_.curry` (createRecurry → createHybrid returns a non-function); not reduced yet |
-| tsc | `import.meta.dirname` is undefined |
-| fastify | `this.setMaxListeners is not a function` on a host-provided emitter |
-| execa | top-level await never settles (child-process plumbing) |
+| lodash | engine: a tail call's callee sees the caller's `arguments` ([nooga/paserati#758](https://github.com/nooga/paserati/issues/758)), which breaks `_.curry` |
+| tsc | `import.meta.dirname` is undefined; the host cannot set it ([nooga/paserati#759](https://github.com/nooga/paserati/issues/759)) |
+| fastify | light-my-request needs a JS `http.ServerResponse` (`ServerResponse.call(this, req)`); noderati's server responses are Go objects |
 | ws, ioredis | hang (timeout); both drive a client and a server over `net` in one process |
-| express | `express.json()` body is not parsed (`received` is empty) |
-| connect | a 404 without `Content-Type` gets `text/plain; charset=utf-8` |
 
 | eslint-typescript-eslint | an ESM `import` compiled as a script |
 

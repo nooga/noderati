@@ -248,7 +248,9 @@ Missing: `isBuiltin`, `register`, `registerHooks`, `findPackageJSON`,
 `flushCompileCache`, `getCompileCacheDir`, `runMain`, `wrap`, `wrapper`,
 `globalPaths`, `constants`. Also `require.main`, `module.paths`, and
 `module.require` are undefined in CJS. `import.meta` has only `url`: no
-`dirname`, `filename`, `resolve`, or `main`.
+`dirname`, `filename`, `resolve`, or `main`. The host cannot add them yet:
+paserati builds a fresh `import.meta` on each evaluation and has no hook to
+populate it ([nooga/paserati#759](https://github.com/nooga/paserati/issues/759)).
 
 ### Medium-impact
 
