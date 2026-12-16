@@ -793,6 +793,26 @@ func buildServerResponse(vmInst *vm.VM, socketSelf vm.Value, writeCh chan<- srvW
 
 	obj.SetOwn("write", vm.NewNativeFunction(1, true, "write", func(args []vm.Value) (vm.Value, error) {
 		if isEnded() {
+			// As Node's write_: ERR_STREAM_WRITE_AFTER_END to the callback
+			// on the next tick. Node also emits it as 'error' while the
+			// response isn't destroyed yet; it is by the time a later
+			// turn writes, and this server can't tell that moment, so no
+			// 'error' is emitted (lenient for a write in end()'s own turn).
+			var cb vm.Value = vm.Undefined
+			for _, a := range args[1:] {
+				if a.IsCallable() {
+					cb = a
+					break
+				}
+			}
+			errVal := newErrorWithProps(vmInst, "Error", "write after end", "code", "ERR_STREAM_WRITE_AFTER_END").(*simpleException).exception
+			vmInst.GetAsyncRuntime().ScheduleNextTick(func() {
+				if cb.IsCallable() {
+					if _, err := vmInst.Call(cb, self, []vm.Value{errVal}); err != nil {
+						reportUncaughtCallbackException(vmInst, err)
+					}
+				}
+			})
 			return vm.False, nil
 		}
 		var data []byte

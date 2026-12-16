@@ -51,3 +51,26 @@ d1
 		t.Errorf("got %q (status %d), want %q", out, code, want)
 	}
 }
+
+// ServerResponse.write after end() calls back with
+// ERR_STREAM_WRITE_AFTER_END. Captured from Node v26 (stable over runs).
+func TestServerResponseWriteAfterEnd(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "wae.js")
+	src := `const http = require('http');
+const server = http.createServer((req, res) => {
+  res.write('hello');
+  res.end();
+  setImmediate(() => {
+    res.write('more', (err) => { console.log('write cb', err.code, err.message); server.close(); });
+  });
+});
+server.listen(0, () => http.get({ port: server.address().port }, (r) => r.resume()));
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "write cb ERR_STREAM_WRITE_AFTER_END write after end\n"
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}
