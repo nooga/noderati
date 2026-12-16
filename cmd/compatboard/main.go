@@ -135,7 +135,14 @@ func main() {
 				ref = nil
 			}
 		}
-		tmpRoot, err := os.MkdirTemp("", "compatboard-nodetest-")
+		// A short root: tests put Unix sockets under it (common.PIPE), and
+		// macOS caps a socket path at 104 bytes, which a $TMPDIR under
+		// /var/folders/... already nearly uses up.
+		shortTmp := ""
+		if st, err := os.Stat("/tmp"); err == nil && st.IsDir() {
+			shortTmp = "/tmp"
+		}
+		tmpRoot, err := os.MkdirTemp(shortTmp, "cb")
 		if err != nil {
 			fatal(err)
 		}

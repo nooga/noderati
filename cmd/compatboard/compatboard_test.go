@@ -107,3 +107,15 @@ func TestDiscoverAndSkip(t *testing.T) {
 		t.Errorf("test-a skipped: %q", got["node/parallel/test-a.js"].Skip)
 	}
 }
+
+func TestExtractErrorUncaughtAssertion(t *testing.T) {
+	out := "Uncaught exception: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'a' !== 'b'\n\n    at x (/t.js:1:2)\n"
+	want := "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: 'a' !== 'b'"
+	if got := extractError(out, 1); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	out = "Uncaught exception: TypeError: x is not a function\n    at f (/t.js:1:2)\n"
+	if got := extractError(out, 1); got != "TypeError: x is not a function" {
+		t.Errorf("got %q", got)
+	}
+}

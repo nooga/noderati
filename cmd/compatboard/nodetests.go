@@ -268,11 +268,11 @@ func extractError(out string, exit int) string {
 		}
 		return msg
 	}
-	if m := uncaughtRe.FindStringSubmatch(out); m != nil {
-		return strings.TrimSpace(m[1])
+	if m := uncaughtRe.FindStringSubmatchIndex(out); m != nil {
+		return summariseMessage(out[m[2]:])
 	}
-	if m := errLineRe.FindStringSubmatch(out); m != nil {
-		return strings.TrimSpace(m[1])
+	if m := errLineRe.FindStringSubmatchIndex(out); m != nil {
+		return summariseMessage(out[m[2]:])
 	}
 	if m := psLineRe.FindStringSubmatch(out); m != nil {
 		return strings.TrimSpace(m[1])
@@ -291,13 +291,23 @@ func extractError(out string, exit int) string {
 func summariseMessage(full string) string {
 	var head string
 	var detail []string
-	for _, l := range strings.Split(full, "\n") {
+	lines := strings.Split(full, "\n")
+	if len(lines) > 40 {
+		lines = lines[:40]
+	}
+	for _, l := range lines {
 		t := strings.TrimSpace(l)
 		switch {
 		case t == "":
 			continue
 		case head == "":
 			head = t
+			continue
+		case strings.HasPrefix(t, "at ") || strings.HasPrefix(t, "^"):
+			// A stack frame or caret line: the message is over.
+			if head != "" {
+				goto done
+			}
 			continue
 		case t == "+ actual - expected" || t == "Comparison {" || t == "}" || t == "{" || t == "[" || t == "]" || t == "..." || strings.HasPrefix(t, "… Lines skipped"):
 			continue
@@ -310,6 +320,7 @@ func summariseMessage(full string) string {
 			break
 		}
 	}
+done:
 	if len(detail) > 0 {
 		return head + " " + strings.Join(detail, " / ")
 	}

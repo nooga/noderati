@@ -21,6 +21,10 @@ await tar.c(
     gzip: true,
     file: archivePath,
     cwd: srcDir,
+    // portable + a fixed mtime make the archive's bytes (and so the
+    // printed size) the same from run to run.
+    portable: true,
+    mtime: new Date("2024-01-01T00:00:00Z"),
   },
   ["hello.txt", "nested"]
 );
