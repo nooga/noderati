@@ -297,6 +297,11 @@ func declareFSAsync(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		// arg here is a numeric mode instead of an options object, but the
 		// callback-finding problem is identical).
 		cb := findAsyncCallback(opts)
+		if len(opts) > 0 && !opts[0].IsCallable() {
+			if err := fsValidMode(vmInst, opts[0]); err != nil {
+				return vm.Undefined, err
+			}
+		}
 		fsTouch("stat", path)
 		_, err := os.Stat(path)
 		scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(wrapFsErr(vmInst, "access", path, err))})

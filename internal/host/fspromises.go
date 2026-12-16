@@ -64,7 +64,12 @@ func declareFSPromises(p *driver.Paserati) {
 			}
 			return fsStatsValueOpt(vmInst, info, bigintRequested(opts)), nil
 		})
-		m.AsyncFunction("access", func(path string, _ ...interface{}) (vm.Value, error) {
+		m.AsyncFunction("access", func(path string, rest ...vm.Value) (vm.Value, error) {
+			if len(rest) > 0 {
+				if err := fsValidMode(vmInst, rest[0]); err != nil {
+					return vm.Undefined, err
+				}
+			}
 			fsTouch("stat", path)
 			_, err := os.Stat(path)
 			return vm.Undefined, wrapFsErr(vmInst, "access", path, err)

@@ -183,6 +183,10 @@ func declareFSExtra(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		mode := 0
 		if v := argAt(args, 2); v.IsNumber() {
 			mode = int(v.ToFloat())
+		} else if !v.IsCallable() {
+			if err := fsValidMode(vmInst, v); err != nil {
+				return "copyfile", "", nil, err
+			}
 		}
 		return "copyfile", src, nil, withDest(fsCopyFile(src, dst, mode&1 != 0), dst)
 	}
@@ -365,4 +369,13 @@ func fsRmBody(vmInst *vm.VM, args []vm.Value) (string, string, []vm.Value, error
 		return "rm", path, nil, os.RemoveAll(path)
 	}
 	return "rm", path, nil, syscall.Unlink(path)
+}
+
+// fsValidMode is the type half of Node's getValidMode: a mode must be a
+// number, null or undefined.
+func fsValidMode(vmInst *vm.VM, v vm.Value) error {
+	if v.IsUndefined() || v.Type() == vm.TypeNull || v.IsNumber() {
+		return nil
+	}
+	return newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE", "mode must be int32 or null/undefined")
 }

@@ -338,10 +338,15 @@ func declareFS(p *driver.Paserati) {
 			_, err := os.Stat(path)
 			return err == nil
 		})
-		m.Function("accessSync", func(pathVal vm.Value, _ ...interface{}) (interface{}, error) {
+		m.Function("accessSync", func(pathVal vm.Value, rest ...vm.Value) (interface{}, error) {
 			path, perr := pathArg(vmInst, pathVal)
 			if perr != nil {
 				return nil, perr
+			}
+			if len(rest) > 0 {
+				if err := fsValidMode(vmInst, rest[0]); err != nil {
+					return nil, err
+				}
 			}
 			fsTouch("stat", path)
 			_, err := os.Stat(path)

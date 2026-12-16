@@ -103,3 +103,16 @@ done
 		t.Errorf("got %q (status %d), want %q", out, code, want)
 	}
 }
+
+// A non-numeric mode to copyFile or access throws (or rejects) with
+// ERR_INVALID_ARG_TYPE, as Node's getValidMode. Captured from Node v26.
+func TestFsModeValidation(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "cf.js")
+	src := `const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const p = __filename;
+const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cf-')), 'x');
+for (const f of [() => fs.copyFileSync(p, dest, 'r'), () => fs.accessSync(p, 'r'), () => fs.access(p, 'r', () => {})]) {
+  try { f(); console.log('no throw'); } catch (e) { console.log(e.name, e.code, e.message); }
+}
