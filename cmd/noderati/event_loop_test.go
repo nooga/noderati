@@ -74,3 +74,32 @@ server.listen(0, () => http.get({ port: server.address().port }, (r) => r.resume
 		t.Errorf("got %q (status %d), want %q", out, code, want)
 	}
 }
+
+// Readable map/filter/toArray keep working after their async generator
+// has finished: the operator's promise callbacks run later (a paserati
+// generator-closure bug, nooga/paserati#755, used to make them throw
+// "maybeResume is not defined"). Output captured from Node v26.
+func TestStreamOperatorsAfterGeneratorEnds(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "smap.js")
+	src := `const { Readable } = require('stream');
+process.on('unhandledRejection', (e) => console.log('unhandled', e.message));
+(async () => {
+  console.log(await Readable.from([1, 2, 3, 4]).filter((x) => x % 2 === 0).toArray());
+  console.log(await Readable.from([1, 2, 3]).map(async (x) => x * 10, { concurrency: 2 }).toArray());
+  for await (const v of Readable.from([1, 2, 3]).map((x) => x)) { console.log('first', v); break; }
+  await new Promise((r) => setTimeout(r, 10));
+  console.log('done');
+})();
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := `[ 2, 4 ]
+[ 10, 20, 30 ]
+first 1
+done
+`
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}

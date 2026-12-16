@@ -27,30 +27,35 @@ function map(fn, options) {
   validateInteger(highWaterMark, "options.highWaterMark", 0);
   highWaterMark += concurrency;
 
-  return async function* map() {
-    const signal = AbortSignal.any([options && options.signal].filter(Boolean));
-    const stream = this;
-    const queue = [];
-    const signalOpt = { signal };
-    let next;
-    let resume;
-    let done = false;
-    let cnt = 0;
+  // The generator below runs exactly once, so its state lives here, in
+  // an ordinary function's scope: paserati drops a generator's bindings
+  // from closures once it finishes (nooga/paserati#755), and the
+  // promise callbacks below run after that.
+  const signal = AbortSignal.any([options && options.signal].filter(Boolean));
+  const queue = [];
+  const signalOpt = { signal };
+  let next;
+  let resume;
+  let done = false;
+  let cnt = 0;
 
-    function onCatch() {
-      done = true;
-      afterItemProcessed();
+  function onCatch() {
+    done = true;
+    afterItemProcessed();
+  }
+  function afterItemProcessed() {
+    cnt -= 1;
+    maybeResume();
+  }
+  function maybeResume() {
+    if (resume && !done && cnt < concurrency && queue.length < highWaterMark) {
+      resume();
+      resume = null;
     }
-    function afterItemProcessed() {
-      cnt -= 1;
-      maybeResume();
-    }
-    function maybeResume() {
-      if (resume && !done && cnt < concurrency && queue.length < highWaterMark) {
-        resume();
-        resume = null;
-      }
-    }
+  }
+
+  return async function* map() {
+    const stream = this;
 
     async function pump() {
       try {
