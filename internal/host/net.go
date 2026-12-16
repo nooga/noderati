@@ -71,6 +71,7 @@ type netHandle struct {
 	active   bool
 	opHeld   bool
 	readDone bool // the read side hit EOF or an error
+	dialing  bool // connect() until its callback is queued
 	writing  bool // a write or shutdown is in flight
 
 	bytesRead    atomic.Int64
@@ -103,7 +104,7 @@ func netHandleFromValue(v vm.Value) *netHandle {
 // paused socket with nothing to write does not keep the loop alive.
 func (h *netHandle) updateOpLocked() {
 	want := h.refed && h.active && !h.closed &&
-		(!h.ready || (h.reading && !h.readDone) || len(h.writeQ) > 0 || h.writing)
+		(!h.ready || h.dialing || (h.reading && !h.readDone) || len(h.writeQ) > 0 || h.writing)
 	if want == h.opHeld {
 		return
 	}
@@ -387,9 +388,18 @@ func (h *netHandle) close(cb vm.Value) {
 func (h *netHandle) connect(network, address, localAddr string, localPort int, timeout time.Duration, cb vm.Value) {
 	h.mu.Lock()
 	h.active = true
+	h.dialing = true
 	h.updateOpLocked()
 	h.mu.Unlock()
+	// the op stays held until the callback is queued, so attach() (not
+	// reading yet, nothing to write) cannot let the loop go idle first
 	go func() {
+		defer func() {
+			h.mu.Lock()
+			h.dialing = false
+			h.updateOpLocked()
+			h.mu.Unlock()
+		}()
 		d := net.Dialer{Timeout: timeout}
 		if network == "tcp" && (localAddr != "" || localPort != 0) {
 			d.LocalAddr = &net.TCPAddr{IP: net.ParseIP(localAddr), Port: localPort}
