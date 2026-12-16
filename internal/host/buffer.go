@@ -774,7 +774,7 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 	fastBuffer := vm.NewConstructorWithProps(1, true, "FastBuffer", fromInput)
 	if fp := fastBuffer.AsNativeFunctionWithProps(); fp != nil && fp.Properties != nil {
 		fp.Properties.DefineFixedProperty("prototype", bufferProtoVal)
-		fp.Properties.SetPrototype(ctor)
+		fp.Properties.SetPrototype(uint8ArrayCtorVal) // class FastBuffer extends Uint8Array
 	}
 	if cp := ctor.AsNativeFunctionWithProps(); cp != nil && cp.Properties != nil {
 		cp.Properties.SetOwnNonEnumerable("of", vm.NewNativeFunction(0, true, "of", func(args []vm.Value) (vm.Value, error) {
