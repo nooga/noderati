@@ -55,6 +55,9 @@ core = rep(core, """    // Process data on the next tick - a remoteSettings hand
 """, """    // noderati: data already buffered on the socket reaches the session
     // through the 'data' listener __attachSocket installs.
 """)
+# noderati: no JSStreamSocket wrap, so a plain Duplex may lack ref/unref
+core = rep(core, "      this[kSocket].ref();", "      this[kSocket].ref?.(); // noderati: a Duplex may have none")
+core = rep(core, "      this[kSocket].unref();", "      this[kSocket].unref?.(); // noderati: a Duplex may have none")
 core = rep(core, """  assert(socket._handle !== undefined,
          'Internal HTTP/2 Failure. The socket is not connected. Please ' +
          'report this as a bug in Node.js');

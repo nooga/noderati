@@ -1678,13 +1678,13 @@ class Http2Session extends EventEmitter {
 
   ref() {
     if (this[kSocket]) {
-      this[kSocket].ref();
+      this[kSocket].ref?.(); // noderati: a Duplex may have none
     }
   }
 
   unref() {
     if (this[kSocket]) {
-      this[kSocket].unref();
+      this[kSocket].unref?.(); // noderati: a Duplex may have none
     }
   }
 }

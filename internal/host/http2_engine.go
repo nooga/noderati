@@ -320,6 +320,8 @@ type h2Session struct {
 	// pending_rst_streams_: a GOAWAY that terminates the session first
 	// supersedes them.
 	pendingRst [][2]uint32
+	// refusedHeaders are requests whose header block was too big to send
+	refusedHeaders []*h2Stream
 }
 
 func newH2Session(typ int, hooks h2Hooks) *h2Session {
@@ -369,6 +371,31 @@ func (s *h2Session) writeFrame(typ, flags byte, id uint32, payload []byte) {
 	binary.BigEndian.PutUint32(hdr[5:], id&0x7fffffff)
 	s.out.Write(hdr[:])
 	s.out.Write(payload)
+}
+
+// headerBlockFits applies nghttp2's max_send_header_block_length to its
+// own size estimate (nghttp2_hd_deflate_bound): a block over it is not
+// sent and the stream gets a frameError instead.
+func (s *h2Session) headerBlockFits(st *h2Stream, typ byte, fields []hpack.HeaderField) bool {
+	limit := s.maxSendHeaderBlock
+	if limit <= 0 {
+		limit = 65536
+	}
+	n := 12
+	for _, f := range fields {
+		n += 6 + len(f.Name) + len(f.Value)
+	}
+	if n <= limit {
+		return true
+	}
+	if st.local && !st.headersSent && !st.isPush {
+		// a request: nghttp2 reports it when the frame would have gone
+		// out and closes the stream it opened with REFUSED_STREAM
+		s.refusedHeaders = append(s.refusedHeaders, st)
+		return false
+	}
+	s.hooks.onFrameError(st.id, typ, h2FrameSizeError)
+	return false
 }
 
 func (s *h2Session) encodeHeaders(fields []hpack.HeaderField) []byte {
@@ -615,6 +642,9 @@ func (s *h2Session) startWaiting() {
 }
 
 func (s *h2Session) sendStreamHeaders(st *h2Stream, fields []hpack.HeaderField, end bool) {
+	if !s.headerBlockFits(st, h2FrameHeaders, fields) {
+		return
+	}
 	block := s.encodeHeaders(fields)
 	var flags byte
 	if end {
@@ -888,6 +918,17 @@ func (s *h2Session) flushOut() {
 }
 
 func (s *h2Session) serializeAll() {
+	for len(s.refusedHeaders) > 0 {
+		st := s.refusedHeaders[0]
+		s.refusedHeaders = s.refusedHeaders[1:]
+		if st.closed || st.destroyed {
+			continue
+		}
+		s.hooks.onFrameError(st.id, h2FrameHeaders, h2FrameSizeError)
+		if !st.closed && !st.destroyed {
+			s.closeStream(st, h2RefusedStream)
+		}
+	}
 	if len(s.pendingRst) > 0 {
 		if !s.terminated {
 			for _, r := range s.pendingRst {
@@ -994,6 +1035,13 @@ func (s *h2Session) serializeData(st *h2Stream, force bool) bool {
 		if len(st.trailers) == 0 {
 			s.writeFrame(h2FrameData, h2FlagEndStream, st.id, nil)
 		} else {
+			if !s.headerBlockFits(st, h2FrameHeaders, st.trailers) {
+				// not sent: no END_STREAM either, the stream stays open
+				// until the application resets it (as with nghttp2)
+				st.trailers = nil
+				st.wantTrailers, st.trailersAsked = true, true
+				return true
+			}
 			block := s.encodeHeaders(st.trailers)
 			s.writeHeaderBlock(h2FrameHeaders, st.id, h2FlagEndStream, nil, block)
 		}
