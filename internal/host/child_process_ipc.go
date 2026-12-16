@@ -293,12 +293,33 @@ func setupIPCChannel(vmInst *vm.VM, target *vm.PlainObject, file *os.File, fd in
 	target.SetOwn("connected", vm.True)
 
 	target.SetOwn("send", vm.NewNativeFunction(4, true, "send", func(args []vm.Value) (vm.Value, error) {
-		cb := vm.Undefined
-		if len(args) > 1 && args[len(args)-1].IsCallable() {
-			cb = args[len(args)-1]
+		// Node's send(message, handle, options, callback) and _send checks.
+		message, handle, options, cb := argAt(args, 0), argAt(args, 1), argAt(args, 2), argAt(args, 3)
+		if handle.IsCallable() {
+			cb, handle, options = handle, vm.Undefined, vm.Undefined
+		} else if options.IsCallable() {
+			cb, options = options, vm.Undefined
+		} else if !options.IsUndefined() && (options.Type() != vm.TypeObject || options.AsPlainObject() == nil) {
+			return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE",
+				`The "options" argument must be of type object.`+receivedSuffix(vmInst, options))
 		}
-		if len(args) == 0 || args[0].IsUndefined() {
-			return vm.Undefined, newNodeTypeError(vmInst, "ERR_MISSING_ARGS", `The "message" argument must be specified`)
+		if c.connected {
+			if message.IsUndefined() {
+				return vm.Undefined, newNodeTypeError(vmInst, "ERR_MISSING_ARGS", `The "message" argument must be specified`)
+			}
+			switch message.Type() {
+			case vm.TypeString, vm.TypeFloatNumber, vm.TypeIntegerNumber, vm.TypeBoolean, vm.TypeNull:
+			default:
+				if message.IsCallable() || message.Type() == vm.TypeSymbol || message.Type() == vm.TypeBigInt {
+					return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE",
+						`The "message" argument must be one of type string, object, number, or boolean.`+receivedSuffix(vmInst, message))
+				}
+			}
+			// Handles are not passed; one that is not even an object is
+			// refused as Node refuses any handle it cannot send.
+			if handle.IsTruthy() && handle.Type() != vm.TypeObject {
+				return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_HANDLE_TYPE", "This handle type cannot be sent")
+			}
 		}
 		if !c.connected {
 			errVal := c.channelClosedError("ERR_IPC_CHANNEL_CLOSED", "Channel closed")

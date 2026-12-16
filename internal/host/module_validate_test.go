@@ -11,11 +11,24 @@ import (
 // testdata/modvalidate/cases.mjs prints name|code|message per case and
 // want.txt is its output under real Node (v26.3.0).
 func TestModuleValidationMatchesNode(t *testing.T) {
-	cases, err := os.ReadFile("testdata/modvalidate/cases.mjs")
+	compareWithNodeOutput(t, "testdata/modvalidate")
+}
+
+// child_process spawn/spawnSync/exec*/fork and ChildProcess#spawn
+// options are checked as in Node, in Node's order.
+func TestChildProcessValidationMatchesNode(t *testing.T) {
+	compareWithNodeOutput(t, "testdata/cpvalidate")
+}
+
+// compareWithNodeOutput runs dir/cases.mjs and compares its completion
+// value line by line with dir/want.txt, the script's output under Node.
+func compareWithNodeOutput(t *testing.T, dir string) {
+	t.Helper()
+	cases, err := os.ReadFile(dir + "/cases.mjs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile("testdata/modvalidate/want.txt")
+	want, err := os.ReadFile(dir + "/want.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

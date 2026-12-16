@@ -2,9 +2,13 @@ package host
 
 const childProcessShim = `import { Buffer } from "node:buffer";
 import { callableClass } from "noderati-internal:legacy";
-import { promisify } from "node:util";
+import { getSystemErrorName, inspect, promisify } from "node:util";
 import EventEmitter from "node:events";
 import { Readable, Writable } from "node:stream";
+import { constants as osConstants } from "node:os";
+import { codes } from "noderati-internal:errors";
+import { validateAbortSignal, validateArray, validateBoolean, validateFunction, validateInt32, validateInteger,
+  validateNumber, validateObject, validateOneOf, validateString } from "noderati-internal:validators";
 import { channel as dcChannel, tracingChannel as dcTracingChannel } from "diagnostics_channel";
 const childProcessChannel = dcChannel("child_process");
 const childProcessSpawn = dcTracingChannel("child_process.spawn");
@@ -14,40 +18,156 @@ const childProcessSpawn = dcTracingChannel("child_process.spawn");
 // (__noderatiSpawn / __noderatiSpawnSync).
 const MAX_BUFFER = 1024 * 1024;
 
-function invalidArgType(name, expected, actual) {
-  const err = new TypeError('The "' + name + '" argument must be ' + expected + "." + receivedOf(actual));
-  err.code = "ERR_INVALID_ARG_TYPE";
-  return err;
+const { ERR_CHILD_PROCESS_IPC_REQUIRED, ERR_CHILD_PROCESS_STDIO_MAXBUFFER, ERR_INVALID_ARG_TYPE, ERR_INVALID_ARG_VALUE,
+  ERR_IPC_ONE_PIPE, ERR_IPC_SYNC_FORK, ERR_UNKNOWN_SIGNAL } = codes;
+
+class AbortError extends Error {
+  constructor(message = "The operation was aborted", options = undefined) {
+    super(message, options);
+    this.code = "ABORT_ERR";
+    this.name = "AbortError";
+  }
 }
-function receivedOf(v) {
-  if (v == null) return " Received " + v;
-  if (typeof v === "function") return " Received function " + (v.name || "<anonymous>");
-  if (typeof v === "object") return " Received an instance of " + ((v.constructor && v.constructor.name) || "Object");
-  return " Received type " + typeof v + " (" + (typeof v === "string" ? "'" + v + "'" : String(v)) + ")";
+
+// The checks below are Node's (lib/child_process.js and
+// lib/internal/child_process.js), in Node's order.
+function validateArgumentNullCheck(arg, propName) {
+  if (typeof arg === "string" && arg.includes("\u0000")) {
+    throw new ERR_INVALID_ARG_VALUE(propName, arg, "must be a string without null bytes");
+  }
 }
+function validateArgumentsNullCheck(args, propName) {
+  for (let i = 0; i < args.length; ++i) validateArgumentNullCheck(args[i], propName + "[" + i + "]");
+}
+function validateTimeout(timeout) {
+  if (timeout != null) validateInteger(timeout, "timeout", 0);
+}
+function validateMaxBuffer(maxBuffer) {
+  if (maxBuffer != null) validateNumber(maxBuffer, "options.maxBuffer", 0);
+}
+function convertToValidSignal(signal) {
+  const signals = osConstants.signals;
+  if (typeof signal === "number" && Object.values(signals).includes(signal)) return signal;
+  if (typeof signal === "string") {
+    const n = signals[signal.toUpperCase()];
+    if (n) return n;
+  }
+  throw new ERR_UNKNOWN_SIGNAL(signal);
+}
+function sanitizeKillSignal(killSignal) {
+  if (typeof killSignal === "string" || typeof killSignal === "number") return convertToValidSignal(killSignal);
+  if (killSignal != null) throw new ERR_INVALID_ARG_TYPE("options.killSignal", ["string", "number"], killSignal);
+}
+// fs's getValidatedPath: a string, Buffer or file: URL without null bytes.
+function getValidatedPath(path, name) {
+  if (path !== null && typeof path === "object" && typeof path.href === "string" && path.protocol !== undefined) {
+    if (path.protocol !== "file:") {
+      const err = new TypeError("The URL must be of scheme file");
+      err.code = "ERR_INVALID_URL_SCHEME";
+      throw err;
+    }
+    path = decodeURIComponent(path.pathname);
+  } else if (Buffer.isBuffer(path) || path instanceof Uint8Array) {
+    path = Buffer.from(path).toString();
+  } else if (typeof path !== "string") {
+    throw new ERR_INVALID_ARG_TYPE(name, ["string", "Buffer", "URL"], path);
+  }
+  if (path.includes("\u0000")) {
+    throw new ERR_INVALID_ARG_VALUE(name, path, "must be a string, Uint8Array, or URL without null bytes");
+  }
+  return path;
+}
+function stdioStringToArray(stdio, channel) {
+  let options;
+  switch (stdio) {
+    case "ignore":
+    case "overlapped":
+    case "pipe": options = [stdio, stdio, stdio]; break;
+    case "inherit": options = [0, 1, 2]; break;
+    default: throw new ERR_INVALID_ARG_VALUE("stdio", stdio);
+  }
+  if (channel) options.push(channel);
+  return options;
+}
+// getValidStdio's argument checks; the pipes themselves are Go's.
+function validateStdio(stdio, sync) {
+  if (typeof stdio === "string") stdio = stdioStringToArray(stdio);
+  else if (!Array.isArray(stdio)) throw new ERR_INVALID_ARG_VALUE("stdio", stdio);
+  let ipc = false;
+  for (let i = 0; i < Math.max(stdio.length, 3); i++) {
+    const io = stdio[i] ?? (i < 3 ? "pipe" : "ignore");
+    if (io === "ignore" || io === "pipe" || io === "overlapped" || io === "inherit" ||
+        (typeof io === "number")) continue;
+    if (io === "ipc") {
+      if (sync || ipc) throw sync ? new ERR_IPC_SYNC_FORK() : new ERR_IPC_ONE_PIPE();
+      ipc = true;
+    } else if (typeof io.fd === "number" || typeof io === "object") {
+      continue;
+    } else if (ArrayBuffer.isView(io) || typeof io === "string") {
+      if (!sync) {
+        const err = new TypeError("Asynchronous forks do not support Buffer, TypedArray, DataView or string input: " + inspect(io));
+        err.code = "ERR_INVALID_SYNC_FORK_INPUT";
+        throw err;
+      }
+    } else {
+      throw new ERR_INVALID_ARG_VALUE("stdio", stdio);
+    }
+  }
+}
+
+let emittedDEP0190Already = false;
 
 // normalizeSpawnArguments: (file, args?, options?) with options.shell
 // turning the command line into [shell, "-c", line].
 function normalizeSpawnArguments(file, args, options) {
-  if (typeof file !== "string") throw invalidArgType("file", "of type string", file);
-  if (file.length === 0) {
-    const err = new TypeError("The argument 'file' cannot be empty. Received ''");
-    err.code = "ERR_INVALID_ARG_VALUE";
-    throw err;
-  }
+  validateString(file, "file");
+  validateArgumentNullCheck(file, "file");
+  if (file.length === 0) throw new ERR_INVALID_ARG_VALUE("file", file, "cannot be empty");
   if (Array.isArray(args)) {
     args = args.slice();
   } else if (args == null) {
     args = [];
   } else if (typeof args !== "object") {
-    throw invalidArgType("args", "of type object", args);
+    throw new ERR_INVALID_ARG_TYPE("args", "object", args);
   } else {
     options = args;
     args = [];
   }
+  validateArgumentsNullCheck(args, "args");
   if (options === undefined) options = {};
-  else if (options === null || typeof options !== "object") throw invalidArgType("options", "of type object", options);
+  else validateObject(options, "options");
   options = { ...options };
+  if (options.cwd != null) options.cwd = getValidatedPath(options.cwd, "options.cwd");
+  if (options.detached != null) validateBoolean(options.detached, "options.detached");
+  if (options.uid != null) validateInt32(options.uid, "options.uid");
+  if (options.gid != null) validateInt32(options.gid, "options.gid");
+  if (options.shell != null && typeof options.shell !== "boolean" && typeof options.shell !== "string") {
+    throw new ERR_INVALID_ARG_TYPE("options.shell", ["boolean", "string"], options.shell);
+  }
+  if (options.argv0 != null) {
+    validateString(options.argv0, "options.argv0");
+    validateArgumentNullCheck(options.argv0, "options.argv0");
+  }
+  if (options.windowsHide != null) validateBoolean(options.windowsHide, "options.windowsHide");
+  if (options.windowsVerbatimArguments != null) {
+    validateBoolean(options.windowsVerbatimArguments, "options.windowsVerbatimArguments");
+  }
+  if (options.shell) {
+    validateArgumentNullCheck(options.shell, "options.shell");
+    if (args.length > 0 && !emittedDEP0190Already) {
+      process.emitWarning("Passing args to a child process with shell option true can lead to security " +
+        "vulnerabilities, as the arguments are not escaped, only concatenated.", "DeprecationWarning", "DEP0190");
+      emittedDEP0190Already = true;
+    }
+  }
+  const env = options.env || process.env;
+  for (const key in env) {
+    const value = env[key];
+    if (value !== undefined) {
+      validateArgumentNullCheck(key, "options.env['" + key + "']");
+      validateArgumentNullCheck(value, "options.env['" + key + "']");
+    }
+  }
   if (options.shell) {
     const command = args.length ? [file, ...args].join(" ") : file;
     file = typeof options.shell === "string" ? options.shell : "/bin/sh";
@@ -74,25 +194,15 @@ export class ChildProcess extends EventEmitter {
     this._handle = null;
   }
   spawn(options) {
-    if (options === null || typeof options !== "object") throw invalidArgType("options", "of type object", options);
-    if (typeof options.file !== "string") {
-      const err = new TypeError('The "options.file" property must be of type string.' + receivedOf(options.file));
-      err.code = "ERR_INVALID_ARG_TYPE";
-      throw err;
-    }
+    validateObject(options, "options");
+    validateStdio(options.stdio || "pipe", false);
+    validateOneOf(options.serialization, "options.serialization", [undefined, "json", "advanced"]);
+    if (options.envPairs !== undefined) validateArray(options.envPairs, "options.envPairs");
+    validateString(options.file, "options.file");
     const args = options.args === undefined ? [] : options.args;
-    if (!Array.isArray(args)) {
-      const err = new TypeError('The "options.args" property must be an instance of Array.' + receivedOf(args));
-      err.code = "ERR_INVALID_ARG_TYPE";
-      throw err;
-    }
+    validateArray(args, "options.args");
     const opts = { cwd: options.cwd, detached: options.detached, stdio: options.stdio, windowsHide: options.windowsHide };
     if (options.envPairs !== undefined) {
-      if (!Array.isArray(options.envPairs)) {
-        const err = new TypeError('The "options.envPairs" property must be an instance of Array.' + receivedOf(options.envPairs));
-        err.code = "ERR_INVALID_ARG_TYPE";
-        throw err;
-      }
       opts.env = {};
       for (const pair of options.envPairs) {
         const s = String(pair), eq = s.indexOf("=");
@@ -186,6 +296,57 @@ function adoptStdio(child) {
 
 export function spawn(file, args, spawnOptions) {
   const n = normalizeSpawnArguments(file, args, spawnOptions);
+  const options = n.options;
+  validateTimeout(options.timeout);
+  validateAbortSignal(options.signal, "options.signal");
+  const killSignal = sanitizeKillSignal(options.killSignal);
+  validateStdio(options.stdio || "pipe", false);
+  validateOneOf(options.serialization, "options.serialization", [undefined, "json", "advanced"]);
+  const child = startChild(n);
+  watchChild(child, options, killSignal);
+  return child;
+}
+
+// watchChild applies spawn's timeout and signal options as Node's spawn
+// does: kill with killSignal; an abort also emits an AbortError.
+function watchChild(child, options, killSignal) {
+  if (options.timeout > 0) {
+    let timeoutId = setTimeout(() => {
+      if (timeoutId) {
+        try {
+          child.kill(killSignal);
+        } catch (err) {
+          child.emit("error", err);
+        }
+        timeoutId = null;
+      }
+    }, options.timeout);
+    child.once("exit", () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    });
+  }
+  if (options.signal) {
+    const signal = options.signal;
+    const onAbort = () => {
+      try {
+        if (child.kill(killSignal)) child.emit("error", new AbortError(undefined, { cause: signal.reason }));
+      } catch (err) {
+        child.emit("error", err);
+      }
+    };
+    if (signal.aborted) {
+      process.nextTick(onAbort);
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+      child.once("exit", () => signal.removeEventListener("abort", onAbort));
+    }
+  }
+}
+
+function startChild(n) {
   if (!childProcessSpawn.hasSubscribers && !childProcessChannel.hasSubscribers) {
     return asChildProcess(globalThis.__noderatiSpawn(n.file, n.args, n.options));
   }
@@ -217,8 +378,12 @@ function errnoException(code, errno, syscall) {
 export function spawnSync(file, args, options) {
   const n = normalizeSpawnArguments(file, args, options);
   const opts = { maxBuffer: MAX_BUFFER, ...n.options };
+  validateTimeout(opts.timeout);
+  validateMaxBuffer(opts.maxBuffer);
+  opts.killSignal = sanitizeKillSignal(opts.killSignal);
+  validateStdio(opts.stdio || "pipe", true);
   if (opts.input !== undefined && opts.input !== null && typeof opts.input !== "string" && !ArrayBuffer.isView(opts.input)) {
-    throw invalidArgType("options.stdio[0]", "of type string or an instance of Buffer, TypedArray, or DataView", opts.input);
+    throw new ERR_INVALID_ARG_TYPE("options.stdio[0]", ["Buffer", "TypedArray", "DataView", "string"], opts.input);
   }
   const raw = globalThis.__noderatiSpawnSync(n.file, n.args, opts);
   const result = {};
@@ -265,7 +430,8 @@ export function execFileSync(file, args, options) {
 }
 
 function normalizeExecArgs(command, options, callback) {
-  if (typeof command !== "string") throw invalidArgType("command", "of type string", command);
+  validateString(command, "command");
+  validateArgumentNullCheck(command, "command");
   if (typeof options === "function") {
     callback = options;
     options = undefined;
@@ -299,13 +465,21 @@ export function execFile(file, args, options, callback) {
     options = undefined;
   }
   if (args == null) args = [];
-  if (callback !== undefined && callback !== null && typeof callback !== "function") {
-    throw invalidArgType("callback", "of type function", callback);
+  if (typeof options !== "function" && options != null) validateObject(options, "options");
+  if (typeof options === "function") options = undefined;
+  if (callback != null) validateFunction(callback, "callback");
+  if (options != null && options.argv0 != null) {
+    validateString(options.argv0, "options.argv0");
+    validateArgumentNullCheck(options.argv0, "options.argv0");
   }
   options = { encoding: "utf8", timeout: 0, maxBuffer: MAX_BUFFER, killSignal: "SIGTERM", cwd: null, env: null, shell: false, ...options };
+  validateTimeout(options.timeout);
+  validateMaxBuffer(options.maxBuffer);
+  options.killSignal = sanitizeKillSignal(options.killSignal);
 
   const child = spawn(file, args, {
-    cwd: options.cwd, env: options.env, shell: options.shell, detached: options.detached, stdio: options.stdio,
+    cwd: options.cwd, env: options.env, gid: options.gid, shell: options.shell, signal: options.signal, uid: options.uid,
+    detached: options.detached, stdio: options.stdio,
   });
 
   const encoding = options.encoding !== "buffer" && Buffer.isEncoding(options.encoding) ? options.encoding : null;
@@ -327,8 +501,9 @@ export function execFile(file, args, options, callback) {
       timeoutId = null;
     }
     if (!callback) return;
-    const stdout = encoding ? _stdout.join("") : Buffer.concat(_stdout);
-    const stderr = encoding ? _stderr.join("") : Buffer.concat(_stderr);
+    // A stream the caller set an encoding on yields strings.
+    const stdout = encoding || child.stdout?.readableEncoding ? _stdout.join("") : Buffer.concat(_stdout);
+    const stderr = encoding || child.stderr?.readableEncoding ? _stderr.join("") : Buffer.concat(_stderr);
     if (!ex && code === 0 && signal === null) {
       callback(null, stdout, stderr);
       return;
@@ -336,7 +511,7 @@ export function execFile(file, args, options, callback) {
     if (args.length) cmd += " " + args.join(" ");
     if (!ex) {
       ex = new Error("Command failed: " + cmd + "\n" + stderr);
-      ex.code = code;
+      ex.code = code < 0 ? getSystemErrorName(code) : code;
       ex.killed = child.killed || killed;
       ex.signal = signal;
     }
@@ -345,9 +520,13 @@ export function execFile(file, args, options, callback) {
   }
   function errorhandler(e) {
     ex = e;
+    if (child.stdout) child.stdout.destroy();
+    if (child.stderr) child.stderr.destroy();
     exithandler();
   }
   function kill() {
+    if (child.stdout) child.stdout.destroy();
+    if (child.stderr) child.stderr.destroy();
     killed = true;
     try {
       child.kill(options.killSignal);
@@ -366,13 +545,16 @@ export function execFile(file, args, options, callback) {
     if (!stream) return;
     if (encoding) stream.setEncoding(encoding);
     stream.on("data", (chunk) => {
-      const length = typeof chunk === "string" ? Buffer.byteLength(chunk, encoding) : chunk.length;
-      const total = (which === "stdout" ? (stdoutLen += length) : (stderrLen += length));
+      if (options.maxBuffer === Infinity) {
+        chunks.push(chunk);
+        return;
+      }
+      const enc = stream.readableEncoding;
+      const length = enc ? Buffer.byteLength(chunk, enc) : chunk.length;
+      const total = which === "stdout" ? (stdoutLen += length) : (stderrLen += length);
       if (total > options.maxBuffer) {
-        const truncatedLen = options.maxBuffer - (total - length);
-        chunks.push(chunk.slice(0, truncatedLen));
-        ex = new RangeError(which + " maxBuffer length exceeded");
-        ex.code = "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+        chunks.push(chunk.slice(0, options.maxBuffer - (total - length)));
+        ex = new ERR_CHILD_PROCESS_STDIO_MAXBUFFER(which);
         kill();
       } else {
         chunks.push(chunk);
@@ -420,31 +602,44 @@ Object.defineProperty(execFile, promisify.custom, { enumerable: false, value: cu
 // [...execArgv, modulePath, ...args] and an IPC channel; stdio defaults
 // to "inherit" ("pipe" with silent: true).
 export function fork(modulePath, args, options) {
-  if (modulePath && typeof modulePath === "object" && typeof modulePath.href === "string") {
-    modulePath = decodeURIComponent(new URL(modulePath.href).pathname);
-  }
-  if (typeof modulePath !== "string") {
-    const err = new TypeError('The "modulePath" argument must be of type string');
-    err.code = "ERR_INVALID_ARG_TYPE";
-    throw err;
-  }
+  modulePath = getValidatedPath(modulePath, "modulePath");
   if (args == null) {
     args = [];
   } else if (typeof args === "object" && !Array.isArray(args)) {
     options = args;
     args = [];
+  } else {
+    validateArray(args, "args");
   }
-  options = { ...options };
-  const execPath = options.execPath || process.execPath;
+  if (options != null) validateObject(options, "options");
+  options = { ...options, shell: false };
+  options.execPath ||= process.execPath;
+  validateArgumentNullCheck(options.execPath, "options.execPath");
   const execArgv = options.execArgv || process.execArgv;
+  validateArgumentsNullCheck(execArgv, "options.execArgv");
   if (options.stdio === undefined) options.stdio = options.silent ? "pipe" : "inherit";
-  if (Array.isArray(options.stdio) && !options.stdio.includes("ipc")) {
-    const err = new Error("Forked processes must have an IPC channel, missing value 'ipc' in options.stdio");
-    err.code = "ERR_CHILD_PROCESS_IPC_REQUIRED";
-    throw err;
+  let stdio;
+  if (typeof options.stdio === "string") {
+    stdio = stdioStringToArray(options.stdio, "ipc");
+  } else if (!Array.isArray(options.stdio)) {
+    stdio = stdioStringToArray(options.silent ? "pipe" : "inherit", "ipc");
+    options.stdio = options.silent ? "pipe" : "inherit";
+  } else if (!options.stdio.includes("ipc")) {
+    throw new ERR_CHILD_PROCESS_IPC_REQUIRED("options.stdio");
+  } else {
+    stdio = options.stdio;
   }
   const argv = [...execArgv, modulePath, ...args.map(String)];
-  return asChildProcess(globalThis.__noderatiFork(execPath, argv, options));
+  // The rest of spawn's checks, as Node's fork goes through spawn.
+  normalizeSpawnArguments(options.execPath, argv, options);
+  validateTimeout(options.timeout);
+  validateAbortSignal(options.signal, "options.signal");
+  const killSignal = sanitizeKillSignal(options.killSignal);
+  validateStdio(stdio, false);
+  validateOneOf(options.serialization, "options.serialization", [undefined, "json", "advanced"]);
+  const child = asChildProcess(globalThis.__noderatiFork(options.execPath, argv, options));
+  watchChild(child, options, killSignal);
+  return child;
 }
 
 // Node's ChildProcess is a function: callable without new.
