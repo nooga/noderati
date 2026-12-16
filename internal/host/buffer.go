@@ -3,6 +3,7 @@ package host
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"os"
 	"strconv"
 	"strings"
 
@@ -377,7 +378,22 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		}
 	}
 
-	ctor := vm.NewConstructorWithProps(1, true, "Buffer", fromInput)
+	// Buffer() itself (not Buffer.from) warns DEP0005 once, unless the
+	// call comes from inside node_modules without --pending-deprecation
+	// (lib/buffer.js showFlaggedDeprecation).
+	warned, checks := false, 0
+	ctor := vm.NewConstructorWithProps(1, true, "Buffer", func(args []vm.Value) (vm.Value, error) {
+		if !warned {
+			checks++
+			if checks <= 10000 && (pendingDeprecation() || !callerInNodeModules(vmInst, 3)) {
+				warned = true
+				emitProcessWarning(vmInst, "Buffer() is deprecated due to security and usability issues. "+
+					"Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.",
+					"DeprecationWarning", "DEP0005")
+			}
+		}
+		return fromInput(args)
+	})
 
 	fromFn := vm.NewNativeFunction(1, true, "from", func(args []vm.Value) (vm.Value, error) {
 		return fromInput(args)
@@ -752,6 +768,28 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		return vm.NumberValue(float64(n)), nil
 	}))
 
+	// Node's FastBuffer: what Buffer[Symbol.species] and Buffer.of build
+	// with, so map/filter/slice/of make Buffers without going through
+	// Buffer() and its DEP0005 warning.
+	fastBuffer := vm.NewConstructorWithProps(1, true, "FastBuffer", fromInput)
+	if fp := fastBuffer.AsNativeFunctionWithProps(); fp != nil && fp.Properties != nil {
+		fp.Properties.DefineFixedProperty("prototype", bufferProtoVal)
+		fp.Properties.SetPrototype(ctor)
+	}
+	if cp := ctor.AsNativeFunctionWithProps(); cp != nil && cp.Properties != nil {
+		cp.Properties.SetOwnNonEnumerable("of", vm.NewNativeFunction(0, true, "of", func(args []vm.Value) (vm.Value, error) {
+			return fromInput([]vm.Value{vm.NewArrayWithArgs(args)})
+		}))
+	}
+	if defineProperty := jsGlobalMethod(vmInst, "Object", "defineProperty"); defineProperty.IsCallable() {
+		d := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+		d.SetOwn("get", vm.NewNativeFunction(0, false, "get [Symbol.species]", func(_ []vm.Value) (vm.Value, error) {
+			return fastBuffer, nil
+		}))
+		d.SetOwn("configurable", vm.True)
+		_, _ = vmInst.Call(defineProperty, vm.Undefined, []vm.Value{ctor, vmInst.SymbolSpecies, vm.NewValueFromPlainObject(d)})
+	}
+
 	return ctor
 }
 
@@ -803,4 +841,30 @@ func wrapBuffer(vmInst *vm.VM, data []byte) vm.Value {
 		ta.SetPrototype(protoVal)
 	}
 	return v
+}
+
+// pendingDeprecation is --pending-deprecation, or NODE_PENDING_DEPRECATION=1.
+func pendingDeprecation() bool {
+	return hasExecArg("--pending-deprecation") || os.Getenv("NODE_PENDING_DEPRECATION") == "1"
+}
+
+// callerInNodeModules is Node's isInsideNodeModules(frameLimit): whether
+// the nearest of the first frameLimit JS frames that is not noderati's own
+// code belongs to a file under node_modules.
+func callerInNodeModules(vmInst *vm.VM, frameLimit int) bool {
+	n := 0
+	for _, line := range strings.Split(vmInst.CaptureStackTrace(), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "at ") {
+			continue
+		}
+		if n++; n > frameLimit {
+			break
+		}
+		if strings.Contains(line, "noderati-shim:") || strings.Contains(line, "(node:") || strings.HasPrefix(line, "at node:") {
+			continue
+		}
+		return strings.Contains(line, "/node_modules/") || strings.Contains(line, `\node_modules\`)
+	}
+	return false
 }
