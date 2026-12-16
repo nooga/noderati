@@ -39,3 +39,38 @@ DeprecationWarning DEP0031
 		t.Errorf("got %q (status %d), want %q", out, code, want)
 	}
 }
+
+// fs.mkdtemp's warning for a template ending in X, once per process, and
+// module.parent's DEP0144, only with --pending-deprecation. Output
+// captured from Node v26.
+func TestMkdtempAndModuleParentWarnings(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "mw.js")
+	src := `const fs = require('fs');
+const os = require('os');
+const path = require('path');
+process.on('warning', (w) => console.log(w.name, w.code, w.message.slice(0, 20)));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-'));
+fs.mkdtempSync(path.join(base, 'a-'));
+fs.mkdtempSync(path.join(base, 'b.X'));
+fs.mkdtempSync(path.join(base, 'c.X'));
+module.parent;
+module.parent = null;
+fs.rmSync(base, { recursive: true });
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ flag, want string }{
+		{"", "Warning undefined mkdtemp() templates \n"},
+		{"--pending-deprecation", "Warning undefined mkdtemp() templates \nDeprecationWarning DEP0144 module.parent is dep\n"},
+	}
+	for _, c := range cases {
+		args := []string{script}
+		if c.flag != "" {
+			args = append([]string{c.flag}, args...)
+		}
+		if out, code := runCLI(t, args...); out != c.want || code != 0 {
+			t.Errorf("%q: got %q (status %d), want %q", c.flag, out, code, c.want)
+		}
+	}
+}

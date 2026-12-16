@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/nooga/paserati/pkg/driver"
@@ -82,6 +83,12 @@ func declareFSExtra(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		prefix, err := pathOf(args, 0)
 		if err != nil {
 			return "mkdtemp", "", nil, err
+		}
+		// As Node's warnOnNonPortableTemplate, once per process.
+		if st := processStateFor(vmInst); strings.HasSuffix(prefix, "X") && !st.warnedMkdtempX {
+			st.warnedMkdtempX = true
+			emitProcessWarning(vmInst, "mkdtemp() templates ending with X are not portable. "+
+				"For details see: https://nodejs.org/api/fs.html", "Warning")
 		}
 		const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 		for tries := 0; ; tries++ {

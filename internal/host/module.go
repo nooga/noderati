@@ -65,9 +65,20 @@ export function Module(id = "", parent) {
   this.children = [];
 }
 
+// As Node's pendingDeprecate: DEP0144, once, only with
+// --pending-deprecation (or NODE_PENDING_DEPRECATION=1).
+let warnedParent = false;
+function warnModuleParent() {
+  if (warnedParent) return;
+  const pending = process.execArgv.includes("--pending-deprecation") || process.env.NODE_PENDING_DEPRECATION === "1";
+  if (!pending) return;
+  warnedParent = true;
+  process.emitWarning("module.parent is deprecated due to accuracy issues. Please use " +
+    "require.main to find program entry point instead.", "DeprecationWarning", "DEP0144");
+}
 Object.defineProperty(Module.prototype, "parent", {
-  get() { return kParent.get(this); },
-  set(value) { kParent.set(this, value); },
+  get() { warnModuleParent(); return kParent.get(this); },
+  set(value) { warnModuleParent(); kParent.set(this, value); },
   enumerable: false,
   configurable: true,
 });
