@@ -57,7 +57,7 @@
 -node/es-module/test-esm-import-meta.mjs
 -node/es-module/test-esm-imports-deprecations.mjs
 -node/es-module/test-esm-imports.mjs
--node/es-module/test-esm-in-require-cache-2.mjs
++node/es-module/test-esm-in-require-cache-2.mjs
 +node/es-module/test-esm-in-require-cache.js
 -node/es-module/test-esm-initialization.mjs
 -node/es-module/test-esm-invalid-data-urls.js
@@ -104,7 +104,7 @@
 -node/es-module/test-esm-preserve-symlinks.js
 +node/es-module/test-esm-process.mjs
 -node/es-module/test-esm-prototype-pollution.mjs
--node/es-module/test-esm-recursive-cjs-dependencies.mjs
++node/es-module/test-esm-recursive-cjs-dependencies.mjs
 -node/es-module/test-esm-register-deprecation.mjs
 -node/es-module/test-esm-repl-imports.js
 +node/es-module/test-esm-repl.js
@@ -114,13 +114,13 @@
 +node/es-module/test-esm-scope-node-modules.mjs
 +node/es-module/test-esm-shared-loader-dep.mjs
 +node/es-module/test-esm-shebang.mjs
-+node/es-module/test-esm-snapshot.mjs
+-node/es-module/test-esm-snapshot.mjs
 -node/es-module/test-esm-source-map.mjs
 +node/es-module/test-esm-symlink-main.js
 -node/es-module/test-esm-symlink-type.js
 -node/es-module/test-esm-symlink.js
 -node/es-module/test-esm-syntax-error.mjs
-+node/es-module/test-esm-throw-undefined.mjs
+-node/es-module/test-esm-throw-undefined.mjs
 -node/es-module/test-esm-tla-syntax-errors-not-recognized-as-tla-error.mjs
 -node/es-module/test-esm-tla-unfinished.mjs
 -node/es-module/test-esm-tla.mjs
@@ -155,7 +155,7 @@
 -node/es-module/test-esm-wasm-top-level-execution.mjs
 -node/es-module/test-esm-wasm-vm-source-phase-dynamic.mjs
 -node/es-module/test-esm-wasm-vm-source-phase-static.mjs
--node/es-module/test-esm-windows.js
++node/es-module/test-esm-windows.js
 -node/es-module/test-extensionless-esm-type-commonjs.js
 +node/es-module/test-import-cjs-jitless.mjs
 -node/es-module/test-import-module-conditional-exports-module.mjs
@@ -193,7 +193,7 @@
 +node/es-module/test-require-module-retry-import-errored-2.js
 -node/es-module/test-require-module-retry-import-errored.js
 -node/es-module/test-require-module-retry-import-evaluating.js
--node/es-module/test-require-module-synchronous-rejection-handling.js
++node/es-module/test-require-module-synchronous-rejection-handling.js
 +node/es-module/test-require-module-tla-execution.js
 -node/es-module/test-require-module-tla-nested.js
 -node/es-module/test-require-module-tla-print-execution.js
@@ -219,8 +219,8 @@
 -node/es-module/test-vm-main-context-default-loader-eval.js
 -node/es-module/test-vm-main-context-default-loader.js
 -node/es-module/test-vm-source-text-module-leak.js
-+node/es-module/test-vm-synthetic-module-leak.js
-+node/es-module/test-wasm-memory-out-of-bound.js
+-node/es-module/test-vm-synthetic-module-leak.js
+-node/es-module/test-wasm-memory-out-of-bound.js
 -node/es-module/test-wasm-simple.js
 -node/es-module/test-wasm-web-api.js
 -node/parallel/test-abort-controller-any-timeout.js
@@ -331,9 +331,9 @@
 +node/parallel/test-buffer-compare.js
 -node/parallel/test-buffer-concat.js
 -node/parallel/test-buffer-constants.js
--node/parallel/test-buffer-constructor-deprecation-error.js
++node/parallel/test-buffer-constructor-deprecation-error.js
 -node/parallel/test-buffer-constructor-node-modules-paths.js
--node/parallel/test-buffer-constructor-node-modules.js
++node/parallel/test-buffer-constructor-node-modules.js
 -node/parallel/test-buffer-constructor-outside-node-modules.js
 -node/parallel/test-buffer-copy.js
 +node/parallel/test-buffer-equals.js
@@ -349,14 +349,14 @@
 -node/parallel/test-buffer-isascii.js
 +node/parallel/test-buffer-isencoding.js
 -node/parallel/test-buffer-isutf8.js
--node/parallel/test-buffer-iterator.js
++node/parallel/test-buffer-iterator.js
 -node/parallel/test-buffer-new.js
 -node/parallel/test-buffer-no-negative-allocation.js
 +node/parallel/test-buffer-nopendingdep-map.js
 +node/parallel/test-buffer-of-no-deprecation.js
 -node/parallel/test-buffer-over-max-length.js
 +node/parallel/test-buffer-parent-property.js
--node/parallel/test-buffer-pending-deprecation.js
++node/parallel/test-buffer-pending-deprecation.js
 -node/parallel/test-buffer-pool-untransferable.js
 -node/parallel/test-buffer-prototype-inspect.js
 +node/parallel/test-buffer-read.js
@@ -406,7 +406,7 @@
 +node/parallel/test-child-process-exec-cwd.js
 +node/parallel/test-child-process-exec-encoding.js
 +node/parallel/test-child-process-exec-env.js
--node/parallel/test-child-process-exec-error.js
++node/parallel/test-child-process-exec-error.js
 ~node/parallel/test-child-process-exec-kill-throws.js	needs --expose-internals
 -node/parallel/test-child-process-exec-maxbuf.js
 +node/parallel/test-child-process-exec-std-encoding.js
@@ -468,7 +468,7 @@
 +node/parallel/test-child-process-spawn-args.mjs
 -node/parallel/test-child-process-spawn-argv0.js
 -node/parallel/test-child-process-spawn-controller.js
--node/parallel/test-child-process-spawn-error.js
++node/parallel/test-child-process-spawn-error.js
 -node/parallel/test-child-process-spawn-event.js
 -node/parallel/test-child-process-spawn-shell.js
 -node/parallel/test-child-process-spawn-timeout-kill-signal.js
@@ -669,10 +669,10 @@
 -node/parallel/test-crypto-certificate.js
 -node/parallel/test-crypto-cipheriv-decipheriv.js
 -node/parallel/test-crypto-classes.js
--node/parallel/test-crypto-default-shake-lengths-oneshot.js
--node/parallel/test-crypto-default-shake-lengths.js
--node/parallel/test-crypto-dep0203.js
--node/parallel/test-crypto-dep0204.js
++node/parallel/test-crypto-default-shake-lengths-oneshot.js
++node/parallel/test-crypto-default-shake-lengths.js
++node/parallel/test-crypto-dep0203.js
++node/parallel/test-crypto-dep0204.js
 ~node/parallel/test-crypto-des3-wrap.js	self-skipped: des3-wrap cipher is not available
 -node/parallel/test-crypto-dh-constructor.js
 -node/parallel/test-crypto-dh-curves.js
@@ -691,7 +691,7 @@
 -node/parallel/test-crypto-domains.js
 ~node/parallel/test-crypto-ecb.js	node: self-skipped: Blowfish is only available with the legacy provider in OpenSSl 3.x
 -node/parallel/test-crypto-ecdh-convert-key.js
--node/parallel/test-crypto-ecdh-setpublickey-deprecation.js
++node/parallel/test-crypto-ecdh-setpublickey-deprecation.js
 -node/parallel/test-crypto-eddsa-variants.js
 -node/parallel/test-crypto-encap-decap.js
 +node/parallel/test-crypto-encoding-validation-error.js
@@ -735,7 +735,7 @@
 +node/parallel/test-crypto-keygen-missing-oid.js
 +node/parallel/test-crypto-keygen-no-rsassa-pss-params.js
 +node/parallel/test-crypto-keygen-non-standard-public-exponent.js
-+node/parallel/test-crypto-keygen-promisify.js
+-node/parallel/test-crypto-keygen-promisify.js
 -node/parallel/test-crypto-keygen-raw.js
 +node/parallel/test-crypto-keygen-rfc8017-9-1.js
 +node/parallel/test-crypto-keygen-rfc8017-a-2-3.js
@@ -933,8 +933,8 @@
 +node/parallel/test-dgram-udp6-send-default-host.js
 +node/parallel/test-dgram-unref-in-cluster.js
 +node/parallel/test-dgram-unref.js
--node/parallel/test-diagnostic-channel-http-request-created.js
--node/parallel/test-diagnostic-channel-http-response-created.js
++node/parallel/test-diagnostic-channel-http-request-created.js
++node/parallel/test-diagnostic-channel-http-response-created.js
 +node/parallel/test-diagnostics-channel-bind-store.js
 +node/parallel/test-diagnostics-channel-bounded-channel-run-transform-error.js
 +node/parallel/test-diagnostics-channel-bounded-channel-run.js
@@ -943,12 +943,12 @@
 +node/parallel/test-diagnostics-channel-bounded-channel-scope-transform-error.js
 -node/parallel/test-diagnostics-channel-bounded-channel-scope.js
 +node/parallel/test-diagnostics-channel-bounded-channel.js
--node/parallel/test-diagnostics-channel-child-process.js
++node/parallel/test-diagnostics-channel-child-process.js
 -node/parallel/test-diagnostics-channel-gc-maintains-subcriptions.js
 -node/parallel/test-diagnostics-channel-gc-race-condition.js
 +node/parallel/test-diagnostics-channel-has-subscribers.js
--node/parallel/test-diagnostics-channel-http-server-start.js
--node/parallel/test-diagnostics-channel-http.js
++node/parallel/test-diagnostics-channel-http-server-start.js
++node/parallel/test-diagnostics-channel-http.js
 -node/parallel/test-diagnostics-channel-http2-client-stream-body-multiple-buffers-and-strings.js
 -node/parallel/test-diagnostics-channel-http2-client-stream-body-multiple-buffers.js
 -node/parallel/test-diagnostics-channel-http2-client-stream-body-no-chunks.js
@@ -972,8 +972,8 @@
 -node/parallel/test-diagnostics-channel-module-import.js
 -node/parallel/test-diagnostics-channel-module-require-error.js
 -node/parallel/test-diagnostics-channel-module-require.js
--node/parallel/test-diagnostics-channel-net-client-socket-tls.js
--node/parallel/test-diagnostics-channel-net.js
++node/parallel/test-diagnostics-channel-net-client-socket-tls.js
++node/parallel/test-diagnostics-channel-net.js
 -node/parallel/test-diagnostics-channel-object-channel-pub-sub.js
 -node/parallel/test-diagnostics-channel-process.js
 -node/parallel/test-diagnostics-channel-pub-sub.js
@@ -993,15 +993,15 @@
 -node/parallel/test-diagnostics-channel-tracing-channel-promise-non-thenable.js
 -node/parallel/test-diagnostics-channel-tracing-channel-promise-run-stores.js
 -node/parallel/test-diagnostics-channel-tracing-channel-promise-thenable.js
--node/parallel/test-diagnostics-channel-tracing-channel-promise-unhandled.js
++node/parallel/test-diagnostics-channel-tracing-channel-promise-unhandled.js
 +node/parallel/test-diagnostics-channel-tracing-channel-promise.js
 +node/parallel/test-diagnostics-channel-tracing-channel-sync-early-exit.js
 +node/parallel/test-diagnostics-channel-tracing-channel-sync-error.js
 -node/parallel/test-diagnostics-channel-tracing-channel-sync-run-stores.js
 +node/parallel/test-diagnostics-channel-tracing-channel-sync.js
--node/parallel/test-diagnostics-channel-udp.js
++node/parallel/test-diagnostics-channel-udp.js
 -node/parallel/test-diagnostics-channel-web-locks.js
--node/parallel/test-diagnostics-channel-worker-threads.js
++node/parallel/test-diagnostics-channel-worker-threads.js
 +node/parallel/test-diff.js
 -node/parallel/test-directory-import.js
 -node/parallel/test-disable-proto-delete.js
@@ -1248,36 +1248,36 @@
 -node/parallel/test-fs-constants.js
 -node/parallel/test-fs-copyfile-respect-permissions.js
 ~node/parallel/test-fs-copyfile.js	needs --expose-internals
-+node/parallel/test-fs-cp-async-async-filter-function.mjs
+-node/parallel/test-fs-cp-async-async-filter-function.mjs
 -node/parallel/test-fs-cp-async-copy-non-directory-symlink.mjs
 +node/parallel/test-fs-cp-async-dereference-force-false-silent-fail.mjs
 +node/parallel/test-fs-cp-async-dereference-symlink.mjs
 -node/parallel/test-fs-cp-async-dest-symlink-points-to-src-error.mjs
-+node/parallel/test-fs-cp-async-dir-exists-error-on-exist.mjs
-+node/parallel/test-fs-cp-async-dir-to-file.mjs
+-node/parallel/test-fs-cp-async-dir-exists-error-on-exist.mjs
+-node/parallel/test-fs-cp-async-dir-to-file.mjs
 +node/parallel/test-fs-cp-async-error-on-exist.mjs
 +node/parallel/test-fs-cp-async-file-to-dir.mjs
-+node/parallel/test-fs-cp-async-file-to-file.mjs
-+node/parallel/test-fs-cp-async-file-url.mjs
+-node/parallel/test-fs-cp-async-file-to-file.mjs
+-node/parallel/test-fs-cp-async-file-url.mjs
 -node/parallel/test-fs-cp-async-filter-child-folder.mjs
-+node/parallel/test-fs-cp-async-filter-function.mjs
-+node/parallel/test-fs-cp-async-identical-src-dest.mjs
+-node/parallel/test-fs-cp-async-filter-function.mjs
+-node/parallel/test-fs-cp-async-identical-src-dest.mjs
 -node/parallel/test-fs-cp-async-invalid-mode-range.mjs
 -node/parallel/test-fs-cp-async-invalid-options-type.mjs
-+node/parallel/test-fs-cp-async-nested-files-folders.mjs
+-node/parallel/test-fs-cp-async-nested-files-folders.mjs
 -node/parallel/test-fs-cp-async-no-errors-force-false.mjs
 +node/parallel/test-fs-cp-async-no-recursive.mjs
-+node/parallel/test-fs-cp-async-overwrites-force-true.mjs
+-node/parallel/test-fs-cp-async-overwrites-force-true.mjs
 -node/parallel/test-fs-cp-async-preserve-timestamps-readonly-file.mjs
-+node/parallel/test-fs-cp-async-preserve-timestamps.mjs
+-node/parallel/test-fs-cp-async-preserve-timestamps.mjs
 +node/parallel/test-fs-cp-async-same-dir-twice.mjs
 -node/parallel/test-fs-cp-async-skip-validation-when-filtered.mjs
 -node/parallel/test-fs-cp-async-socket.mjs
-+node/parallel/test-fs-cp-async-subdirectory-of-self.mjs
+-node/parallel/test-fs-cp-async-subdirectory-of-self.mjs
 -node/parallel/test-fs-cp-async-symlink-dest-points-to-src.mjs
 -node/parallel/test-fs-cp-async-symlink-over-file.mjs
-+node/parallel/test-fs-cp-async-symlink-points-to-dest.mjs
-+node/parallel/test-fs-cp-async-with-mode-flags.mjs
+-node/parallel/test-fs-cp-async-symlink-points-to-dest.mjs
+-node/parallel/test-fs-cp-async-with-mode-flags.mjs
 +node/parallel/test-fs-cp-promises-async-error.mjs
 -node/parallel/test-fs-cp-promises-file-url.mjs
 -node/parallel/test-fs-cp-promises-invalid-mode.mjs
@@ -1352,7 +1352,7 @@
 +node/parallel/test-fs-mkdir-rmdir.js
 -node/parallel/test-fs-mkdir.js
 -node/parallel/test-fs-mkdtemp-prefix-check.js
--node/parallel/test-fs-mkdtemp.js
++node/parallel/test-fs-mkdtemp.js
 -node/parallel/test-fs-mkdtempDisposableSync.js
 +node/parallel/test-fs-non-number-arguments-throw.js
 -node/parallel/test-fs-null-bytes.js
@@ -1420,7 +1420,7 @@
 -node/parallel/test-fs-read-stream-fd.js
 -node/parallel/test-fs-read-stream-file-handle.js
 -node/parallel/test-fs-read-stream-inherit.js
--node/parallel/test-fs-read-stream-patch-open.js
++node/parallel/test-fs-read-stream-patch-open.js
 -node/parallel/test-fs-read-stream-pos.js
 +node/parallel/test-fs-read-stream-resume.js
 -node/parallel/test-fs-read-stream-throw-type-error.js
@@ -1481,7 +1481,7 @@
 -node/parallel/test-fs-stream-construct-compat-graceful-fs.js
 -node/parallel/test-fs-stream-construct-compat-old-node.js
 +node/parallel/test-fs-stream-destroy-emit-error.js
--node/parallel/test-fs-stream-double-close.js
++node/parallel/test-fs-stream-double-close.js
 -node/parallel/test-fs-stream-fs-options.js
 -node/parallel/test-fs-stream-options.js
 +node/parallel/test-fs-symlink-buffer-path.js
@@ -1520,7 +1520,7 @@
 +node/parallel/test-fs-watch-recursive-add-file-with-url.js
 +node/parallel/test-fs-watch-recursive-add-file.js
 +node/parallel/test-fs-watch-recursive-add-folder.js
-+node/parallel/test-fs-watch-recursive-assert-leaks.js
+-node/parallel/test-fs-watch-recursive-assert-leaks.js
 +node/parallel/test-fs-watch-recursive-delete.js
 ~node/parallel/test-fs-watch-recursive-linux-parallel-remove.js	node: self-skipped: This test can run only on Linux
 +node/parallel/test-fs-watch-recursive-promise.js
@@ -1562,7 +1562,7 @@
 +node/parallel/test-fs-write-stream-file-handle.js
 -node/parallel/test-fs-write-stream-flush.js
 +node/parallel/test-fs-write-stream-fs.js
--node/parallel/test-fs-write-stream-patch-open.js
++node/parallel/test-fs-write-stream-patch-open.js
 -node/parallel/test-fs-write-stream-throw-type-error.js
 -node/parallel/test-fs-write-stream.js
 -node/parallel/test-fs-write-sync-optional-params.js
@@ -1605,7 +1605,7 @@
 -node/parallel/test-heapdump-async-hooks-init-promise.js
 -node/parallel/test-heapsnapshot-near-heap-limit-by-api-in-worker.js
 -node/parallel/test-heapsnapshot-near-heap-limit-worker.js
--node/parallel/test-http-1.0-keep-alive.js
++node/parallel/test-http-1.0-keep-alive.js
 -node/parallel/test-http-1.0.js
 +node/parallel/test-http-abort-before-end.js
 -node/parallel/test-http-abort-client.js
@@ -1769,7 +1769,7 @@
 -node/parallel/test-http-header-value-relaxed.js
 -node/parallel/test-http-headers-distinct-proto.js
 -node/parallel/test-http-hex-write.js
-+node/parallel/test-http-highwatermark.js
+-node/parallel/test-http-highwatermark.js
 -node/parallel/test-http-host-header-ipv6-fail.js
 +node/parallel/test-http-host-headers.js
 -node/parallel/test-http-hostname-typechecking.js
@@ -1795,7 +1795,7 @@
 +node/parallel/test-http-keep-alive-pipeline-max-requests.js
 +node/parallel/test-http-keep-alive-timeout-buffer.js
 +node/parallel/test-http-keep-alive-timeout-custom.js
--node/parallel/test-http-keep-alive-timeout-race-condition.js
++node/parallel/test-http-keep-alive-timeout-race-condition.js
 -node/parallel/test-http-keep-alive-timeout.js
 -node/parallel/test-http-keep-alive.js
 -node/parallel/test-http-keepalive-client.js
@@ -1929,7 +1929,7 @@
 -node/parallel/test-http-server-multiheaders2.js
 -node/parallel/test-http-server-multiple-client-error.js
 -node/parallel/test-http-server-non-utf8-header.js
-+node/parallel/test-http-server-optimize-empty-requests.js
+-node/parallel/test-http-server-optimize-empty-requests.js
 ~node/parallel/test-http-server-options-highwatermark.js	needs --expose-internals
 -node/parallel/test-http-server-options-incoming-message.js
 -node/parallel/test-http-server-options-server-response.js
@@ -1947,8 +1947,8 @@
 -node/parallel/test-http-server-timeouts-validation.js
 -node/parallel/test-http-server-unconsume-consume.js
 -node/parallel/test-http-server-unconsume.js
--node/parallel/test-http-server-write-after-end.js
--node/parallel/test-http-server-write-end-after-end.js
++node/parallel/test-http-server-write-after-end.js
++node/parallel/test-http-server-write-end-after-end.js
 -node/parallel/test-http-server.js
 -node/parallel/test-http-set-cookies.js
 -node/parallel/test-http-set-header-chain.js
@@ -1963,7 +1963,7 @@
 -node/parallel/test-http-status-message.js
 -node/parallel/test-http-status-reason-invalid-chars.js
 -node/parallel/test-http-sync-write-error-during-continue.js
--node/parallel/test-http-timeout-client-warning.js
++node/parallel/test-http-timeout-client-warning.js
 +node/parallel/test-http-timeout-overflow.js
 +node/parallel/test-http-timeout.js
 -node/parallel/test-http-transfer-encoding-repeated-chunked.js
@@ -2195,7 +2195,7 @@
 -node/parallel/test-http2-respond-file-fd-leak.js
 -node/parallel/test-http2-respond-file-fd-range.js
 -node/parallel/test-http2-respond-file-fd.js
-+node/parallel/test-http2-respond-file-filehandle.js
+-node/parallel/test-http2-respond-file-filehandle.js
 -node/parallel/test-http2-respond-file-push.js
 -node/parallel/test-http2-respond-file-range.js
 -node/parallel/test-http2-respond-file-with-pipe.js
@@ -2494,8 +2494,8 @@
 -node/parallel/test-module-main-preserve-symlinks-fail.js
 -node/parallel/test-module-multi-extensions.js
 +node/parallel/test-module-nodemodulepaths.js
--node/parallel/test-module-parent-deprecation.js
--node/parallel/test-module-parent-setter-deprecation.js
++node/parallel/test-module-parent-deprecation.js
++node/parallel/test-module-parent-setter-deprecation.js
 -node/parallel/test-module-print-timing.mjs
 +node/parallel/test-module-prototype-mutation.js
 ~node/parallel/test-module-readonly.js	node: self-skipped: test only runs on Windows
@@ -2565,7 +2565,7 @@
 +node/parallel/test-net-eaddrinuse.js
 ~node/parallel/test-net-end-close.js	needs --expose-internals
 +node/parallel/test-net-end-destroyed.js
--node/parallel/test-net-end-without-connect.js
++node/parallel/test-net-end-without-connect.js
 +node/parallel/test-net-error-twice.js
 -node/parallel/test-net-isip.js
 +node/parallel/test-net-isipv4.js
@@ -2615,7 +2615,7 @@
 +node/parallel/test-net-server-listen-options.js
 -node/parallel/test-net-server-listen-path.js
 +node/parallel/test-net-server-listen-remove-callback.js
--node/parallel/test-net-server-max-connections-close-makes-more-available.js
++node/parallel/test-net-server-max-connections-close-makes-more-available.js
 +node/parallel/test-net-server-max-connections.js
 -node/parallel/test-net-server-nodelay.js
 +node/parallel/test-net-server-options.js
@@ -2722,7 +2722,7 @@
 -node/parallel/test-perf-hooks-timerify-constructor.js
 +node/parallel/test-perf-hooks-timerify-error.js
 +node/parallel/test-perf-hooks-timerify-histogram-async.mjs
--node/parallel/test-perf-hooks-timerify-histogram-sync.mjs
++node/parallel/test-perf-hooks-timerify-histogram-sync.mjs
 +node/parallel/test-perf-hooks-timerify-invalid-args.js
 -node/parallel/test-perf-hooks-timerify-multiple-wrapping.js
 +node/parallel/test-perf-hooks-timerify-return-value.js
@@ -2737,7 +2737,7 @@
 -node/parallel/test-performance-nodetiming-uvmetricsinfo.js
 -node/parallel/test-performance-nodetiming.js
 -node/parallel/test-performance-resourcetimingbufferfull.js
-+node/parallel/test-performance-resourcetimingbuffersize.js
+-node/parallel/test-performance-resourcetimingbuffersize.js
 +node/parallel/test-performance-timeline.mjs
 +node/parallel/test-performanceobserver-gc.js
 ~node/parallel/test-performanceobserver.js	needs --expose-internals
@@ -2824,12 +2824,12 @@
 +node/parallel/test-process-argv-0.js
 +node/parallel/test-process-available-memory.js
 -node/parallel/test-process-beforeexit-throw-exit.js
--node/parallel/test-process-beforeexit.js
++node/parallel/test-process-beforeexit.js
 -node/parallel/test-process-binding-internalbinding-allowlist.js
 -node/parallel/test-process-binding-util.js
 ~node/parallel/test-process-binding.js	needs --expose-internals
 ~node/parallel/test-process-chdir-errormessage.js	fails under real node
--node/parallel/test-process-chdir.js
++node/parallel/test-process-chdir.js
 ~node/parallel/test-process-config.js	node: self-skipped: config.gypi does not exist.
 +node/parallel/test-process-constants-noatime.js
 +node/parallel/test-process-constrained-memory.js
@@ -2916,7 +2916,7 @@
 ~node/parallel/test-process-versions.js	fails under real node
 -node/parallel/test-process-warning.js
 -node/parallel/test-process-warnings.mjs
--node/parallel/test-promise-handled-rejection-no-warning.js
++node/parallel/test-promise-handled-rejection-no-warning.js
 -node/parallel/test-promise-hook-create-hook.js
 -node/parallel/test-promise-hook-exceptions.js
 -node/parallel/test-promise-hook-on-after.js
@@ -2925,20 +2925,20 @@
 -node/parallel/test-promise-hook-on-resolve.js
 +node/parallel/test-promise-race-memory-leak.js
 -node/parallel/test-promise-reject-callback-exception.js
--node/parallel/test-promise-unhandled-default.js
--node/parallel/test-promise-unhandled-error-with-reading-file.js
--node/parallel/test-promise-unhandled-error.js
++node/parallel/test-promise-unhandled-default.js
++node/parallel/test-promise-unhandled-error-with-reading-file.js
++node/parallel/test-promise-unhandled-error.js
 -node/parallel/test-promise-unhandled-flag.js
 +node/parallel/test-promise-unhandled-issue-43655.js
 +node/parallel/test-promise-unhandled-silent-no-hook.js
--node/parallel/test-promise-unhandled-silent.js
--node/parallel/test-promise-unhandled-throw-handler.js
--node/parallel/test-promise-unhandled-throw.js
--node/parallel/test-promise-unhandled-warn-no-hook.js
++node/parallel/test-promise-unhandled-silent.js
++node/parallel/test-promise-unhandled-throw-handler.js
++node/parallel/test-promise-unhandled-throw.js
++node/parallel/test-promise-unhandled-warn-no-hook.js
 -node/parallel/test-promise-unhandled-warn.js
 +node/parallel/test-promises-unhandled-proxy-rejections.js
 -node/parallel/test-promises-unhandled-rejections.js
--node/parallel/test-promises-unhandled-symbol-rejections.js
++node/parallel/test-promises-unhandled-symbol-rejections.js
 -node/parallel/test-promises-warning-on-unhandled-rejection.js
 +node/parallel/test-punycode.js
 +node/parallel/test-querystring-escape.js
@@ -3191,7 +3191,7 @@
 +node/parallel/test-readable-large-hwm.js
 +node/parallel/test-readable-single-end.js
 -node/parallel/test-readline-async-iterators-backpressure.js
--node/parallel/test-readline-async-iterators-destroy.js
++node/parallel/test-readline-async-iterators-destroy.js
 -node/parallel/test-readline-async-iterators.js
 +node/parallel/test-readline-carriage-return-between-chunks.js
 ~node/parallel/test-readline-csi.js	needs --expose-internals
@@ -3431,7 +3431,7 @@
 ~node/parallel/test-set-process-debug-port.js	needs the inspector
 -node/parallel/test-setproctitle.js
 -node/parallel/test-shadow-realm-allowed-builtin-modules.js
-+node/parallel/test-shadow-realm-custom-loaders.js
+-node/parallel/test-shadow-realm-custom-loaders.js
 ~node/parallel/test-shadow-realm-gc-module.js	fails under real node
 ~node/parallel/test-shadow-realm-gc.js	fails under real node
 -node/parallel/test-shadow-realm-globals.js
@@ -3612,7 +3612,7 @@
 -node/parallel/test-stream-iter-writable-from.js
 -node/parallel/test-stream-iter-writable-interop.js
 -node/parallel/test-stream-iterator-helpers-test262-tests.mjs
--node/parallel/test-stream-map.js
++node/parallel/test-stream-map.js
 +node/parallel/test-stream-objectmode-undefined.js
 +node/parallel/test-stream-once-readable-pipe.js
 +node/parallel/test-stream-passthrough-drain.js
@@ -3819,12 +3819,12 @@
 +node/parallel/test-timers-interval-throw.js
 +node/parallel/test-timers-invalid-clear.js
 ~node/parallel/test-timers-linked-list.js	needs --expose-internals
--node/parallel/test-timers-max-duration-warning.js
--node/parallel/test-timers-nan-duration-emit-once-per-process.js
--node/parallel/test-timers-nan-duration-warning-promises.js
--node/parallel/test-timers-nan-duration-warning.js
--node/parallel/test-timers-negative-duration-warning-emit-once-per-process.js
--node/parallel/test-timers-negative-duration-warning.js
++node/parallel/test-timers-max-duration-warning.js
++node/parallel/test-timers-nan-duration-emit-once-per-process.js
++node/parallel/test-timers-nan-duration-warning-promises.js
++node/parallel/test-timers-nan-duration-warning.js
++node/parallel/test-timers-negative-duration-warning-emit-once-per-process.js
++node/parallel/test-timers-negative-duration-warning.js
 ~node/parallel/test-timers-nested.js	needs --expose-internals
 ~node/parallel/test-timers-next-tick.js	needs --expose-internals
 +node/parallel/test-timers-non-integer-delay.js
@@ -3834,7 +3834,7 @@
 +node/parallel/test-timers-process-tampering.js
 -node/parallel/test-timers-promises-scheduler.js
 +node/parallel/test-timers-promises.js
--node/parallel/test-timers-refresh-in-callback.js
++node/parallel/test-timers-refresh-in-callback.js
 ~node/parallel/test-timers-refresh.js	needs --expose-internals
 -node/parallel/test-timers-reset-process-domain-on-throw.js
 +node/parallel/test-timers-same-timeout-wrong-list-deleted.js
@@ -3843,11 +3843,11 @@
 -node/parallel/test-timers-this.js
 -node/parallel/test-timers-throw-when-cb-not-function.js
 ~node/parallel/test-timers-timeout-promisified.js	needs --expose-internals
--node/parallel/test-timers-timeout-to-interval.js
++node/parallel/test-timers-timeout-to-interval.js
 +node/parallel/test-timers-timeout-with-non-integer.js
 +node/parallel/test-timers-to-primitive.js
 +node/parallel/test-timers-uncaught-exception.js
--node/parallel/test-timers-unenroll-unref-interval.js
++node/parallel/test-timers-unenroll-unref-interval.js
 +node/parallel/test-timers-unref-throw-then-ref.js
 +node/parallel/test-timers-unref.js
 +node/parallel/test-timers-unrefd-interval-still-fires.js
@@ -3963,7 +3963,7 @@
 +node/parallel/test-tls-hello-parser-failure.js
 -node/parallel/test-tls-honorcipherorder.js
 -node/parallel/test-tls-inception.js
-+node/parallel/test-tls-interleave.js
+-node/parallel/test-tls-interleave.js
 -node/parallel/test-tls-invalid-pfx.js
 -node/parallel/test-tls-invoke-queued.js
 -node/parallel/test-tls-ip-servername-forbidden.js
@@ -4085,10 +4085,10 @@
 ~node/parallel/test-trace-events-binding.js	needs --expose-internals
 -node/parallel/test-trace-events-bootstrap.js
 ~node/parallel/test-trace-events-category-used.js	needs --expose-internals
-+node/parallel/test-trace-events-console.js
+-node/parallel/test-trace-events-console.js
 ~node/parallel/test-trace-events-dynamic-enable-workers-disabled.js	needs the inspector
 ~node/parallel/test-trace-events-dynamic-enable.js	needs --expose-internals
-+node/parallel/test-trace-events-environment.js
+-node/parallel/test-trace-events-environment.js
 -node/parallel/test-trace-events-file-pattern.js
 -node/parallel/test-trace-events-fs-async.js
 -node/parallel/test-trace-events-fs-sync.js
@@ -4238,7 +4238,7 @@
 +node/parallel/test-vm-low-stack-space.js
 -node/parallel/test-vm-measure-memory-lazy.js
 -node/parallel/test-vm-measure-memory-multi-context.js
--node/parallel/test-vm-measure-memory.js
++node/parallel/test-vm-measure-memory.js
 -node/parallel/test-vm-module-after-evaluate.js
 -node/parallel/test-vm-module-basic.js
 -node/parallel/test-vm-module-cached-data.js
@@ -4278,7 +4278,7 @@
 -node/parallel/test-vm-proxies.js
 -node/parallel/test-vm-proxy-failure-CP.js
 -node/parallel/test-vm-run-in-new-context.js
-+node/parallel/test-vm-script-after-evaluate.js
+-node/parallel/test-vm-script-after-evaluate.js
 -node/parallel/test-vm-script-throw-in-tostring.js
 -node/parallel/test-vm-set-property-proxy.js
 +node/parallel/test-vm-set-proto-null-on-globalthis.js
@@ -4401,7 +4401,7 @@
 -node/parallel/test-whatwg-readablebytestreambyob.js
 ~node/parallel/test-whatwg-readablestream.js	needs --expose-internals
 +node/parallel/test-whatwg-readablestream.mjs
-+node/parallel/test-whatwg-transformstream-cancel-write-race.js
+-node/parallel/test-whatwg-transformstream-cancel-write-race.js
 ~node/parallel/test-whatwg-transformstream.js	needs --expose-internals
 ~node/parallel/test-whatwg-url-canparse.js	needs --expose-internals
 +node/parallel/test-whatwg-url-custom-deepequal.js
@@ -4473,7 +4473,7 @@
 -node/parallel/test-worker-esm-missing-main.js
 +node/parallel/test-worker-esmodule.js
 -node/parallel/test-worker-eval-typescript.js
--node/parallel/test-worker-event.js
++node/parallel/test-worker-event.js
 -node/parallel/test-worker-execargv-invalid.js
 -node/parallel/test-worker-execargv.js
 -node/parallel/test-worker-exit-code.js
@@ -4488,7 +4488,7 @@
 -node/parallel/test-worker-heapdump-failure.js
 -node/parallel/test-worker-http2-generic-streams-terminate.js
 -node/parallel/test-worker-http2-stream-terminate.js
--node/parallel/test-worker-init-failure.js
++node/parallel/test-worker-init-failure.js
 -node/parallel/test-worker-internal-modules.mjs
 -node/parallel/test-worker-invalid-workerdata.js
 +node/parallel/test-worker-load-file-with-extension-other-than-js.js
@@ -4528,8 +4528,8 @@
 ~node/parallel/test-worker-message-type-unknown.js	needs --expose-internals
 -node/parallel/test-worker-messageport-hasref.js
 -node/parallel/test-worker-messaging-errors-handler.js
-+node/parallel/test-worker-messaging-errors-invalid.js
-+node/parallel/test-worker-messaging-errors-timeout.js
+-node/parallel/test-worker-messaging-errors-invalid.js
+-node/parallel/test-worker-messaging-errors-timeout.js
 -node/parallel/test-worker-messaging.js
 +node/parallel/test-worker-mjs-workerdata.js
 ~node/parallel/test-worker-name.js	needs the inspector
@@ -4578,7 +4578,7 @@
 -node/parallel/test-worker-type-check.js
 +node/parallel/test-worker-uncaught-exception-async.js
 +node/parallel/test-worker-uncaught-exception.js
--node/parallel/test-worker-unref-from-message-during-exit.js
++node/parallel/test-worker-unref-from-message-during-exit.js
 -node/parallel/test-worker-unsupported-eval-on-url.mjs
 -node/parallel/test-worker-unsupported-path.js
 -node/parallel/test-worker-unsupported-things.js
@@ -4640,7 +4640,7 @@
 -node/parallel/test-zlib-reset-during-write.js
 +node/parallel/test-zlib-sync-no-event.js
 +node/parallel/test-zlib-truncated.js
-+node/parallel/test-zlib-type-error.js
+-node/parallel/test-zlib-type-error.js
 -node/parallel/test-zlib-unused-weak.js
 +node/parallel/test-zlib-unzip-one-byte-chunks.js
 +node/parallel/test-zlib-write-after-close.js
@@ -4657,7 +4657,7 @@
 -node/parallel/test-zlib-zstd.js
 -node/parallel/test-zlib.js
 ~node/sequential/test-async-wrap-getasyncid.js	needs --expose-internals
--node/sequential/test-buffer-creation-regression.js
+~node/sequential/test-buffer-creation-regression.js	self-skipped: Unable to allocate 4294968296 bytes for ArrayBuffer
 -node/sequential/test-child-process-emfile.js
 +node/sequential/test-child-process-execsync.js
 +node/sequential/test-child-process-exit.js
