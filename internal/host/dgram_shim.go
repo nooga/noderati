@@ -7,6 +7,8 @@ package host
 const dgramShim = `import { EventEmitter } from "events";
 import dns from "dns";
 import "net";
+import { channel as dcChannel } from "diagnostics_channel";
+const udpSocketChannel = dcChannel("udp.socket");
 
 const binding = globalThis.__noderatiDgramBinding;
 const NI = globalThis.__noderatiNetInternals;
@@ -105,6 +107,7 @@ class Socket extends EventEmitter {
         this.once("close", () => signal.removeEventListener("abort", onAborted));
       }
     }
+    if (udpSocketChannel.hasSubscribers) udpSocketChannel.publish({ socket: this });
   }
 
   bind(port_, address_ /* , callback */) {

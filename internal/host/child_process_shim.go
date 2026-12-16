@@ -3,6 +3,9 @@ package host
 const childProcessShim = `import { Buffer } from "node:buffer";
 import { promisify } from "node:util";
 import EventEmitter from "node:events";
+import { channel as dcChannel, tracingChannel as dcTracingChannel } from "diagnostics_channel";
+const childProcessChannel = dcChannel("child_process");
+const childProcessSpawn = dcTracingChannel("child_process.spawn");
 
 // Argument handling, shell expansion, and the exec/execFile family follow
 // Node's own lib/child_process.js; the process work is Go
@@ -95,9 +98,15 @@ export class ChildProcess extends EventEmitter {
       }
     }
     this.spawnfile = options.file;
-    globalThis.__noderatiSpawn(options.file, args.slice(1).map(String), opts, this);
+    if (childProcessSpawn.hasSubscribers) childProcessSpawn.start.publish({ process: this, options });
+    const error = globalThis.__noderatiSpawn(options.file, args.slice(1).map(String), opts, this);
     this.spawnargs = args.map(String);
     this._handle = this.pid === undefined ? null : { pid: this.pid };
+    if (childProcessSpawn.hasSubscribers) {
+      if (error !== undefined) childProcessSpawn.error.publish({ process: this, error });
+      else childProcessSpawn.end.publish({ process: this });
+    }
+    if (error === undefined && childProcessChannel.hasSubscribers) childProcessChannel.publish({ process: this });
     return 0;
   }
   // Only reached on a child that was never spawned (a spawned one has
@@ -120,9 +129,25 @@ function asChildProcess(child) {
   return child;
 }
 
-export function spawn(file, args, options) {
-  const n = normalizeSpawnArguments(file, args, options);
-  return asChildProcess(globalThis.__noderatiSpawn(n.file, n.args, n.options));
+export function spawn(file, args, spawnOptions) {
+  const n = normalizeSpawnArguments(file, args, spawnOptions);
+  if (!childProcessSpawn.hasSubscribers && !childProcessChannel.hasSubscribers) {
+    return asChildProcess(globalThis.__noderatiSpawn(n.file, n.args, n.options));
+  }
+  // Published as Node's ChildProcess.prototype.spawn does, around the
+  // start of the process.
+  const child = new ChildProcess();
+  const options = { ...n.options, file: n.file, args: [n.file, ...n.args] };
+  child.spawnfile = n.file;
+  if (childProcessSpawn.hasSubscribers) childProcessSpawn.start.publish({ process: child, options });
+  const error = globalThis.__noderatiSpawn(n.file, n.args, n.options, child);
+  child.spawnargs = options.args.map(String);
+  if (childProcessSpawn.hasSubscribers) {
+    if (error !== undefined) childProcessSpawn.error.publish({ process: child, error });
+    else childProcessSpawn.end.publish({ process: child });
+  }
+  if (error === undefined && childProcessChannel.hasSubscribers) childProcessChannel.publish({ process: child });
+  return child;
 }
 
 function errnoException(code, errno, syscall) {

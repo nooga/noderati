@@ -7,6 +7,10 @@ package host
 const netShim = `import EventEmitter from "events";
 import * as __stream from "stream";
 import dns from "dns";
+import { channel as dcChannel, tracingChannel as dcTracingChannel } from "diagnostics_channel";
+const netClientSocketChannel = dcChannel("net.client.socket");
+const netServerSocketChannel = dcChannel("net.server.socket");
+const netServerListen = dcTracingChannel("net.server.listen");
 import { inspect as __inspect } from "node:util";
 
 const binding = globalThis.__noderatiNetBinding;
@@ -612,6 +616,7 @@ class Socket extends DuplexBase {
     else normalized = normalizeArgs(args);
     const options = normalized[0];
     const cb = normalized[1];
+    if (netClientSocketChannel.hasSubscribers) netClientSocketChannel.publish({ socket: this });
     if (this.write !== Socket.prototype.write) this.write = Socket.prototype.write;
     if (this.destroyed) {
       this._handle = null;
@@ -891,6 +896,7 @@ class Server extends EventEmitter {
     if (this._handle) {
       throw makeErr(Error, "ERR_SERVER_ALREADY_LISTEN", "Listen method has been called more than once without closing.");
     }
+    if (netServerListen.hasSubscribers) netServerListen.asyncStart.publish({ server: this, options });
     if (cb !== null) this.once("listening", cb);
     const backlogFromArgs = toNumber(args.length > 1 && args[1]) || toNumber(args.length > 2 && args[2]);
     options = options._handle || options.handle || options;
@@ -947,6 +953,7 @@ class Server extends EventEmitter {
     }
     if (rval && rval.code) {
       const error = uvExceptionWithHostPort(rval, "listen", address, port);
+      if (netServerListen.hasSubscribers) netServerListen.error.publish({ server: this, error });
       process.nextTick(() => this.emit("error", error));
       return;
     }
@@ -954,6 +961,7 @@ class Server extends EventEmitter {
     this._handle[kOwner] = this;
     this._handle.onconnection = onconnection;
     this._handle.onerror = (info) => this.emit("error", errnoException(info, "accept"));
+    if (netServerListen.hasSubscribers) netServerListen.asyncEnd.publish({ server: this });
     this._connectionKey = addressType + ":" + address + ":" + port;
     if (this._unref) this._handle.unref();
     this._handle.start();
@@ -1070,6 +1078,7 @@ function onconnection(clientHandle) {
   socket.server = self;
   socket._server = self;
   self.emit("connection", socket);
+  if (netServerSocketChannel.hasSubscribers) netServerSocketChannel.publish({ socket });
 }
 Server.prototype._socketCtor = Socket;
 

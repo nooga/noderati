@@ -1,6 +1,7 @@
 package host
 
 import (
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -77,10 +78,13 @@ func installChildProcessNatives(p *driver.Paserati) {
 		if len(args) > 2 {
 			opts = args[2]
 		}
-		// A fourth argument is the ChildProcess to spawn into.
+		// A fourth argument is the ChildProcess to spawn into; then the
+		// result is the error a failed start emits (undefined if it
+		// started), which the shim publishes on child_process.spawn.
 		if t := argAt(args, 3); t.Type() == vm.TypeObject {
-			child, _ := spawnProcessWith(vmInst, command, cmdArgs, opts, spawnExtras{target: t.AsPlainObject()})
-			return vm.NewValueFromPlainObject(child), nil
+			spawnErr := vm.Undefined
+			spawnProcessWith(vmInst, command, cmdArgs, opts, spawnExtras{target: t.AsPlainObject(), spawnErr: &spawnErr})
+			return spawnErr, nil
 		}
 		return spawnProcess(vmInst, command, cmdArgs, opts), nil
 	}))
@@ -225,6 +229,8 @@ type spawnExtras struct {
 	// target, when set, becomes the child object (a ChildProcess whose
 	// spawn() was called) instead of a fresh emitter.
 	target *vm.PlainObject
+	// spawnErr, when set, receives the error a failed start emits.
+	spawnErr *vm.Value
 }
 
 func spawnProcess(vmInst *vm.VM, command string, args []string, optsVal vm.Value) vm.Value {
@@ -432,10 +438,9 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 
 	if err := cmd.Start(); err != nil {
 		rt.EndExternalOp()
-		spawnErr := wrapFsErr(vmInst, "spawn "+command, command, err)
-		errVal := fsErrToVM(spawnErr)
-		if errVal.IsUndefined() {
-			errVal = newJSError(vmInst, err.Error())
+		errVal := spawnErrorValue(vmInst, command, args, err)
+		if extras.spawnErr != nil {
+			*extras.spawnErr = errVal
 		}
 		scheduleEmit(vmInst, child, "error", errVal)
 		scheduleEmit(vmInst, child, "close", vm.NumberValue(-2), vm.Null)
@@ -564,4 +569,24 @@ func waitSpawnProcess(vmInst *vm.VM, child *vm.PlainObject, cmd *exec.Cmd, rt in
 	if idVal, ok := child.GetOwn("__noderatiSpawnHandle"); ok && idVal.IsNumber() {
 		spawnHandles.Delete(uint64(idVal.ToFloat()))
 	}
+}
+
+// spawnErrorValue is the error a failed spawn emits, as Node's
+// ErrnoException(err, "spawn " + file): "spawn <file> <CODE>", with code,
+// errno, syscall, path and spawnargs. A command not found on PATH is
+// ENOENT, as libuv reports it.
+func spawnErrorValue(vmInst *vm.VM, command string, args []string, err error) vm.Value {
+	if errors.Is(err, exec.ErrNotFound) {
+		err = syscall.ENOENT
+	}
+	errVal := newErrnoError(vmInst, err, "spawn "+command)
+	if obj := errVal.AsPlainObject(); obj != nil {
+		obj.SetOwn("path", vm.NewString(command))
+		spawnargs := make([]vm.Value, len(args))
+		for i, a := range args {
+			spawnargs[i] = vm.NewString(a)
+		}
+		obj.SetOwn("spawnargs", vm.NewArrayWithArgs(spawnargs))
+	}
+	return errVal
 }

@@ -95,6 +95,25 @@ type httpServerState struct {
 	unrefed  bool
 	opHeld   bool
 	pipeName string
+	// diagnostics is the shim's object of diagnostics_channel publishers
+	// (requestStart, responseFinish), called with request, response,
+	// socket and server.
+	diagnostics vm.Value
+}
+
+// publishDiagnostics calls one of the shim's diagnostics_channel
+// publishers, if the shim passed them.
+func (s *httpServerState) publishDiagnostics(name string, req, res, sock vm.Value) {
+	if s.diagnostics.Type() != vm.TypeObject {
+		return
+	}
+	fn, err := s.vmInst.GetProperty(s.diagnostics, name)
+	if err != nil || !fn.IsCallable() {
+		return
+	}
+	if _, err := s.vmInst.Call(fn, vm.Undefined, []vm.Value{req, res, sock, s.self}); err != nil {
+		reportUncaughtCallbackException(s.vmInst, err)
+	}
 }
 
 func (s *httpServerState) trackConn(c net.Conn, st http.ConnState) {
@@ -154,6 +173,7 @@ func doHTTPCreateServer(vmInst *vm.VM, requestListener vm.Value, opts *vm.PlainO
 	srv := &httpServerState{vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), obj: obj, self: self}
 	srv.maxHdr = getIntOpt(opts, "maxHeaderSize", 0)
 	if opts != nil {
+		srv.diagnostics, _ = opts.GetOwn("__diagnostics")
 		if v, ok := opts.GetOwn("secureContext"); ok {
 			if ctx := secureCtxFromValue(v); ctx != nil {
 				conf := &tls.Config{Certificates: ctx.certs, NextProtos: []string{"http/1.1"}}
@@ -459,6 +479,8 @@ func (s *httpServerState) handleRequest(w http.ResponseWriter, r *http.Request) 
 	resObj, resSelf := buildServerResponse(vmInst, sockSelf, writeCh)
 
 	rt.ScheduleNextTick(func() {
+		s.publishDiagnostics("responseCreated", reqSelf, resSelf, sockSelf)
+		s.publishDiagnostics("requestStart", reqSelf, resSelf, sockSelf)
 		emitOnObject(vmInst, s.obj, "request", reqSelf, resSelf)
 	})
 
@@ -488,6 +510,7 @@ func (s *httpServerState) handleRequest(w http.ResponseWriter, r *http.Request) 
 
 	rt.ScheduleNextTick(func() {
 		emitOnObject(vmInst, resObj, "finish")
+		s.publishDiagnostics("responseFinish", reqSelf, resSelf, sockSelf)
 	})
 }
 

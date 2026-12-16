@@ -9,6 +9,8 @@ package host
 // Loaded lazily (see worker_threads.go): undici requires worker_threads
 // at startup, and none of this is needed until it's used.
 const workerShim = `import EventEmitter from "node:events";
+import { channel as dcChannel } from "diagnostics_channel";
+const workerThreadsChannel = dcChannel("worker_threads");
 import v8 from "node:v8";
 
 const native = globalThis.__noderatiWorkerNative;
@@ -172,6 +174,8 @@ class Worker extends EventEmitter {
     this.stdout = null;
     this.stderr = null;
     this.performance = { eventLoopUtilization: () => ({ idle: 0, active: 0, utilization: 0 }) };
+    process.nextTick(() => process.emit("worker", this));
+    if (workerThreadsChannel.hasSubscribers) workerThreadsChannel.publish({ worker: this });
   }
   #deliver(kind, buf) {
     switch (kind) {

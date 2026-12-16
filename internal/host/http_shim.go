@@ -14,6 +14,25 @@ package host
 // without it.
 
 const httpShim = `import EventEmitter from "events";
+import { channel as dcChannel } from "diagnostics_channel";
+const onClientRequestCreatedChannel = dcChannel("http.client.request.created");
+const onClientRequestStartChannel = dcChannel("http.client.request.start");
+const onClientRequestErrorChannel = dcChannel("http.client.request.error");
+const onClientResponseFinishChannel = dcChannel("http.client.response.finish");
+const onRequestStartChannel = dcChannel("http.server.request.start");
+const onResponseCreatedChannel = dcChannel("http.server.response.created");
+const onResponseFinishChannel = dcChannel("http.server.response.finish");
+const serverDiagnostics = {
+  responseCreated(request, response) {
+    if (onResponseCreatedChannel.hasSubscribers) onResponseCreatedChannel.publish({ request, response });
+  },
+  requestStart(request, response, socket, server) {
+    if (onRequestStartChannel.hasSubscribers) onRequestStartChannel.publish({ request, response, socket, server });
+  },
+  responseFinish(request, response, socket, server) {
+    if (onResponseFinishChannel.hasSubscribers) onResponseFinishChannel.publish({ request, response, socket, server });
+  },
+};
 import net from "net";
 import { Stream, Readable } from "stream";
 import { Buffer } from "buffer";
@@ -426,12 +445,14 @@ class ClientRequest extends OutgoingMessage {
       if (this.timeout !== undefined) sock.setTimeout(this.timeout);
     });
     this._sock = sock;
+    if (onClientRequestCreatedChannel.hasSubscribers) onClientRequestCreatedChannel.publish({ request: this });
   }
 
   _implicitHeader() { this._send(); }
 
   _sendImpl() {
     if (this[kNative] || this.destroyed) return this[kNative];
+    if (onClientRequestStartChannel.hasSubscribers) onClientRequestStartChannel.publish({ request: this });
     const o = this._options;
     const headers = {};
     for (const [name, value] of Object.values(this[kOutHeaders] || {})) headers[name] = Array.isArray(value) ? value.map(String) : String(value);
@@ -462,6 +483,7 @@ class ClientRequest extends OutgoingMessage {
           process.nextTick(() => this.emit("close"));
         }
       });
+      if (onClientResponseFinishChannel.hasSubscribers) onClientResponseFinishChannel.publish({ request: this, response: res });
       if (!this.emit("response", res)) {
         if (typeof res.resume === "function") res.resume();
       }
@@ -469,6 +491,7 @@ class ClientRequest extends OutgoingMessage {
     native.on("error", (err) => {
       if (this.destroyed) return;
       this.destroyed = true;
+      if (onClientRequestErrorChannel.hasSubscribers) onClientRequestErrorChannel.publish({ request: this, error: err });
       this.emit("error", err);
       this._closed = true;
       process.nextTick(() => this.emit("close"));
@@ -632,7 +655,7 @@ class Server {
     } else if (typeof options !== "object") {
       throw ERR_INVALID_ARG_TYPE("options", "object", options);
     }
-    const srv = nativeCreateServer(requestListener, { ...options, secureContext: options.__secureContext });
+    const srv = nativeCreateServer(requestListener, { ...options, secureContext: options.__secureContext, __diagnostics: serverDiagnostics });
     Object.setPrototypeOf(srv, new.target.prototype);
     srv.timeout = 0;
     srv.keepAliveTimeout = options.keepAliveTimeout ?? 5000;
