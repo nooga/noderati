@@ -91,3 +91,56 @@ func TestUncaughtExceptionHandlerThatThrows(t *testing.T) {
 		}
 	}
 }
+
+// Unhandled promise rejections in each --unhandled-rejections mode. The
+// stdout and statuses were captured from Node v26 running the same script.
+func TestUnhandledRejectionModes(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "rj.js")
+	src := `const mode = process.argv[2];
+process.on('exit', (c) => console.log('exit', c));
+if (mode === 'listener') {
+  process.on('unhandledRejection', (r, p) => console.log('unhandledRejection', r.message, p instanceof Promise));
+}
+if (mode === 'uncaught' || mode === 'strict') {
+  process.on('uncaughtException', (e, origin) => console.log('uncaughtException', e.name, e.code, origin));
+}
+if (mode === 'strict') {
+  process.on('unhandledRejection', (r) => console.log('unhandledRejection', String(r)));
+}
+if (mode === 'late') {
+  const p = Promise.reject(new Error('late'));
+  queueMicrotask(() => p.catch(() => console.log('caught late')));
+} else if (mode === 'uncaught' || mode === 'strict') {
+  Promise.reject(42);
+} else {
+  (async () => { throw new Error('boom'); })().then(() => console.log('never'));
+}
+console.log('main done');
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		flag, mode, out string
+		code            int
+	}{
+		{"", "plain", "main done\nexit 1\n", 1},
+		{"", "listener", "main done\nunhandledRejection boom true\nexit 0\n", 0},
+		{"", "uncaught", "main done\nuncaughtException UnhandledPromiseRejection ERR_UNHANDLED_REJECTION unhandledRejection\nexit 0\n", 0},
+		{"", "late", "main done\ncaught late\nexit 0\n", 0},
+		{"--unhandled-rejections=strict", "strict", "main done\nuncaughtException UnhandledPromiseRejection ERR_UNHANDLED_REJECTION unhandledRejection\nunhandledRejection 42\nexit 0\n", 0},
+		{"--unhandled-rejections=warn-with-error-code", "plain", "main done\nexit 1\n", 1},
+		{"--unhandled-rejections=none", "plain", "main done\nexit 0\n", 0},
+		{"--unhandled-rejections=warn", "plain", "main done\nexit 0\n", 0},
+	}
+	for _, c := range cases {
+		args := []string{script, c.mode}
+		if c.flag != "" {
+			args = append([]string{c.flag}, args...)
+		}
+		out, code := runCLI(t, args...)
+		if out != c.out || code != c.code {
+			t.Errorf("%s %s: got %q (status %d), want %q (status %d)", c.flag, c.mode, out, code, c.out, c.code)
+		}
+	}
+}

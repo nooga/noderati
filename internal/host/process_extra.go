@@ -31,6 +31,7 @@ type processState struct {
 	moduleLoadList  *vm.ArrayObject
 	finalizers      []processFinalizer
 	exitCode        vm.Value // process.exitCode (undefined, null or an integer)
+	rejectionID     int      // last unhandled-rejection id (Node's lastPromiseId)
 }
 
 type processFinalizer struct {
@@ -1012,6 +1013,13 @@ func ExitAfterUncaught(p *driver.Paserati) int {
 // listeners. Returns false when nothing handled it (the process should
 // then print it and exit 1).
 func HandleUncaughtException(vmInst *vm.VM, exception vm.Value) bool {
+	return handleUncaught(vmInst, exception, "uncaughtException")
+}
+
+// handleUncaught is HandleUncaughtException with the origin Node passes
+// as the listeners' second argument ("unhandledRejection" for a rejection
+// raised as an uncaught exception).
+func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 	state := processStateFor(vmInst)
 	// As Node: an exception thrown by the handler itself is fatal, exit
 	// code 7, rather than going back to the handler.
@@ -1056,7 +1064,7 @@ func HandleUncaughtException(vmInst *vm.VM, exception vm.Value) bool {
 	if proc == nil || listenerCount(proc, "uncaughtException") == 0 {
 		return false
 	}
-	emitOnObject(vmInst, proc, "uncaughtException", exception, vm.NewString("uncaughtException"))
+	emitOnObject(vmInst, proc, "uncaughtException", exception, vm.NewString(origin))
 	return true
 }
 
