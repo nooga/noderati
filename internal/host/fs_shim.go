@@ -348,14 +348,25 @@ export class Utf8Stream extends EventEmitter {
   get writing() { return this._writing; }
   _open(file) {
     this.file = file;
-    const doOpen = () => {
-      try {
-        if (this._mkdir) fs.mkdirSync(file.replace(/\/[^/]*$/, "") || "/", { recursive: true });
-        this.fd = fs.openSync(file, this.append ? "a" : "w", this.mode);
-        this.emit("ready");
-      } catch (err) { this.emit("error", err); }
+    const flags = this.append ? "a" : "w";
+    const dir = file.replace(/\/[^/]*$/, "") || "/";
+    // As Node: a sync stream opens at once but says ready on the next
+    // tick, after the caller could attach its listener; an async one
+    // opens through fs.open and says ready in its callback.
+    if (this.sync) {
+      if (this._mkdir) fs.mkdirSync(dir, { recursive: true });
+      this.fd = fs.openSync(file, flags, this.mode);
+      nextTick(() => this.emit("ready"));
+      return;
+    }
+    const opened = (err, fd) => {
+      if (err) { this.emit("error", err); return; }
+      this.fd = fd;
+      this.emit("ready");
     };
-    if (this.sync) { doOpen(); } else nextTick(doOpen);
+    const open = () => fs.open(file, flags, this.mode, opened);
+    if (this._mkdir) fs.mkdir(dir, { recursive: true }, (err) => (err ? opened(err) : open()));
+    else open();
   }
   write(data) {
     if (this._destroyed) throw new Error("Utf8Stream destroyed");
@@ -401,12 +412,24 @@ export class Utf8Stream extends EventEmitter {
     if (this._destroyed) throw new Error("Utf8Stream destroyed");
     if (this._ending) return;
     this._ending = true;
+    // As Node's actualClose: flush, then fsync and close the file
+    // asynchronously, and say finish and close once it is closed.
     const finish = () => {
       this._flushNow();
-      this.emit("finish");
-      this._close();
+      this._destroyed = true;
+      const fd = this.fd;
+      const done = (err) => {
+        if (err) { this.emit("error", err); return; }
+        this.emit("finish");
+        this.emit("close");
+      };
+      const closeWrapped = () => {
+        if (fd !== 1 && fd !== 2) fs.close(fd, done);
+        else done();
+      };
+      try { fs.fsync(fd, closeWrapped); } catch {}
     };
-    if (this.fd < 0) this.once("ready", finish); else nextTick(finish);
+    if (this.fd < 0) this.once("ready", finish); else finish();
   }
   _close() {
     if (this._destroyed) return;

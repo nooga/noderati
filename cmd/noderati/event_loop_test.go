@@ -52,6 +52,116 @@ d1
 	}
 }
 
+// A sync Utf8Stream opens its file at once but emits 'ready' on the next
+// tick, as Node's does, so a listener attached after construction sees
+// it. Output captured from Node v26.
+func TestUtf8StreamSyncReady(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "u8.js")
+	src := `const { Utf8Stream } = require('fs');
+const path = require('path');
+for (const sync of [false, true]) {
+  const dest = path.join(__dirname, 'out-' + sync);
+  const s = new Utf8Stream({ dest, sync });
+  s.on('ready', () => { console.log('ready', sync); s.write('hi\n'); s.end(); });
+  s.on('finish', () => console.log('finish', sync, require('fs').readFileSync(dest, 'utf8').length));
+}
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "ready true\nready false\nfinish true 3\nfinish false 3\n"
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}
+
+// An fs callback runs in the I/O phase, after the nextTick and microtask
+// queues, and closing a server keeps the loop alive for the close's I/O
+// turn, so a 'beforeExit' listener that listened and closed gets another
+// 'beforeExit'. Output captured from Node v26.
+func TestIOCallbackOrderAndCloseKeepsLoopAlive(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "ord.js")
+	src := `const fs = require('fs');
+const net = require('net');
+const log = [];
+fs.stat(__filename, () => log.push('stat cb'));
+process.nextTick(() => log.push('tick'));
+Promise.resolve().then(() => log.push('microtask'));
+let n = 0;
+process.on('beforeExit', () => {
+  log.push('beforeExit ' + ++n);
+  if (n === 1) net.createServer().listen(0, '127.0.0.1').on('listening', function() { log.push('listening'); this.close(); });
+});
+process.on('exit', () => console.log(log.join('\n')));
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := `tick
+microtask
+stat cb
+beforeExit 1
+listening
+beforeExit 2
+`
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}
+
+// A monkey-patched ReadStream/WriteStream.prototype.open is called to open
+// the file, and its 'open' event lets the stream proceed (Node's
+// _construct backwards compatibility). Output captured from Node v26.
+func TestFsStreamPatchedOpen(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "po.js")
+	src := `const fs = require('fs');
+const path = require('path');
+const orig = Object.getOwnPropertyDescriptor(fs.WriteStream.prototype, 'open');
+console.log('own open', orig === undefined);
+fs.WriteStream.prototype.open = function() {
+  console.log('patched open', path.basename(this.path));
+  this.fd = fs.openSync(this.path, 'w');
+  this.emit('open', this.fd);
+};
+const out = path.join(__dirname, 'po.out');
+const w = fs.createWriteStream(out);
+w.on('open', (fd) => console.log('open event', typeof fd));
+w.end('hello', () => console.log('written', fs.readFileSync(out, 'utf8')));
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := `own open true
+patched open po.out
+open event number
+written hello
+`
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}
+
+// end() on a net.Socket that never connected finishes at once (its
+// _final has no handle to shut down) instead of waiting for a 'connect'
+// that never comes. Output captured from Node v26.
+func TestNetSocketEndWithoutConnect(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "ne.js")
+	src := `const net = require("net");
+const s = new net.Socket();
+s.end(() => console.log("end cb", s.writable));
+s.on("finish", () => console.log("finish"));
+s.on("close", () => console.log("close"));
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "end cb false\nfinish\n"
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}
+
 // ServerResponse.write after end() calls back with
 // ERR_STREAM_WRITE_AFTER_END. Captured from Node v26 (stable over runs).
 func TestServerResponseWriteAfterEnd(t *testing.T) {
@@ -116,22 +226,18 @@ const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cf-')), 'x');
 for (const f of [() => fs.copyFileSync(p, dest, 'r'), () => fs.accessSync(p, 'r'), () => fs.access(p, 'r', () => {})]) {
   try { f(); console.log('no throw'); } catch (e) { console.log(e.name, e.code, e.message); }
 }
-
-// end() on a net.Socket that never connected finishes at once (its
-// _final has no handle to shut down) instead of waiting for a 'connect'
-// that never comes. Output captured from Node v26.
-func TestNetSocketEndWithoutConnect(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "ne.js")
-	src := `const net = require("net");
-const s = new net.Socket();
-s.end(() => console.log("end cb", s.writable));
-s.on("finish", () => console.log("finish"));
-s.on("close", () => console.log("close"));
+fs.promises.copyFile(p, dest, 'r').catch((e) => console.log('copyFile rejects', e.code));
+fs.promises.access(p, 'r').catch((e) => console.log('access rejects', e.code));
 `
 	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := "end cb false\nfinish\n"
+	want := `TypeError ERR_INVALID_ARG_TYPE mode must be int32 or null/undefined
+TypeError ERR_INVALID_ARG_TYPE mode must be int32 or null/undefined
+TypeError ERR_INVALID_ARG_TYPE mode must be int32 or null/undefined
+copyFile rejects ERR_INVALID_ARG_TYPE
+access rejects ERR_INVALID_ARG_TYPE
+`
 	if out, code := runCLI(t, script); out != want || code != 0 {
 		t.Errorf("got %q (status %d), want %q", out, code, want)
 	}

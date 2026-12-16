@@ -70,6 +70,28 @@ function importFd(stream, options) {
 
 function openStream(stream) {
   stream[kOpening] = true;
+  if (typeof stream.open === "function") {
+    // Backwards compat for monkey patching open(), as Node's _construct:
+    // the patched open() reports through 'open' or 'error'.
+    const orgEmit = stream.emit;
+    stream.emit = function(...args) {
+      if (args[0] === "open") {
+        this.emit = orgEmit;
+        stream[kOpening] = false;
+        Reflect.apply(orgEmit, this, args);
+        orgEmit.call(this, kOpenDone, null);
+      } else if (args[0] === "error") {
+        this.emit = orgEmit;
+        stream[kOpening] = false;
+        orgEmit.call(this, kOpenDone, args[1]);
+        if (!stream.destroyed) stream.destroy(args[1]);
+      } else {
+        Reflect.apply(orgEmit, this, args);
+      }
+    };
+    stream.open();
+    return;
+  }
   stream[kFs].open(stream.path, stream.flags, stream.mode, (er, fd) => {
     stream[kOpening] = false;
     if (er) {
@@ -78,10 +100,8 @@ function openStream(stream) {
       return;
     }
     stream.fd = fd;
-    if (!stream.destroyed) {
-      stream.emit("open", fd);
-      stream.emit("ready");
-    }
+    stream.emit("open", fd);
+    stream.emit("ready");
     stream.emit(kOpenDone, null);
   });
 }
@@ -157,7 +177,9 @@ export class ReadStream extends Readable {
       }
     }
     this.autoClose = options.autoClose === undefined ? true : options.autoClose;
-    if (!hasFd) process.nextTick(() => { if (!this.destroyed) openStream(this); });
+    // As Node's _construct, the open runs even if the stream is destroyed
+    // first: destroy() waits for it, then closes the fd.
+    if (!hasFd) { this[kOpening] = true; process.nextTick(() => openStream(this)); }
   }
   get pending() { return this.fd === null; }
   _read(n) {
@@ -223,7 +245,9 @@ export class WriteStream extends Writable {
     }
     this.autoClose = options.autoClose === undefined ? true : options.autoClose;
     if (options.encoding) this.setDefaultEncoding(options.encoding);
-    if (!hasFd) process.nextTick(() => { if (!this.destroyed) openStream(this); });
+    // As Node's _construct, the open runs even if the stream is destroyed
+    // first: destroy() waits for it, then closes the fd.
+    if (!hasFd) { this[kOpening] = true; process.nextTick(() => openStream(this)); }
   }
   get pending() { return this.fd === null; }
   _write(data, encoding, cb) {

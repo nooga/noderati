@@ -29,9 +29,13 @@ func fsErrToVM(err error) vm.Value {
 // preserves that ordering contract, which real code depends on --
 // including proper-lockfile's own retry logic, the real package this was
 // added for.
+//
+// The callback runs as a macrotask, like Node's I/O callbacks: after the
+// current tick and microtask queues, so a process.nextTick queued after
+// the fs call still runs first.
 func scheduleCallback(vmInst *vm.VM, cb vm.Value, cbArgs []vm.Value) {
 	rt := vmInst.GetAsyncRuntime()
-	rt.ScheduleNextTick(func() {
+	rt.ScheduleMacrotask(func() {
 		// The returned error (a throwing callback) used to be silently
 		// discarded here - the same house pattern immediate_object.go's
 		// setImmediate dispatch and emitter.go's emitOnObject (every
