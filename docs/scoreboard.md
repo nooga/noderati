@@ -132,15 +132,15 @@ not counted.
 
 ## Results (baseline of 2026-12-16)
 
-noderati at noderati `main` 3b5d851, paserati `main` 07df670b, Node v26.3.0:
+noderati `main` with the zlib port (PR #9), paserati `main` 07df670b, Node v26.3.0 (refreshed 2026-12-16):
 
-- **Tier 1: 1315 / 3799 Node tests pass (34.6%)**, 158 time out; 977
+- **Tier 1: 1319 / 3799 Node tests pass (34.7%)**, 153 time out; 977
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; 36
   self-skip under noderati; 13 other internals/addon cases).
-- **Tier 2: 18 / 31 probes print byte-identical output to Node.**
+- **Tier 2: 19 / 31 probes print byte-identical output to Node.**
 
-Two runs on an unchanged tree differed in 10 tier-1 tests (0.26%); they
+Tests seen to flip between runs on an unchanged tree (13 so far, about 0.3%)
 are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
@@ -188,7 +188,7 @@ Tier-2 failures and their first cause:
 | ws, ioredis | hang (timeout); both drive a client and a server over `net` in one process |
 | express | `express.json()` body is not parsed (`received` is empty) |
 | connect | a 404 without `Content-Type` gets `text/plain; charset=utf-8` |
-| tar | gzip output 2 bytes shorter than Node's zlib (198 vs 200) |
+
 | eslint-typescript-eslint | an ESM `import` compiled as a script |
 
 ### Host gaps found while building the harness

@@ -456,7 +456,7 @@
 ~node/parallel/test-child-process-prototype-tampering.mjs	node: self-skipped: undefined
 ~node/parallel/test-child-process-recv-handle.js	needs --expose-internals
 -node/parallel/test-child-process-reject-null-bytes.js
-+node/parallel/test-child-process-send-after-close.js
+-node/parallel/test-child-process-send-after-close.js
 +node/parallel/test-child-process-send-cb.js
 -node/parallel/test-child-process-send-keep-open.js
 -node/parallel/test-child-process-send-returns-boolean.js
@@ -682,7 +682,7 @@
 -node/parallel/test-crypto-dh-leak.js
 -node/parallel/test-crypto-dh-modp2-views.js
 +node/parallel/test-crypto-dh-modp2.js
--node/parallel/test-crypto-dh-odd-key.js
++node/parallel/test-crypto-dh-odd-key.js
 +node/parallel/test-crypto-dh-padding.js
 +node/parallel/test-crypto-dh-shared.js
 -node/parallel/test-crypto-dh-stateless.js
@@ -1091,7 +1091,7 @@
 ~node/parallel/test-dotenv-edge-cases.js	fails under real node
 -node/parallel/test-dotenv-node-options.js
 -node/parallel/test-dotenv.js
--node/parallel/test-double-tls-client.js
++node/parallel/test-double-tls-client.js
 -node/parallel/test-double-tls-server.js
 ~node/parallel/test-dsa-fips-invalid-key.js	node: self-skipped: node compiled without FIPS OpenSSL.
 ~node/parallel/test-dummy-stdio.js	needs --expose-internals
@@ -1605,7 +1605,7 @@
 +node/parallel/test-heapdump-async-hooks-init-promise.js
 -node/parallel/test-heapsnapshot-near-heap-limit-by-api-in-worker.js
 -node/parallel/test-heapsnapshot-near-heap-limit-worker.js
--node/parallel/test-http-1.0-keep-alive.js
++node/parallel/test-http-1.0-keep-alive.js
 -node/parallel/test-http-1.0.js
 +node/parallel/test-http-abort-before-end.js
 -node/parallel/test-http-abort-client.js
@@ -1769,7 +1769,7 @@
 -node/parallel/test-http-header-value-relaxed.js
 -node/parallel/test-http-headers-distinct-proto.js
 -node/parallel/test-http-hex-write.js
--node/parallel/test-http-highwatermark.js
++node/parallel/test-http-highwatermark.js
 -node/parallel/test-http-host-header-ipv6-fail.js
 +node/parallel/test-http-host-headers.js
 -node/parallel/test-http-hostname-typechecking.js
@@ -3441,7 +3441,7 @@
 -node/parallel/test-shadow-realm-prepare-stack-trace.js
 -node/parallel/test-shadow-realm.js
 +node/parallel/test-sigint-infinite-loop.js
-+node/parallel/test-signal-args.js
+-node/parallel/test-signal-args.js
 +node/parallel/test-signal-handler-remove-on-exit.js
 +node/parallel/test-signal-handler.js
 ~node/parallel/test-signal-safety.js	needs --expose-internals
@@ -3963,9 +3963,9 @@
 +node/parallel/test-tls-hello-parser-failure.js
 -node/parallel/test-tls-honorcipherorder.js
 -node/parallel/test-tls-inception.js
-+node/parallel/test-tls-interleave.js
+-node/parallel/test-tls-interleave.js
 -node/parallel/test-tls-invalid-pfx.js
--node/parallel/test-tls-invoke-queued.js
++node/parallel/test-tls-invoke-queued.js
 -node/parallel/test-tls-ip-servername-forbidden.js
 -node/parallel/test-tls-js-stream.js
 +node/parallel/test-tls-junk-closes-server.js
@@ -4050,9 +4050,9 @@
 -node/parallel/test-tls-socket-failed-handshake-emits-error.js
 +node/parallel/test-tls-socket-snicallback-without-server.js
 -node/parallel/test-tls-startcom-wosign-whitelist.js
--node/parallel/test-tls-starttls-server.js
++node/parallel/test-tls-starttls-server.js
 -node/parallel/test-tls-streamwrap-buffersize.js
--node/parallel/test-tls-ticket-12.js
++node/parallel/test-tls-ticket-12.js
 -node/parallel/test-tls-ticket-cluster.js
 -node/parallel/test-tls-ticket-invalid-arg.js
 -node/parallel/test-tls-ticket.js
@@ -4566,7 +4566,7 @@
 +node/parallel/test-worker-syntax-error-file.js
 +node/parallel/test-worker-syntax-error.js
 -node/parallel/test-worker-terminate-http2-respond-with-file.js
-+node/parallel/test-worker-terminate-microtask-loop.js
+-node/parallel/test-worker-terminate-microtask-loop.js
 +node/parallel/test-worker-terminate-nested.js
 +node/parallel/test-worker-terminate-null-handler.js
 +node/parallel/test-worker-terminate-ref-public-port.js
@@ -4615,7 +4615,7 @@
 +node/parallel/test-zlib-dictionary-fail.js
 -node/parallel/test-zlib-dictionary.js
 +node/parallel/test-zlib-empty-buffer.js
--node/parallel/test-zlib-failed-init.js
++node/parallel/test-zlib-failed-init.js
 +node/parallel/test-zlib-flush-drain-longblock.js
 +node/parallel/test-zlib-flush-drain.js
 +node/parallel/test-zlib-flush-flags.js
@@ -4797,7 +4797,7 @@
 -probe/postcss
 +probe/semver
 +probe/spawn-readline
--probe/tar
++probe/tar
 +probe/terser
 -probe/tsc
 +probe/vite-server
