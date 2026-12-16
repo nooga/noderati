@@ -14,6 +14,21 @@ const kExtractable = Symbol("kExtractable");
 const kKeyUsages = Symbol("kKeyUsages");
 const kKeyObject = Symbol("kKeyObject");
 
+// deprecationEmitter is Node's getDeprecationWarningEmitter: the returned
+// function emits the DeprecationWarning once per code, the first time
+// shouldEmit (given its arguments) agrees.
+const warnedCodes = new Set();
+function deprecationEmitter(code, message, shouldEmit = () => true) {
+  let warned = false;
+  return function(...args) {
+    if (warned || !shouldEmit(...args)) return;
+    warned = true;
+    if (warnedCodes.has(code)) return;
+    warnedCodes.add(code);
+    process.emitWarning(message, "DeprecationWarning", code);
+  };
+}
+
 const kMaxLength = 2 ** 31 - 1;
 const kMaxUint32 = 4294967295;
 

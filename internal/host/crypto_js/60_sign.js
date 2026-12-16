@@ -260,7 +260,9 @@ ECDH.prototype.setPrivateKey = function setPrivateKey(key, encoding) {
   st.priv = Buffer.from(key);
 };
 
+const warnECDHSetPublicKey = deprecationEmitter("DEP0031", "ecdh.setPublicKey() is deprecated.");
 ECDH.prototype.setPublicKey = function setPublicKey(key, encoding) {
+  warnECDHSetPublicKey();
   const st = this[kState];
   key = getArrayBufferOrView(key, "key", encoding);
   st.pub = binding.ecPointConvert(st.curve, key, "uncompressed");

@@ -23,6 +23,12 @@ function isKeyObject(v) {
   return v != null && typeof v === "object" && kKeyType in v && v instanceof KeyObject;
 }
 
+const warnCryptoKeyInput = deprecationEmitter("DEP0203",
+  "Passing a CryptoKey to node:crypto functions is deprecated.");
+const maybeWarnNonExtractableFrom = deprecationEmitter("DEP0204",
+  "Passing a non-extractable CryptoKey to KeyObject.from() is deprecated.",
+  (key) => !key.extractable);
+
 function isCryptoKey(v) {
   return v != null && typeof v === "object" && kKeyObject in v && typeof CryptoKey === "function" && v instanceof CryptoKey;
 }
@@ -46,6 +52,7 @@ class KeyObject {
 
   static from(key) {
     if (!isCryptoKey(key)) throw errInvalidArgType("key", "an instance of CryptoKey", key);
+    maybeWarnNonExtractableFrom(key);
     return key[kKeyObject];
   }
 
@@ -220,14 +227,14 @@ const kKeyInputTypes = "of type string or an instance of ArrayBuffer, Buffer, Ty
 // an existing KeyObject or {data, format, type, passphrase} for the parser.
 function prepareAsymmetricKey(key, kind) {
   if (isKeyObject(key)) return { keyObject: key };
-  if (isCryptoKey(key)) return { keyObject: key[kKeyObject] };
+  if (isCryptoKey(key)) { warnCryptoKeyInput(); return { keyObject: key[kKeyObject] }; }
   if (typeof key === "string" || isArrayBufferView(key) || isAnyArrayBuffer(key)) {
     return { data: getArrayBufferOrView(key, "key"), format: "pem" };
   }
   if (key !== null && typeof key === "object") {
     const { key: data, encoding, format } = key;
     if (isKeyObject(data)) return { keyObject: data };
-    if (isCryptoKey(data)) return { keyObject: data[kKeyObject] };
+    if (isCryptoKey(data)) { warnCryptoKeyInput(); return { keyObject: data[kKeyObject] }; }
     if (format === "jwk") {
       if (data === null || typeof data !== "object") throw errInvalidArgType("key.key", "of type object", data);
       return { jwk: data, format: "jwk" };
@@ -298,6 +305,7 @@ function prepareSecretKey(key, encoding, name = "key") {
     return key[kKeyData];
   }
   if (isCryptoKey(key)) {
+    warnCryptoKeyInput();
     if (key.type !== "secret") throw errInvalidKeyObjectType(key.type, "secret");
     return key[kKeyObject][kKeyData];
   }

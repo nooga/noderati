@@ -17,6 +17,13 @@ function hashUpdateData(data, encoding) {
   return decodeInput(data, encoding);
 }
 
+const maybeWarnShakeLength = deprecationEmitter("DEP0198",
+  "Creating SHAKE128/256 digests without an explicit options.outputLength is deprecated.",
+  (algorithm) => {
+    const n = String(algorithm).toLowerCase().replace("-", "");
+    return n === "shake128" || n === "shake256";
+  });
+
 function Hash(algorithm, options) {
   if (!new.target) return new Hash(algorithm, options);
   const copyFrom = algorithm instanceof Hash ? algorithm : null;
@@ -28,6 +35,7 @@ function Hash(algorithm, options) {
     ? binding.hashCopy(copyFrom[kHandle], xofLen === undefined ? -1 : xofLen)
     : binding.hashCreate(algorithm, xofLen === undefined ? -1 : xofLen);
   self[kState] = { finalized: false };
+  if (!copyFrom && xofLen === undefined) maybeWarnShakeLength(algorithm);
   return self;
 }
 inheritStream(Hash, Transform);
@@ -111,6 +119,7 @@ function hash(algorithm, input, outputEncoding = "hex") {
     throw errInvalidArgValue("outputEncoding", outputEncoding);
   }
   const h = binding.hashCreate(algorithm, outputLength === undefined ? -1 : outputLength);
+  if (outputLength === undefined) maybeWarnShakeLength(algorithm);
   binding.hashUpdate(h, typeof input === "string" ? Buffer.from(input, "utf8") : toU8(input));
   return encodeOutput(binding.hashDigest(h), enc);
 }
