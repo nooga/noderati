@@ -30,6 +30,9 @@ type messagePort struct {
 	refed    bool
 	held     bool
 	draining bool
+	// handlers holds the onmessage/onmessageerror values and the
+	// listeners standing in for them.
+	handlers map[string][2]vm.Value
 }
 
 func portOf(v vm.Value) *messagePort {
@@ -176,15 +179,48 @@ func newMessagePort(vmInst *vm.VM, proto vm.Value) *messagePort {
 		if len(args) < 2 || !args[1].IsCallable() {
 			return vm.Undefined, nil
 		}
-		typ, fn := args[0].ToString(), args[1]
-		wrapper := vm.NewNativeFunction(1, false, "listener", func(evArgs []vm.Value) (vm.Value, error) {
-			ev := newMessageEvent(vmInst, typ, argAt(evArgs, 0))
-			return vmInst.Call(fn, self, []vm.Value{ev})
-		})
-		addListener(vmInst, obj, typ, wrapper, false, false)
+		p.addEventListener(args[0].ToString(), args[1])
 		return vm.Undefined, nil
 	}))
 	return p
+}
+
+// addEventListener adds an EventTarget-style listener, which receives a
+// MessageEvent, and returns the listener it registered. A 'message'
+// listener starts the port, as in Node.
+func (p *messagePort) addEventListener(typ string, fn vm.Value) vm.Value {
+	self := vm.NewValueFromPlainObject(p.obj)
+	wrapper := vm.NewNativeFunction(1, false, "listener", func(evArgs []vm.Value) (vm.Value, error) {
+		ev := newMessageEvent(p.vmInst, typ, argAt(evArgs, 0))
+		return p.vmInst.Call(fn, self, []vm.Value{ev})
+	})
+	addListener(p.vmInst, p.obj, typ, wrapper, false, false)
+	if typ == "message" {
+		p.start()
+	}
+	return wrapper
+}
+
+// setHandler is the onmessage/onmessageerror setter: it replaces the
+// listener a previous handler installed; a non-function clears it.
+func (p *messagePort) setHandler(typ string, fn vm.Value) {
+	if p.handlers == nil {
+		p.handlers = map[string][2]vm.Value{}
+	}
+	if old, ok := p.handlers[typ]; ok {
+		removeListener(p.obj, typ, old[1])
+		delete(p.handlers, typ)
+	}
+	if fn.IsCallable() {
+		p.handlers[typ] = [2]vm.Value{fn, p.addEventListener(typ, fn)}
+	}
+}
+
+func (p *messagePort) handler(typ string) vm.Value {
+	if h, ok := p.handlers[typ]; ok {
+		return h[0]
+	}
+	return vm.Null
 }
 
 func newMessageEvent(vmInst *vm.VM, typ string, data vm.Value) vm.Value {
@@ -236,6 +272,29 @@ func messageChannelFor(vmInst *vm.VM) *messageChannelAPI {
 		props.Properties.DefineFixedProperty("prototype", portProtoVal)
 	}
 	portProto.SetOwnNonEnumerable("constructor", portCtor)
+	// onmessage/onmessageerror are accessors on MessagePort.prototype, as
+	// Node's defineEventHandler makes them.
+	if defineProperty := jsGlobalMethod(vmInst, "Object", "defineProperty"); defineProperty.IsCallable() {
+		for _, name := range []string{"onmessage", "onmessageerror"} {
+			typ := name[2:]
+			d := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+			d.SetOwn("get", vm.NewNativeFunction(0, false, "get "+name, func(_ []vm.Value) (vm.Value, error) {
+				if p := portOf(vmInst.GetThis()); p != nil {
+					return p.handler(typ), nil
+				}
+				return vm.Undefined, nil
+			}))
+			d.SetOwn("set", vm.NewNativeFunction(1, false, "set "+name, func(args []vm.Value) (vm.Value, error) {
+				if p := portOf(vmInst.GetThis()); p != nil {
+					p.setHandler(typ, argAt(args, 0))
+				}
+				return vm.Undefined, nil
+			}))
+			d.SetOwn("enumerable", vm.True)
+			d.SetOwn("configurable", vm.True)
+			_, _ = vmInst.Call(defineProperty, vm.Undefined, []vm.Value{portProtoVal, vm.NewString(name), vm.NewValueFromPlainObject(d)})
+		}
+	}
 
 	channelProto := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
 	channelCtor := vm.NewConstructorWithProps(0, false, "MessageChannel", func(_ []vm.Value) (vm.Value, error) {
