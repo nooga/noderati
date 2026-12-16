@@ -178,3 +178,48 @@ func TestZlibFlushAndParamsKeepOneValidStream(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+// TestZlibCompressionMatchesNodeBytes runs compression through the whole
+// node:zlib shim (sync helpers, chunkSize, dictionary, and a stream with
+// flushes and params() mid-stream) and checks the output is byte-for-byte
+// what real Node emits. Expected values were captured from Node v26
+// (zlib 1.2.12); internal/zlibdeflate's golden test covers the full
+// matrix.
+func TestZlibCompressionMatchesNodeBytes(t *testing.T) {
+	got := runScriptString(t, `
+		import zlib from "node:zlib";
+		import crypto from "node:crypto";
+		const C = zlib.constants;
+		const text = Buffer.from("noderati zlib parity: the quick brown fox jumps over the lazy dog. ".repeat(40) + "0123456789".repeat(30));
+		const h = (b) => crypto.createHash("sha1").update(b).digest("hex").slice(0, 16) + ":" + b.length;
+		const res = [];
+		res.push(h(zlib.gzipSync(text).fill(0, 9, 10))); // OS byte differs per platform
+		res.push(h(zlib.deflateSync(text, { level: 1, memLevel: 2, windowBits: 9 })));
+		res.push(h(zlib.deflateRawSync(text, { level: 0, chunkSize: 64 })));
+		res.push(h(zlib.deflateRawSync(text, { strategy: C.Z_FIXED, level: 9 })));
+		res.push(h(zlib.deflateSync(text, { dictionary: Buffer.from("quick brown fox lazy dog") })));
+		const d = zlib.createDeflateRaw({ level: 6, chunkSize: 128 });
+		const out = [];
+		d.on("data", (c) => out.push(c));
+		await new Promise((resolve) => {
+		  d.write(text.subarray(0, 300));
+		  d.flush(C.Z_PARTIAL_FLUSH, () => {
+		    d.params(0, 0, () => {
+		      d.write(text.subarray(300, 2000));
+		      d.flush(C.Z_BLOCK, () => {
+		        d.params(2, C.Z_RLE, () => {
+		          d.end(text.subarray(2000));
+		          d.on("end", resolve);
+		        });
+		      });
+		    });
+		  });
+		});
+		res.push(h(Buffer.concat(out)));
+		JSON.stringify(res)
+	`)
+	want := `["bef320642876e07d:119","393a978d0c81a6c6:470","efd60c8fc3acac70:2985","3660467a309901fa:105","2d0c2d0be3dc2a07:96","431e585d53df6df5:2428"]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

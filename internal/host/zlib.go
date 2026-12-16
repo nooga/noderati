@@ -208,7 +208,7 @@ function processChunkSync(self, chunk, flushFlag, streaming) {
   const buf = toBuffer(chunk);
   let out;
   try {
-    out = self._handle.process(buf, flushFlag);
+    out = self._handle.process(buf, flushFlag, !!streaming);
   } catch (err) {
     closeHandle(self);
     throw err;
@@ -220,6 +220,12 @@ function processChunkSync(self, chunk, flushFlag, streaming) {
   }
   return out;
 }
+
+// Z_BLOCK ranks between Z_NO_FLUSH and Z_PARTIAL_FLUSH (lib/zlib.js).
+const flushiness = [];
+const kFlushFlagList = [0, 5, 1, 2, 3, 4];
+for (let i = 0; i < kFlushFlagList.length; i++) flushiness[kFlushFlagList[i]] = i;
+function maxFlush(a, b) { return flushiness[a] > flushiness[b] ? a : b; }
 
 function processChunk(self, chunk, flushFlag, cb) {
   if (!self._handle) {
@@ -263,7 +269,7 @@ class ZlibBase extends Transform {
       }
     }
     super({ autoDestroy: true, ...opts });
-    this._handle = __zlibHandle(mode, handleOpts);
+    this._handle = __zlibHandle(mode, handleOpts && typeof handleOpts === "object" ? { ...handleOpts, chunkSize } : handleOpts);
     this.bytesWritten = 0;
     this._chunkSize = chunkSize;
     this._defaultFlushFlag = flush;
@@ -311,8 +317,13 @@ class ZlibBase extends Transform {
     let flushFlag = this._defaultFlushFlag;
     if (chunk && typeof chunk[kFlushFlag] === "number") {
       flushFlag = chunk[kFlushFlag];
-    } else if (chunk && chunk.length === 0 && this._ending) {
-      flushFlag = this._finishFlushFlag;
+    }
+    // lib/zlib.js: the last chunk written before end() is itself
+    // processed with the finish flag (not a separate empty Z_FINISH call
+    // after it), which changes how zlib cuts its final blocks.
+    const wl = this.writableLength;
+    if (this._ending && (typeof wl === "number" ? wl === (chunk ? chunk.length : 0) : !chunk || chunk.length === 0)) {
+      flushFlag = maxFlush(flushFlag, this._finishFlushFlag);
     }
     processChunk(this, toBuffer(chunk, encoding), flushFlag, cb);
   }
@@ -361,8 +372,9 @@ class Zlib extends ZlibBase {
           (mode === constants.INFLATE || mode === constants.GUNZIP || mode === constants.UNZIP)) {
         windowBits = 0;
       } else {
+        // { windowBits: 8 } is valid for deflate but not gzip.
         windowBits = checkRangesOrGetDefault(opts.windowBits, "options.windowBits",
-          constants.Z_MIN_WINDOWBITS, constants.Z_MAX_WINDOWBITS, constants.Z_DEFAULT_WINDOWBITS);
+          constants.Z_MIN_WINDOWBITS + (mode === constants.GZIP ? 1 : 0), constants.Z_MAX_WINDOWBITS, constants.Z_DEFAULT_WINDOWBITS);
       }
       level = checkRangesOrGetDefault(opts.level, "options.level",
         constants.Z_MIN_LEVEL, constants.Z_MAX_LEVEL, constants.Z_DEFAULT_COMPRESSION);
@@ -379,7 +391,7 @@ class Zlib extends ZlibBase {
         }
       }
     }
-    super(opts, modeNames[mode], { level, strategy, dictionary }, zlibDefaultOpts);
+    super(opts, modeNames[mode], { level, strategy, dictionary, windowBits, memLevel }, zlibDefaultOpts);
     this._level = level;
     this._strategy = strategy;
   }

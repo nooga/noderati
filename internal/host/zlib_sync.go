@@ -16,6 +16,7 @@ import (
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
+	"github.com/nooga/noderati/internal/zlibdeflate"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -55,6 +56,9 @@ type zlibSyncHandle interface {
 type zlibHandleOptions struct {
 	level      int
 	strategy   int
+	windowBits int
+	memLevel   int
+	chunkSize  int
 	dictionary []byte
 	// brotli encoder
 	quality int
@@ -68,51 +72,74 @@ type zlibHandleOptions struct {
 
 // --- deflate family (Gzip / Deflate / DeflateRaw) ---------------------
 
-// deflateCompressor writes the gzip/zlib framing itself around a raw
-// flate.Writer, rather than using compress/gzip or compress/zlib, so
-// params() can swap the compression level mid-stream (a fresh raw writer
-// seeded with the last 32K of input as its dictionary continues the same
-// stream) and the header bytes match real zlib's (level flags, XFL, OS).
+// deflateCompressor is a zlibdeflate.NodeHandle: a port of zlib's own
+// compressor driven exactly the way Node's binding and lib/zlib.js drive
+// zlib, so the bytes match real Node's.
 type deflateCompressor struct {
-	mode     string
-	level    int
-	strategy int
-	dict     []byte
-
-	out      bytes.Buffer
-	fw       *flate.Writer
-	sum      uint32 // crc32 (gzip) or adler32 (zlib) of all input so far
-	size     uint32
-	history  []byte // trailing 32K of input, for params() continuity
-	dirty    bool   // input written since the last flush
-	finished bool
+	h *zlibdeflate.NodeHandle
 }
 
-const zHuffmanOnly = 2
+// zlibCodedError is an error that already knows the message, code and
+// errno real Node reports for it.
+type zlibCodedError struct {
+	message string
+	code    string
+	errno   int
+}
+
+func (e *zlibCodedError) Error() string { return e.message }
+
+func zlibCodeName(rc int) string {
+	switch rc {
+	case zlibdeflate.StreamError:
+		return "Z_STREAM_ERROR"
+	case zlibdeflate.DataError:
+		return "Z_DATA_ERROR"
+	case zlibdeflate.BufError:
+		return "Z_BUF_ERROR"
+	}
+	return "Z_ERRNO"
+}
+
+func deflateError(err error) error {
+	var ze *zlibdeflate.Error
+	if errors.As(err, &ze) {
+		code := zlibCodeName(ze.Code)
+		if ze.Message == "Initialization failed" {
+			code = "ERR_ZLIB_INITIALIZATION_FAILED"
+		}
+		return &zlibCodedError{ze.Message, code, ze.Code}
+	}
+	return err
+}
 
 func newDeflateCompressor(mode string, o zlibHandleOptions) (*deflateCompressor, error) {
-	c := &deflateCompressor{mode: mode, level: o.level, strategy: o.strategy, dict: o.dictionary}
-	if mode == "Gzip" {
-		c.dict = nil
+	var m zlibdeflate.Mode
+	switch mode {
+	case "Gzip":
+		m = zlibdeflate.ModeGzip
+	case "Deflate":
+		m = zlibdeflate.ModeDeflate
+	case "DeflateRaw":
+		m = zlibdeflate.ModeRaw
+	default:
+		return nil, errors.New("unknown compression mode " + mode)
 	}
-	if err := c.open(); err != nil {
-		return nil, err
+	wb, ml, chunk := o.windowBits, o.memLevel, o.chunkSize
+	if wb == 0 {
+		wb = 15
 	}
-	return c, nil
-}
-
-func (c *deflateCompressor) goLevel() int {
-	if c.strategy == zHuffmanOnly {
-		return flate.HuffmanOnly
+	if ml == 0 {
+		ml = 8
 	}
-	return c.level
-}
-
-func (c *deflateCompressor) effectiveLevel() int {
-	if c.level == -1 {
-		return 6
+	if chunk < 64 {
+		chunk = zlibdeflate.DefaultChunkSize
 	}
-	return c.level
+	h, err := zlibdeflate.NewNodeHandle(m, o.level, wb, ml, o.strategy, chunk, o.dictionary, gzipOSCode())
+	if err != nil {
+		return nil, deflateError(err)
+	}
+	return &deflateCompressor{h: h}, nil
 }
 
 func gzipOSCode() byte {
@@ -126,78 +153,6 @@ func gzipOSCode() byte {
 	default:
 		return 3
 	}
-}
-
-func (c *deflateCompressor) open() error {
-	c.out.Reset()
-	c.finished = false
-	c.size = 0
-	c.history = c.history[:0]
-	level := c.effectiveLevel()
-	switch c.mode {
-	case "Gzip":
-		c.sum = 0
-		xfl := byte(0)
-		if level == 9 {
-			xfl = 2
-		} else if c.strategy >= zHuffmanOnly || level < 2 {
-			xfl = 4
-		}
-		c.out.Write([]byte{0x1f, 0x8b, 8, 0, 0, 0, 0, 0, xfl, gzipOSCode()})
-	case "Deflate":
-		c.sum = 1
-		var lflags byte
-		switch {
-		case c.strategy >= zHuffmanOnly || level < 2:
-			lflags = 0
-		case level < 6:
-			lflags = 1
-		case level == 6:
-			lflags = 2
-		default:
-			lflags = 3
-		}
-		cmf := byte(0x78)
-		flg := lflags << 6
-		if c.dict != nil {
-			flg |= 0x20
-		}
-		flg += byte(31 - (int(cmf)*256+int(flg))%31)
-		c.out.Write([]byte{cmf, flg})
-		if c.dict != nil {
-			var id [4]byte
-			binary.BigEndian.PutUint32(id[:], adler32.Checksum(c.dict))
-			c.out.Write(id[:])
-		}
-	case "DeflateRaw":
-	default:
-		return errors.New("unknown compression mode " + c.mode)
-	}
-	fw, err := flate.NewWriterDict(&c.out, c.goLevel(), c.dict)
-	if err != nil {
-		return err
-	}
-	c.fw = fw
-	return nil
-}
-
-func (c *deflateCompressor) consume(chunk []byte) error {
-	if _, err := c.fw.Write(chunk); err != nil {
-		return err
-	}
-	switch c.mode {
-	case "Gzip":
-		c.sum = crc32.Update(c.sum, crc32.IEEETable, chunk)
-	case "Deflate":
-		c.sum = adler32Update(c.sum, chunk)
-	}
-	c.size += uint32(len(chunk))
-	c.dirty = true
-	c.history = append(c.history, chunk...)
-	if len(c.history) > 64*1024 {
-		c.history = append(c.history[:0], c.history[len(c.history)-32*1024:]...)
-	}
-	return nil
 }
 
 func adler32Update(adler uint32, p []byte) uint32 {
@@ -220,75 +175,22 @@ func adler32Update(adler uint32, p []byte) uint32 {
 }
 
 func (c *deflateCompressor) process(chunk []byte, flush int) ([]byte, error) {
-	if c.finished {
-		return nil, nil
-	}
-	if len(chunk) > 0 {
-		if err := c.consume(chunk); err != nil {
-			return nil, err
-		}
-	}
-	switch flush {
-	case zFinish:
-		if err := c.fw.Close(); err != nil {
-			return nil, err
-		}
-		var tr [8]byte
-		switch c.mode {
-		case "Gzip":
-			binary.LittleEndian.PutUint32(tr[:4], c.sum)
-			binary.LittleEndian.PutUint32(tr[4:], c.size)
-			c.out.Write(tr[:8])
-		case "Deflate":
-			binary.BigEndian.PutUint32(tr[:4], c.sum)
-			c.out.Write(tr[:4])
-		}
-		c.finished = true
-	case zPartialFlush, zSyncFlush, zFullFlush, zBlock:
-		if err := c.fw.Flush(); err != nil {
-			return nil, err
-		}
-		c.dirty = false
-	}
-	return c.take(), nil
+	return c.write(chunk, flush, false)
 }
 
-func (c *deflateCompressor) take() []byte {
-	out := append([]byte(nil), c.out.Bytes()...)
-	c.out.Reset()
-	return out
+// write is one handle write; streaming says whether lib/zlib.js would be
+// on its stream path (which keeps output-buffer state between writes) or
+// its one-shot sync path.
+func (c *deflateCompressor) write(chunk []byte, flush int, streaming bool) ([]byte, error) {
+	out, err := c.h.Write(chunk, flush, streaming)
+	return out, deflateError(err)
 }
 
-// params switches level/strategy mid-stream: the JS side has already
-// sync-flushed, so a new raw writer seeded with the recent input history
-// simply continues the same deflate stream.
 func (c *deflateCompressor) params(level, strategy int) error {
-	if c.finished {
-		return nil
-	}
-	if c.dirty {
-		if err := c.fw.Flush(); err != nil {
-			return err
-		}
-		c.dirty = false
-	}
-	c.level, c.strategy = level, strategy
-	hist := c.history
-	if len(hist) > 32*1024 {
-		hist = hist[len(hist)-32*1024:]
-	}
-	if c.size == 0 && c.dict != nil {
-		hist = c.dict
-	}
-	fw, err := flate.NewWriterDict(&c.out, c.goLevel(), hist)
-	if err != nil {
-		return err
-	}
-	c.fw = fw
-	return nil
+	return deflateError(c.h.Params(level, strategy))
 }
 
-func (c *deflateCompressor) reset() { _ = c.open() }
+func (c *deflateCompressor) reset() { _ = c.h.Reset() }
 func (c *deflateCompressor) close() {}
 
 // --- brotli / zstd compressors -----------------------------------------
@@ -776,6 +678,10 @@ var brotliErrorPrefixes = map[int]string{
 // zlibErrorInfo maps a Go decoder error onto the message/code/errno real
 // Node's zlib reports, since callers branch on err.code.
 func zlibErrorInfo(err error) (string, string, int) {
+	var coded *zlibCodedError
+	if errors.As(err, &coded) {
+		return coded.message, coded.code, coded.errno
+	}
 	switch {
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
 		return "unexpected end of file", "Z_BUF_ERROR", -5
@@ -863,6 +769,9 @@ func buildZlibSyncHandle(vmInst *vm.VM, mode string, optsVal vm.Value) (vm.Value
 	if oo != nil {
 		o.level = zlibOptInt(oo, "level", o.level)
 		o.strategy = zlibOptInt(oo, "strategy", 0)
+		o.windowBits = zlibOptInt(oo, "windowBits", 15)
+		o.memLevel = zlibOptInt(oo, "memLevel", 8)
+		o.chunkSize = zlibOptInt(oo, "chunkSize", 16*1024)
 		o.quality = zlibOptInt(oo, "quality", o.quality)
 		o.lgwin = zlibOptInt(oo, "lgwin", o.lgwin)
 		o.checksum = zlibOptInt(oo, "checksum", 0) != 0
@@ -894,7 +803,7 @@ func buildZlibSyncHandle(vmInst *vm.VM, mode string, optsVal vm.Value) (vm.Value
 	case "Gzip", "Deflate", "DeflateRaw":
 		c, err := newDeflateCompressor(mode, o)
 		if err != nil {
-			return vm.Undefined, err
+			return vm.Undefined, newZlibJSError(vmInst, err)
 		}
 		h, dc = c, c
 	case "Gunzip", "Inflate", "InflateRaw", "Unzip", "BrotliDecode", "ZstdDecompress":
@@ -925,7 +834,16 @@ func buildZlibSyncHandle(vmInst *vm.VM, mode string, optsVal vm.Value) (vm.Value
 		if len(args) > 1 && args[1].IsNumber() {
 			flush = int(args[1].ToFloat())
 		}
-		out, err := h.process(chunk, flush)
+		var out []byte
+		var err error
+		if dc != nil {
+			// The third argument says whether lib/zlib.js would be on its
+			// stream (async) path, which keeps output-buffer state between
+			// writes, or its one-shot sync path.
+			out, err = dc.write(chunk, flush, len(args) > 2 && args[2].IsTruthy())
+		} else {
+			out, err = h.process(chunk, flush)
+		}
 		if err != nil {
 			return vm.Undefined, newZlibJSError(vmInst, err)
 		}
@@ -936,9 +854,9 @@ func buildZlibSyncHandle(vmInst *vm.VM, mode string, optsVal vm.Value) (vm.Value
 			return vm.Undefined, nil
 		}
 		if err := dc.params(int(args[0].ToFloat()), int(args[1].ToFloat())); err != nil {
-			return vm.Undefined, err
+			return vm.Undefined, newZlibJSError(vmInst, err)
 		}
-		return wrapBuffer(vmInst, dc.take()), nil
+		return wrapBuffer(vmInst, nil), nil
 	}))
 	obj.SetOwn("reset", vm.NewNativeFunction(0, false, "reset", func(_ []vm.Value) (vm.Value, error) {
 		h.reset()
