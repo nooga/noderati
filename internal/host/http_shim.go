@@ -669,6 +669,13 @@ class Server {
     }
     const srv = nativeCreateServer(requestListener, { ...options, secureContext: options.__secureContext, __diagnostics: serverDiagnostics });
     Object.setPrototypeOf(srv, new.target.prototype);
+    // listen is the native server's own method; a cluster worker sees it
+    // through the hook node:cluster installs (misc_modules.go).
+    const nativeListen = srv.listen;
+    srv.listen = function listen(...args) {
+      if (typeof globalThis.__noderatiClusterListen === "function") globalThis.__noderatiClusterListen(this);
+      return nativeListen.apply(this, args);
+    };
     srv.timeout = 0;
     srv.keepAliveTimeout = options.keepAliveTimeout ?? 5000;
     srv.keepAliveTimeoutBuffer = 1000;

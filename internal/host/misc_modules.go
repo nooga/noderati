@@ -439,8 +439,11 @@ export const active = null;
 
 // clusterShim: the primary side of node:cluster. Workers are real child
 // processes (child_process.fork with NODE_UNIQUE_ID set), but servers are
-// not shared between them: each worker listens on its own.
+// not shared between them: each worker listens on its own. A worker that
+// loaded node:cluster reports each server's 'listening' to the primary,
+// which emits it on the Worker and on cluster as Node does.
 const clusterShim = `import EventEmitter from "events";
+import net from "net";
 import { fork as forkChild } from "child_process";
 
 const SCHED_NONE = 1;
@@ -457,7 +460,10 @@ class Worker extends EventEmitter {
     if (options.process) {
       this.process = options.process;
       this.process.on("error", (code, signal) => this.emit("error", code, signal));
-      this.process.on("message", (message, handle) => this.emit("message", message, handle));
+      this.process.on("message", (message, handle) => {
+        if (message !== null && typeof message === "object" && message.cmd === "NODE_CLUSTER") return;
+        this.emit("message", message, handle);
+      });
     }
   }
   send(...args) { return this.process.send(...args); }
@@ -482,6 +488,30 @@ cluster.schedulingPolicy = process.env.NODE_CLUSTER_SCHED_POLICY === "none" ? SC
 
 if (isWorker) {
   cluster.worker = new Worker({ id: +process.env.NODE_UNIQUE_ID | 0, process, state: "online" });
+  const announce = (server) => server.once("listening", () => {
+    if (!process.connected) return;
+    const a = server.address();
+    const inet = a !== null && typeof a === "object";
+    process.send({
+      cmd: "NODE_CLUSTER", act: "listening",
+      addressType: inet ? (a.family === "IPv6" ? 6 : 4) : -1,
+      address: inet ? a.address : a, port: inet ? a.port : undefined,
+    });
+  });
+  // net servers listen through net.Server.prototype.listen; http servers
+  // through their native listen, which calls this hook.
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function(...args) {
+    announce(this);
+    return listen.apply(this, args);
+  };
+  Object.defineProperty(globalThis, "__noderatiClusterListen", { value: announce, configurable: true });
+  // As Node's child.js: a worker whose IPC channel closes (the primary
+  // went away) exits, unless it disconnected on purpose.
+  process.once("disconnect", () => {
+    cluster.worker.emit("disconnect");
+    if (!cluster.worker.exitedAfterDisconnect) process.exit(0);
+  });
 } else {
   cluster.workers = {};
   cluster.settings = {};
@@ -516,7 +546,18 @@ if (isWorker) {
       worker.emit("exit", exitCode, signalCode);
       cluster.emit("exit", worker, exitCode, signalCode);
     });
-    child.on("message", (message, handle) => cluster.emit("message", worker, message, handle));
+    child.on("message", (message, handle) => {
+      if (message !== null && typeof message === "object" && message.cmd === "NODE_CLUSTER") {
+        if (message.act === "listening") {
+          worker.state = "listening";
+          const address = { addressType: message.addressType, address: message.address, port: message.port, fd: undefined };
+          worker.emit("listening", address);
+          cluster.emit("listening", worker, address);
+        }
+        return;
+      }
+      cluster.emit("message", worker, message, handle);
+    });
     process.nextTick(() => {
       cluster.emit("fork", worker);
       worker.emit("online");
