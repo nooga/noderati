@@ -16,3 +16,5 @@ node/parallel/test-tls-ticket-12.js
 node/parallel/test-tls-ticket.js
 node/parallel/test-webcrypto-digest-turboshake-rfc.js
 node/parallel/test-worker-terminate-microtask-loop.js
+node/parallel/test-crypto-dh-constructor.js
+node/parallel/test-tls-cnnic-whitelist.js
