@@ -351,9 +351,14 @@ func (h *netHandle) close(cb vm.Value) {
 	if conn != nil {
 		_ = conn.Close()
 	}
-	if cb.IsCallable() {
-		h.schedule(func() { callJSCallback(h.vmInst, cb) })
-	}
+	// Like uv_close, closing always completes in the I/O phase, callback
+	// or not, so the loop stays alive for that turn (a 'beforeExit'
+	// listener that closed a handle gets another 'beforeExit').
+	h.schedule(func() {
+		if cb.IsCallable() {
+			callJSCallback(h.vmInst, cb)
+		}
+	})
 	h.mu.Lock()
 	h.updateOpLocked()
 	h.mu.Unlock()
@@ -766,10 +771,14 @@ func netListen(vmInst *vm.VM, o *vm.PlainObject) (vm.Value, *netErrorInfo) {
 		if !was {
 			_ = s.ln.Close()
 		}
-		if len(args) > 0 && args[0].IsCallable() {
-			cb := args[0]
-			scheduleIO(s.rt, func() { callJSCallback(vmInst, cb) })
-		}
+		// Like uv_close: the close completes in the I/O phase whether or
+		// not there is a callback, keeping the loop alive for that turn.
+		cb := argAt(args, 0)
+		scheduleIO(s.rt, func() {
+			if cb.IsCallable() {
+				callJSCallback(vmInst, cb)
+			}
+		})
 		s.mu.Lock()
 		s.updateOpLocked()
 		s.mu.Unlock()

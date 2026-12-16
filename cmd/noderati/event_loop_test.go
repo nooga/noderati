@@ -116,3 +116,23 @@ const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cf-')), 'x');
 for (const f of [() => fs.copyFileSync(p, dest, 'r'), () => fs.accessSync(p, 'r'), () => fs.access(p, 'r', () => {})]) {
   try { f(); console.log('no throw'); } catch (e) { console.log(e.name, e.code, e.message); }
 }
+
+// end() on a net.Socket that never connected finishes at once (its
+// _final has no handle to shut down) instead of waiting for a 'connect'
+// that never comes. Output captured from Node v26.
+func TestNetSocketEndWithoutConnect(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "ne.js")
+	src := `const net = require("net");
+const s = new net.Socket();
+s.end(() => console.log("end cb", s.writable));
+s.on("finish", () => console.log("finish"));
+s.on("close", () => console.log("close"));
+`
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "end cb false\nfinish\n"
+	if out, code := runCLI(t, script); out != want || code != 0 {
+		t.Errorf("got %q (status %d), want %q", out, code, want)
+	}
+}

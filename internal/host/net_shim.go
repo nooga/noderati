@@ -365,12 +365,15 @@ class Socket extends DuplexBase {
   }
 
   _final(cb) {
-    if (this.pending) {
+    // As Node: only a socket still connecting waits; one that never
+    // connected has no handle and finishes at once.
+    if (this.connecting) {
       return this.once("connect", () => this._final(cb));
     }
     if (!this._handle) return cb();
     this._handle.shutdown((err) => {
-      if (err && !this.destroyed) return cb(errnoException(err, "shutdown"));
+      // As Node: ENOTCONN (the peer is gone) counts as finished.
+      if (err && err.code !== "ENOTCONN" && !this.destroyed) return cb(errnoException(err, "shutdown"));
       cb();
     });
   }
