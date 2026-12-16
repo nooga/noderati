@@ -1662,8 +1662,12 @@ func (s *h2Session) finishHeaderBlock() int {
 			return 0
 		}
 		if id <= s.lastRecvID {
-			// a stream we already closed: STREAM_CLOSED
-			s.connError(h2StreamClosedErr, ngErrStreamClosed)
+			// a stream we already closed: STREAM_CLOSED. An nghttp2
+			// client keeps no closed streams, so it just drops the
+			// block (a push it refused, say).
+			if s.typ == h2SessionServer {
+				s.connError(h2StreamClosedErr, ngErrStreamClosed)
+			}
 			return 0
 		}
 		if s.typ == h2SessionClient {
@@ -1828,7 +1832,7 @@ func (s *h2Session) finishPushPromise(id, promised uint32, fields []hpack.Header
 		}
 	}
 	if reserved >= s.maxReservedRemote {
-		s.writeRst(promised, h2RefusedStream)
+		s.writeRst(promised, h2Cancel)
 		s.markDirty()
 		return 0
 	}
