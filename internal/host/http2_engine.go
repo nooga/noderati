@@ -1701,6 +1701,10 @@ func (s *h2Session) finishHeaderBlock() int {
 			s.lastProcID = id
 			s.writeRst(id, h2ProtocolError)
 			s.markDirty()
+			// nghttp2 reports a malformed request as an invalid frame
+			if !s.invalidFrame(ngErrProto) {
+				return ngErrCallbackFailure
+			}
 			return 0
 		}
 		if cl := contentLength(fields); end && cl > 0 {
