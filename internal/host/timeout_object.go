@@ -41,6 +41,8 @@ type timerState struct {
 	repeat      bool
 	refed       bool
 	destroyed   bool
+	cleared     bool // clearTimeout/close, which refresh does not undo
+	armed       bool // scheduled and not yet fired
 	scheduledAt time.Time
 	deadline    time.Time
 	fire        func() // runs the callback (and reschedules an interval)
@@ -54,6 +56,7 @@ const timeoutMaxMs = 2147483647
 var timerAsyncIDs atomic.Int64
 
 func (t *timerState) schedule(delay time.Duration) {
+	t.armed = true
 	t.scheduledAt = time.Now()
 	t.deadline = t.scheduledAt.Add(delay)
 	// One runtime timer's wake drains every due timer, so each timer
@@ -75,6 +78,8 @@ func (t *timerState) remaining() time.Duration {
 }
 
 func (t *timerState) clear() {
+	t.cleared = true
+	t.armed = false
 	if !t.destroyed {
 		t.destroyed = true
 		t.rt.CancelTimer(t.id)
@@ -180,10 +185,18 @@ func installTimeoutObjects(p *driver.Paserati) {
 		return vm.BooleanValue(!t.destroyed && t.refed)
 	})
 	method("refresh", func(t *timerState) vm.Value {
-		if !t.destroyed {
-			rt.CancelTimer(t.id)
-			t.schedule(t.delay)
+		// A timeout that already fired comes back to life, as in Node;
+		// a cleared one stays cleared.
+		if t.cleared {
+			return vm.Undefined
 		}
+		rt.CancelTimer(t.id)
+		if t.destroyed {
+			t.destroyed = false
+			t.obj.SetOwn("_destroyed", vm.False)
+			byAsyncID[t.asyncID] = t
+		}
+		t.schedule(t.delay)
 		return vm.Undefined
 	})
 	method("close", func(t *timerState) vm.Value {
@@ -217,6 +230,7 @@ func installTimeoutObjects(p *driver.Paserati) {
 	}
 	proto.SetOwnNonEnumerable("constructor", ctor)
 
+	var warnedNegative, warnedNaN bool
 	newTimer := func(repeat bool) vm.Value {
 		name := "setTimeout"
 		if repeat {
@@ -229,10 +243,8 @@ func installTimeoutObjects(p *driver.Paserati) {
 					`The "callback" argument must be of type function.`+receivedSuffix(vmInst, fn))
 			}
 			delayMs := 1.0
-			if len(args) > 1 {
-				if d := args[1].ToFloat(); d >= 1 && d <= timeoutMaxMs {
-					delayMs = d
-				}
+			if len(args) > 1 && !args[1].IsUndefined() {
+				delayMs = timerDuration(vmInst, args[1].ToFloat(), &warnedNegative, &warnedNaN)
 			}
 			var fnArgs []vm.Value
 			if len(args) > 2 {
@@ -248,21 +260,50 @@ func installTimeoutObjects(p *driver.Paserati) {
 				refed:   true,
 			}
 			t.wake = drainDue
+			// As Node's listOnTimeout: the callback, its arguments and
+			// whether it repeats are read from the Timeout's own fields
+			// when it fires (a callback may turn a timeout into an
+			// interval through _repeat, or stop an interval through
+			// _idleTimeout), and a timeout the callback refreshed stays
+			// alive.
 			t.fire = func() {
 				if t.destroyed {
 					return
 				}
-				if !t.repeat {
-					t.destroyed = true
-					obj.SetOwn("_destroyed", vm.True)
-					delete(byAsyncID, t.asyncID)
+				t.armed = false
+				end := func() {
+					if !t.armed && !t.destroyed {
+						t.destroyed = true
+						obj.SetOwn("_destroyed", vm.True)
+						delete(byAsyncID, t.asyncID)
+					}
 				}
-				if _, err := vmInst.Call(fn, self, fnArgs); err != nil {
+				cb, _ := obj.GetOwn("_onTimeout")
+				if !cb.IsTruthy() {
+					end()
+					return
+				}
+				var callArgs []vm.Value
+				if a, ok := obj.GetOwn("_timerArgs"); ok && a.Type() == vm.TypeArray {
+					arr := a.AsArray()
+					for i := 0; i < arr.Length(); i++ {
+						callArgs = append(callArgs, arr.Get(i))
+					}
+				}
+				if _, err := vmInst.Call(cb, self, callArgs); err != nil {
 					reportUncaughtCallbackException(vmInst, err)
 				}
-				if t.repeat && !t.destroyed {
-					t.schedule(t.delay)
+				rep, _ := obj.GetOwn("_repeat")
+				idle, _ := obj.GetOwn("_idleTimeout")
+				if rep.IsTruthy() && !(idle.IsNumber() && idle.ToFloat() == -1) && !t.destroyed {
+					obj.SetOwn("_idleTimeout", rep)
+					if !t.armed {
+						t.delay = time.Duration(math.Trunc(rep.ToFloat())) * time.Millisecond
+						t.schedule(t.delay)
+					}
+					return
 				}
+				end()
 			}
 			t.obj = obj
 			// Node's own Timeout fields, which some libraries read.
@@ -335,3 +376,26 @@ func mustGlobal(vmInst *vm.VM, name string) vm.Value {
 // timeoutClearMarkerKeyProbe guards against double-wrapping if
 // installTimeoutObjects were ever called twice.
 const timeoutClearMarkerKeyProbe = "__noderatiTimeoutObjectsInstalled"
+
+// timerDuration is the Timeout constructor's clamp (lib/internal/timers.js):
+// a duration outside 1..TIMEOUT_MAX becomes 1, with a TimeoutOverflowWarning
+// each time, and a TimeoutNegativeWarning or TimeoutNaNWarning once per
+// process.
+func timerDuration(vmInst *vm.VM, after float64, warnedNegative, warnedNaN *bool) float64 {
+	if after >= 1 && after <= timeoutMaxMs {
+		return after
+	}
+	shown := vm.NumberValue(after).ToString()
+	const tail = "\nTimeout duration was set to 1."
+	switch {
+	case after > timeoutMaxMs:
+		emitProcessWarning(vmInst, shown+" does not fit into a 32-bit signed integer."+tail, "TimeoutOverflowWarning")
+	case after < 0 && !*warnedNegative:
+		*warnedNegative = true
+		emitProcessWarning(vmInst, shown+" is a negative number."+tail, "TimeoutNegativeWarning")
+	case math.IsNaN(after) && !*warnedNaN:
+		*warnedNaN = true
+		emitProcessWarning(vmInst, shown+" is not a number."+tail, "TimeoutNaNWarning")
+	}
+	return 1
+}
