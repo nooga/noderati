@@ -512,6 +512,11 @@ func (s *httpServerState) handleRequest(w http.ResponseWriter, r *http.Request) 
 		}
 		if item.headerSnapshot != nil {
 			maps.Copy(w.Header(), item.headerSnapshot)
+			if _, ok := w.Header()["Content-Type"]; !ok {
+				// Node sends no Content-Type it was not given; a nil
+				// value stops net/http sniffing one from the body.
+				w.Header()["Content-Type"] = nil
+			}
 			w.WriteHeader(item.status)
 		}
 		if len(item.data) > 0 {
@@ -614,6 +619,14 @@ func buildServerIncomingMessage(vmInst *vm.VM, r *http.Request, socketSelf vm.Va
 			raw.AsArray().Append(vm.NewString(k))
 			raw.AsArray().Append(vm.NewString(v))
 		}
+	}
+	if len(r.TransferEncoding) > 0 && r.Header.Get("Transfer-Encoding") == "" {
+		// net/http lifts Transfer-Encoding out of the header map too;
+		// body parsers (type-is's hasBody) look for it there.
+		te := strings.Join(r.TransferEncoding, ", ")
+		headersObj.SetOwn("transfer-encoding", vm.NewString(te))
+		raw.AsArray().Append(vm.NewString("Transfer-Encoding"))
+		raw.AsArray().Append(vm.NewString(te))
 	}
 	obj.SetOwn("headers", vm.NewValueFromPlainObject(headersObj))
 	if _, ok := obj.GetOwn("rawHeaders"); !ok {
