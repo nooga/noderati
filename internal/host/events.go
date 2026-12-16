@@ -63,10 +63,13 @@ function _onceWrap(target, event, listener) {
   return wrapper;
 }
 
-class EventEmitter {
-  constructor(opts) {
-    EventEmitter.init.call(this, opts);
-  }
+// Node's EventEmitter is a plain function, so pre-class code can call
+// EventEmitter.call(this) (ioredis, and much of npm, does). The methods
+// are written as a class body for brevity and moved onto its prototype.
+function EventEmitter(opts) {
+  EventEmitter.init.call(this, opts);
+}
+class EventEmitterMethods {
   on(event, listener) {
     // Every method below re-checks 'this._events' itself rather than
     // trusting the constructor already ran - found via real, unmodified
@@ -240,6 +243,10 @@ class EventEmitter {
 // overrides off() and calls super.off() must reach removeListener's body
 // directly, not re-dispatch through this.removeListener (minipass does
 // exactly that, and a forwarding off() recursed forever).
+EventEmitter.prototype = EventEmitterMethods.prototype;
+Object.defineProperty(EventEmitter.prototype, "constructor", {
+  value: EventEmitter, writable: true, enumerable: false, configurable: true,
+});
 EventEmitter.prototype.addListener = EventEmitter.prototype.on;
 EventEmitter.prototype.off = EventEmitter.prototype.removeListener;
 EventEmitter.EventEmitter = EventEmitter;

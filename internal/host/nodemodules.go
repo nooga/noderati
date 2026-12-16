@@ -726,7 +726,11 @@ func cjsESMWrapper(absPath, source string) string {
 // resolution silently binds an unresolvable name to `undefined` rather
 // than failing - so `require("graphql").buildSchema` worked while the
 // identical ESM named import silently returned `undefined`).
-var definePropertyExportsRe = regexp.MustCompile(`Object\.defineProperty\(\s*exports\s*,\s*["'](\w+)["']\s*,`)
+//
+// As in cjs-module-lexer, only a descriptor that starts with
+// `enumerable: true` or `value:` counts: ioredis defines a non-enumerable
+// warning getter, exports.Promise, which Node never reads at import.
+var definePropertyExportsRe = regexp.MustCompile(`Object\.defineProperty\(\s*exports\s*,\s*["'](\w+)["']\s*,\s*\{\s*(?:enumerable\s*:\s*(?:true|!0)|value\s*:)`)
 
 func extractCJSExportNames(source string) []string {
 	seen := make(map[string]bool)
