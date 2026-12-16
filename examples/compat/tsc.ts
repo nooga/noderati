@@ -1,11 +1,13 @@
+// Runs the real TypeScript 5.8 compiler CLI (tsc.js) as a child of the
+// current runtime (process.execPath: node or noderati) and checks
+// --version and --help (compatboard probe).
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
-const tscPath = path.resolve("examples/node_modules/typescript/lib/tsc.js");
-const noderati = process.argv[0];
+const tscPath = path.resolve(import.meta.dirname, "../node_modules/typescript/lib/tsc.js");
 
 function runTsc(...args: string[]): string {
-  const result = spawnSync(noderati, tscPath, ...args);
+  const result = spawnSync(process.execPath, [tscPath, ...args], { encoding: "utf8" });
   if (result.status !== 0) {
     throw new Error(`tsc ${args.join(" ")} failed (status ${result.status}): ${result.stderr}`);
   }

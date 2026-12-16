@@ -23,8 +23,8 @@ if (!asyncOut.includes("spawn-async-ok")) {
   throw new Error(`spawn async stdout: ${asyncOut}`);
 }
 
-const input = new Readable();
-const output = new Writable();
+const input = new Readable({ read() {} });
+const output = new Writable({ write(_c, _e, cb) { cb(); } });
 emitKeypressEvents(input);
 const rl = createInterface({ input, output, terminal: false });
 rl.close();

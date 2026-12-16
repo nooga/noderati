@@ -3,3 +3,6 @@
 *.exe
 .DS_Store
 node_modules/
+
+# Node test suite checkout (scripts/scoreboard/setup-node-tests.sh)
+/.nodetest/
