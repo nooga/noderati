@@ -412,7 +412,7 @@ func (h *netHandle) startTLS(o *vm.PlainObject, cb vm.Value) {
 					return &tlsVerifyError{code: code, msg: msg}
 				}
 				if checkHost != "" && len(cs.PeerCertificates) > 0 {
-					if cs.PeerCertificates[0].VerifyHostname(checkHost) != nil {
+					if leaf := cs.PeerCertificates[0]; leaf.VerifyHostname(checkHost) != nil && !legacyCNMatch(leaf, checkHost) {
 						return &tlsVerifyError{code: "ERR_TLS_CERT_ALTNAME_INVALID"}
 					}
 				}
@@ -924,4 +924,30 @@ func installTLSNatives(p *driver.Paserati) {
 		return arr, nil
 	}))
 	g.SetOwn("__noderatiTLSBinding", vm.NewValueFromPlainObject(b))
+}
+
+// legacyCNMatch is Node's checkServerIdentity fallback that Go dropped:
+// a certificate with no subjectAltName at all is matched on its subject
+// CN (wildcards allowed in the left-most label), for DNS names only.
+func legacyCNMatch(cert *x509.Certificate, host string) bool {
+	if len(cert.DNSNames) > 0 || len(cert.IPAddresses) > 0 || len(cert.URIs) > 0 || len(cert.EmailAddresses) > 0 {
+		return false
+	}
+	if isIPString(host) != 0 {
+		return false
+	}
+	cn := strings.ToLower(strings.TrimSuffix(cert.Subject.CommonName, "."))
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if cn == "" {
+		return false
+	}
+	if cn == host {
+		return true
+	}
+	if strings.HasPrefix(cn, "*.") {
+		if i := strings.IndexByte(host, '.'); i > 0 && host[i+1:] == cn[2:] && strings.Count(cn, ".") >= 2 {
+			return true
+		}
+	}
+	return false
 }
