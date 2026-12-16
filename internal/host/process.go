@@ -194,7 +194,8 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 	rt := vmInstance.GetAsyncRuntime()
 	processObj.SetOwn("nextTick", vm.NewNativeFunction(1, true, "nextTick", func(args []vm.Value) (vm.Value, error) {
 		if len(args) == 0 || !args[0].IsCallable() {
-			return vm.Undefined, nil
+			return vm.Undefined, newNodeTypeError(vmInstance, "ERR_INVALID_ARG_TYPE",
+				`The "callback" argument must be of type function.`+receivedSuffix(vmInstance, argAt(args, 0)))
 		}
 		fn := args[0]
 		// A copy: args aliases the VM's argument window, which is reused

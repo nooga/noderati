@@ -1,6 +1,8 @@
 package host
 
 const eventsShim = `import { AsyncResource } from "node:async_hooks";
+import { validateFunction, validateNumber } from "noderati-internal:validators";
+import { codes as __codes } from "noderati-internal:errors";
 
 const kCapture = Symbol("kCapture");
 const kRejection = Symbol.for("nodejs.rejection");
@@ -22,6 +24,7 @@ function receivedOf(value) {
 }
 
 function _addListener(target, event, listener, prepend) {
+  validateFunction(listener, "listener");
   if (!target._events) target._events = Object.create(null);
   if (target._events.newListener) target.emit("newListener", event, listener.listener ? listener.listener : listener);
   if (!target._events[event]) {
@@ -93,12 +96,15 @@ class EventEmitterMethods {
   // real Node, so subclass overrides such as Readable's 'data' handling
   // see once-listeners too.
   once(event, listener) {
+    validateFunction(listener, "listener");
     return this.on(event, _onceWrap(this, event, listener));
   }
   prependOnceListener(event, listener) {
+    validateFunction(listener, "listener");
     return this.prependListener(event, _onceWrap(this, event, listener));
   }
   removeListener(event, listener) {
+    validateFunction(listener, "listener");
     if (!this._events) return this;
     const list = this._events[event];
     if (!list) return this;
@@ -220,6 +226,7 @@ class EventEmitterMethods {
   // standalone here, but real code elsewhere chains off the return
   // value too).
   setMaxListeners(n) {
+    validateNumber(n, "setMaxListeners", 0);
     this._maxListeners = n;
     return this;
   }
@@ -283,12 +290,23 @@ let defaultMaxListeners = 10;
 function getMaxListeners(emitter) {
   return (emitter && typeof emitter._maxListeners === "number") ? emitter._maxListeners : defaultMaxListeners;
 }
-function setMaxListeners(n, ...emitters) {
+function setMaxListeners(n = defaultMaxListeners, ...emitters) {
+  validateNumber(n, "setMaxListeners", 0);
   if (emitters.length === 0) {
     defaultMaxListeners = n;
     return;
   }
-  for (const e of emitters) e._maxListeners = n;
+  for (const e of emitters) {
+    // EventTarget-like: noderati's AbortSignal has addEventListener but
+    // no dispatchEvent, and is not an instanceof EventTarget.
+    if (e && typeof e.addEventListener === "function" && typeof e.setMaxListeners !== "function") {
+      e._maxListeners = n;
+    } else if (e && typeof e.setMaxListeners === "function") {
+      e.setMaxListeners(n);
+    } else {
+      throw new __codes.ERR_INVALID_ARG_TYPE("eventTargets", ["EventEmitter", "EventTarget"], e);
+    }
+  }
 }
 // Attached directly onto the class/function itself (not a separate
 // wrapper default export) - real Node's own events module default

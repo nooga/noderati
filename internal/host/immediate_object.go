@@ -57,7 +57,8 @@ func installSetImmediate(p *driver.Paserati) {
 
 	gobj.SetOwn("setImmediate", vm.NewNativeFunction(1, true, "setImmediate", func(args []vm.Value) (vm.Value, error) {
 		if len(args) == 0 || !args[0].IsCallable() {
-			return vm.Undefined, nil
+			return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE",
+				`The "callback" argument must be of type function.`+receivedSuffix(vmInst, argAt(args, 0)))
 		}
 		callback := args[0]
 		extraArgs := append([]vm.Value(nil), args[1:]...)

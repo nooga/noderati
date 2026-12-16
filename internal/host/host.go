@@ -26,6 +26,8 @@ func New(argv []string) *driver.Paserati {
 	installOSConstants(p)
 	installProcessExtras(p)
 	installBufferExtras(p)
+	installBufferValidation(p)
+	installMiscValidation(p)
 	installUtilLazyExtras(p)
 	installVMExtras(p)
 	installUtilNatives(p)

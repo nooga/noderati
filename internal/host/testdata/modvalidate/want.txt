@@ -1,0 +1,54 @@
+alloc str TypeError|ERR_INVALID_ARG_TYPE|The "size" argument must be of type number. Received type string ('x')
+alloc neg RangeError|ERR_OUT_OF_RANGE|The value of "size" is out of range. It must be >= 0 && <= 9007199254740991. Received -1
+alloc NaN RangeError|ERR_OUT_OF_RANGE|The value of "size" is out of range. It must be >= 0 && <= 9007199254740991. Received NaN
+allocUnsafe big RangeError|ERR_OUT_OF_RANGE|The value of "size" is out of range. It must be >= 0 && <= 9007199254740991. Received 9_007_199_254_740_992
+allocUnsafeSlow obj TypeError|ERR_INVALID_ARG_TYPE|The "size" argument must be of type number. Received an instance of Object
+byteLength num TypeError|ERR_INVALID_ARG_TYPE|The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received type number (1)
+concat str TypeError|ERR_INVALID_ARG_TYPE|The "list" argument must be an instance of Array. Received type string ('x')
+concat item TypeError|ERR_INVALID_ARG_TYPE|The "list[1]" argument must be an instance of Buffer or Uint8Array. Received type number (1)
+concat len RangeError|ERR_OUT_OF_RANGE|The value of "length" is out of range. It must be >= 0 && <= 9007199254740991. Received -1
+copy target TypeError|ERR_INVALID_ARG_TYPE|The "target" argument must be an instance of Buffer or Uint8Array. Received type string ('x')
+copy targetStart RangeError|ERR_OUT_OF_RANGE|The value of "targetStart" is out of range. It must be >= 0. Received -1
+copy sourceStart RangeError|ERR_OUT_OF_RANGE|The value of "sourceStart" is out of range. It must be >= 0 && <= 4. Received 10
+copy sourceEnd RangeError|ERR_OUT_OF_RANGE|The value of "sourceEnd" is out of range. It must be >= 0. Received -1
+copy ok ok
+isAscii num TypeError|ERR_INVALID_ARG_TYPE|The "input" argument must be an instance of ArrayBuffer, Buffer, or TypedArray. Received type number (1)
+isUtf8 str TypeError|ERR_INVALID_ARG_TYPE|The "input" argument must be an instance of ArrayBuffer, Buffer, or TypedArray. Received type string ('x')
+on TypeError|ERR_INVALID_ARG_TYPE|The "listener" argument must be of type function. Received type number (1)
+once TypeError|ERR_INVALID_ARG_TYPE|The "listener" argument must be of type function. Received null
+prependOnceListener TypeError|ERR_INVALID_ARG_TYPE|The "listener" argument must be of type function. Received an instance of Object
+removeListener TypeError|ERR_INVALID_ARG_TYPE|The "listener" argument must be of type function. Received type string ('f')
+setMaxListeners RangeError|ERR_OUT_OF_RANGE|The value of "setMaxListeners" is out of range. It must be >= 0. Received -1
+setMaxListeners str TypeError|ERR_INVALID_ARG_TYPE|The "setMaxListeners" argument must be of type number. Received type string ('1')
+static setMaxListeners TypeError|ERR_INVALID_ARG_TYPE|The "eventTargets" argument must be an instance of EventEmitter or EventTarget. Received an instance of Object
+static setMaxListeners neg RangeError|ERR_OUT_OF_RANGE|The value of "setMaxListeners" is out of range. It must be >= 0. Received -2
+static setMaxListeners signal ok
+setImmediate TypeError|ERR_INVALID_ARG_TYPE|The "callback" argument must be of type function. Received type number (1)
+nextTick TypeError|ERR_INVALID_ARG_TYPE|The "callback" argument must be of type function. Received type string ('x')
+deprecate code TypeError|ERR_INVALID_ARG_TYPE|The "code" argument must be of type string. Received type number (1)
+deprecate ok ok
+setFlagsFromString TypeError|ERR_INVALID_ARG_TYPE|The "flags" argument must be of type string. Received type number (1)
+getPriority str TypeError|ERR_INVALID_ARG_TYPE|The "pid" argument must be of type number. Received type string ('x')
+getPriority big RangeError|ERR_OUT_OF_RANGE|The value of "pid" is out of range. It must be >= -2147483648 && <= 2147483647. Received 1_099_511_627_776
+getPriority null TypeError|ERR_INVALID_ARG_TYPE|The "pid" argument must be of type number. Received null
+setPriority prio str TypeError|ERR_INVALID_ARG_TYPE|The "priority" argument must be of type number. Received type string ('x')
+setPriority range RangeError|ERR_OUT_OF_RANGE|The value of "priority" is out of range. It must be >= -20 && <= 19. Received 99
+setPriority frac RangeError|ERR_OUT_OF_RANGE|The value of "priority" is out of range. It must be an integer. Received -20.5
+createSocket type TypeError|ERR_SOCKET_BAD_TYPE|Bad socket type specified. Valid types are: udp4, udp6
+createSocket none TypeError|ERR_SOCKET_BAD_TYPE|Bad socket type specified. Valid types are: udp4, udp6
+createSocket recvBufferSize TypeError|ERR_INVALID_ARG_TYPE|The "options.recvBufferSize" property must be of type number. Received type string ('x')
+createSocket sendBufferSize RangeError|ERR_OUT_OF_RANGE|The value of "options.sendBufferSize" is out of range. It must be >= 0 && <= 4294967295. Received -1
+channel num TypeError|ERR_INVALID_ARG_TYPE|The "channel" argument must be one of type string or symbol. Received type number (1)
+channel null TypeError|ERR_INVALID_ARG_TYPE|The "channel" argument must be one of type string or symbol. Received null
+channel subscribe TypeError|ERR_INVALID_ARG_TYPE|The "subscription" argument must be of type function. Received type number (1)
+dc subscribe TypeError|ERR_INVALID_ARG_TYPE|The "subscription" argument must be of type function. Received null
+tracingChannel num TypeError|ERR_INVALID_ARG_TYPE|The "nameOrChannels" argument must be of type string or an instance of TracingChannel or Object. Received type number (1)
+tracingChannel undefined TypeError|ERR_INVALID_ARG_TYPE|The "nameOrChannels" argument must be of type string or an instance of TracingChannel or Object. Received undefined
+tracingChannel empty TypeError||Cannot convert undefined or null to object
+tracingChannel start TypeError|ERR_INVALID_ARG_TYPE|The "nameOrChannels.start" property must be an instance of Channel. Received type string ('')
+tracingChannel name ok
+traceCallback no subscribers ok
+onInit TypeError|ERR_INVALID_ARG_TYPE|The "initHook" argument must be of type function. Received type number (1)
+onSettled TypeError|ERR_INVALID_ARG_TYPE|The "settledHook" argument must be of type function. Received type string ('x')
+createHook before TypeError|ERR_INVALID_ARG_TYPE|The "beforeHook" argument must be of type function. Received type number (1)
+createHook after TypeError|ERR_INVALID_ARG_TYPE|The "afterHook" argument must be of type function. Received an instance of Object

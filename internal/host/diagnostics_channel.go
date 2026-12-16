@@ -15,10 +15,20 @@ package host
 // receive a raw JS function value through a vm.Value-typed Go parameter
 // (see https://github.com/nooga/paserati/issues/162) — there's nothing
 // here that needs real Go-side capability anyway.
-const diagnosticsChannelShim = `class Channel {
+const diagnosticsChannelShim = `import { codes } from "noderati-internal:errors";
+import { validateFunction } from "noderati-internal:validators";
+
+const { ERR_INVALID_ARG_TYPE } = codes;
+
+class Channel {
   constructor(name) {
     this.name = name;
     this._subscribers = [];
+  }
+  // Node's: a prototype check, so a non-object throws as
+  // Object.getPrototypeOf does (tracingChannel({}) relies on it).
+  static [Symbol.hasInstance](instance) {
+    return Object.getPrototypeOf(instance) === Channel.prototype;
   }
   get hasSubscribers() {
     return this._subscribers.length > 0;
@@ -33,6 +43,7 @@ const diagnosticsChannelShim = `class Channel {
     }
   }
   subscribe(onMessage) {
+    validateFunction(onMessage, "subscription");
     this._subscribers.push(onMessage);
   }
   unsubscribe(onMessage) {
@@ -112,6 +123,9 @@ const channels = new Map();
 export function channel(name) {
   let ch = channels.get(name);
   if (!ch) {
+    if (typeof name !== "string" && typeof name !== "symbol") {
+      throw new ERR_INVALID_ARG_TYPE("channel", ["string", "symbol"], name);
+    }
     ch = new Channel(name);
     channels.set(name, ch);
   }
@@ -132,16 +146,25 @@ export function unsubscribe(name, onMessage) {
 
 const TRACE_EVENTS = ["start", "end", "asyncStart", "asyncEnd", "error"];
 
+// channelFromMap and assertChannel as in Node's lib/diagnostics_channel.js.
+function channelFromMap(nameOrChannels, name, className) {
+  if (typeof nameOrChannels === "string") {
+    return channel("tracing:" + nameOrChannels + ":" + name);
+  }
+  if (typeof nameOrChannels === "object" && nameOrChannels !== null) {
+    const ch = nameOrChannels[name];
+    if (!(ch instanceof Channel)) {
+      throw new ERR_INVALID_ARG_TYPE("nameOrChannels." + name, ["Channel"], ch);
+    }
+    return ch;
+  }
+  throw new ERR_INVALID_ARG_TYPE("nameOrChannels", ["string", "object", className], nameOrChannels);
+}
+
 class TracingChannel {
   constructor(nameOrChannels) {
-    if (typeof nameOrChannels === "string") {
-      for (const key of TRACE_EVENTS) {
-        this[key] = channel("tracing:" + nameOrChannels + ":" + key);
-      }
-    } else {
-      for (const key of TRACE_EVENTS) {
-        this[key] = nameOrChannels[key];
-      }
+    for (const key of TRACE_EVENTS) {
+      this[key] = channelFromMap(nameOrChannels, key, "TracingChannel");
     }
   }
   get hasSubscribers() {
@@ -158,6 +181,7 @@ class TracingChannel {
     }
   }
   traceSync(fn, context = {}, thisArg, ...args) {
+    if (!this.hasSubscribers) return fn.apply(thisArg, args);
     this.start.publish(context);
     try {
       const result = fn.apply(thisArg, args);
@@ -199,11 +223,10 @@ class TracingChannel {
     );
   }
   traceCallback(fn, position = -1, context = {}, thisArg, ...args) {
+    if (!this.hasSubscribers) return fn.apply(thisArg, args);
     const idx = position < 0 ? args.length + position : position;
     const cb = args[idx];
-    if (typeof cb !== "function") {
-      throw new TypeError("callback argument must be a function");
-    }
+    validateFunction(cb, "callback");
     const argsCopy = args.slice();
     argsCopy[idx] = (err, ...cbArgs) => {
       if (err) {
@@ -239,19 +262,8 @@ export function tracingChannel(nameOrChannels) {
 // BoundedChannel: a start/end channel pair around a synchronous scope.
 class BoundedChannel {
   constructor(nameOrChannels) {
-    if (typeof nameOrChannels === "string") {
-      this.start = channel("tracing:" + nameOrChannels + ":start");
-      this.end = channel("tracing:" + nameOrChannels + ":end");
-    } else if (nameOrChannels !== null && typeof nameOrChannels === "object") {
-      this.start = nameOrChannels.start;
-      this.end = nameOrChannels.end;
-    } else {
-      const desc = nameOrChannels === undefined || nameOrChannels === null ? String(nameOrChannels) :
-        "type " + typeof nameOrChannels + " (" + String(nameOrChannels) + ")";
-      const err = new TypeError("The \"nameOrChannels\" argument must be of type string or an instance of BoundedChannel or Object. Received " + desc);
-      err.code = "ERR_INVALID_ARG_TYPE";
-      throw err;
-    }
+    this.start = channelFromMap(nameOrChannels, "start", "BoundedChannel");
+    this.end = channelFromMap(nameOrChannels, "end", "BoundedChannel");
   }
   get hasSubscribers() {
     return this.start.hasSubscribers || this.end.hasSubscribers;

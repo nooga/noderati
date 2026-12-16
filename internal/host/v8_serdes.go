@@ -84,6 +84,7 @@ func v8Classify(v vm.Value) string {
 // every value kind V8 can clone; first needed by vitest, which frames
 // every worker RPC message with v8.serialize/v8.deserialize.
 const v8Shim = `import native from "noderati-internal-v8";
+import { validatePlainFunction, validateString } from "noderati-internal:validators";
 
 const classify = native.classify;
 const kLatestVersion = 15;
@@ -812,7 +813,10 @@ function deserialize(buffer) {
 }
 
 const getHeapStatistics = native.getHeapStatistics;
-const setFlagsFromString = native.setFlagsFromString;
+function setFlagsFromString(flags) {
+  validateString(flags, "flags");
+  native.setFlagsFromString(flags);
+}
 const startupSnapshot = native.startupSnapshot;
 
 // --- introspection: shapes match node's; numbers come from Go's runtime ---
@@ -959,7 +963,7 @@ const startHeapProfile = () => new SyncHeapProfileHandle();
 // exposes no promise lifecycle events, so they never fire.
 const promiseHookSets = { init: new Set(), before: new Set(), after: new Set(), settled: new Set() };
 function addPromiseHook(kind, fn) {
-  if (typeof fn !== "function") throw invalidArgType("hook", "of type function", fn);
+  validatePlainFunction(fn, kind + "Hook");
   promiseHookSets[kind].add(fn);
   return () => promiseHookSets[kind].delete(fn);
 }

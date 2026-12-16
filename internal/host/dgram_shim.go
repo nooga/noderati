@@ -8,6 +8,7 @@ const dgramShim = `import { EventEmitter } from "events";
 import dns from "dns";
 import "net";
 import { channel as dcChannel } from "diagnostics_channel";
+import { validateUint32 } from "noderati-internal:validators";
 const udpSocketChannel = dcChannel("udp.socket");
 
 const binding = globalThis.__noderatiDgramBinding;
@@ -75,8 +76,10 @@ class Socket extends EventEmitter {
       options = type;
       type = options.type;
       lookup = options.lookup;
-      if (options.recvBufferSize) recvBufferSize = options.recvBufferSize;
-      if (options.sendBufferSize) sendBufferSize = options.sendBufferSize;
+      if (options.recvBufferSize) validateUint32(options.recvBufferSize, "options.recvBufferSize");
+      if (options.sendBufferSize) validateUint32(options.sendBufferSize, "options.sendBufferSize");
+      recvBufferSize = options.recvBufferSize;
+      sendBufferSize = options.sendBufferSize;
     }
     const handle = newHandle(type, lookup);
     handle[kOwnerSymbol] = this;

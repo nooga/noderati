@@ -27,22 +27,7 @@ func init() {
 // fs exports (installFSLazyExtras and friends).
 func installFSValidation(p *driver.Paserati) {
 	vmInst := p.GetVM()
-	lazy := &lazyJSModule{p: p, spec: "noderati-internal:fs-validate"}
-	table, haveTable := vm.Undefined, false
-	validator := func(name string) vm.Value {
-		if !haveTable {
-			t, err := lazy.get("fs")
-			if err != nil {
-				return vm.Undefined
-			}
-			table, haveTable = t, true
-		}
-		v, err := vmInst.GetProperty(table, name)
-		if err != nil || !v.IsCallable() {
-			return vm.Undefined
-		}
-		return v
-	}
+	jv := newJSValidators(p, "noderati-internal:fs-validate", "fs")
 	rec, err := p.LoadModule("fs", ".")
 	if err != nil {
 		return
@@ -52,31 +37,7 @@ func installFSValidation(p *driver.Paserati) {
 	if d, ok := exports["default"]; ok && d.Type() == vm.TypeObject {
 		def = d.AsPlainObject()
 	}
-	// wrap returns the validating wrapper for name around whatever
-	// target() yields at call time.
-	wrap := func(name string, length int, target func() (vm.Value, error)) vm.Value {
-		return vm.NewConstructorWithProps(length, true, name, func(args []vm.Value) (vm.Value, error) {
-			this := vmInst.GetThis()
-			if check := validator(name); check.IsCallable() {
-				res, err := vmInst.Call(check, vm.Undefined, args)
-				if err != nil {
-					return vm.Undefined, err
-				}
-				if res.Type() == vm.TypeArray {
-					arr := res.AsArray()
-					args = make([]vm.Value, arr.Length())
-					for i := range args {
-						args[i] = arr.Get(i)
-					}
-				}
-			}
-			fn, err := target()
-			if err != nil {
-				return vm.Undefined, err
-			}
-			return vmInst.Call(fn, this, args)
-		})
-	}
+	wrap := jv.wrap
 	// keepNative carries realpath's .native over to its wrapper.
 	keepNative := func(w, orig vm.Value) vm.Value {
 		nat, err := vmInst.GetProperty(orig, "native")

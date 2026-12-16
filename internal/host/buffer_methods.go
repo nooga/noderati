@@ -98,7 +98,9 @@ func bufferOffset(vmInst *vm.VM, length int, v vm.Value, size int) (int, error) 
 		return 0, errInvalidArgType(vmInst, "offset", "of type number", v)
 	}
 	f := v.ToFloat()
-	if f != math.Floor(f) || math.IsInf(f, 0) {
+	// Node's boundsError: Math.floor(Infinity) === Infinity, so an
+	// infinite offset is reported against the range, not as a non-integer.
+	if f != math.Floor(f) {
 		return 0, errOutOfRange(vmInst, "offset", "an integer", v)
 	}
 	if f < 0 || f+float64(size) > float64(length) {
