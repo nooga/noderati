@@ -1,0 +1,15 @@
+# Tier-1 tests seen to flip between two otherwise identical compatboard runs
+# (2026-12-16, load average ~90 on a shared machine). compatboard -diff
+# prints their flips but does not count them as regressions. Remove an
+# entry once it is stable; add one only after seeing it flip on an
+# unchanged tree.
+node/parallel/test-fs-watch-ignore-recursive-regexp.js
+node/parallel/test-http-1.0-keep-alive.js
+node/parallel/test-http-highwatermark.js
+node/parallel/test-net-server-max-connections-close-makes-more-available.js
+node/parallel/test-signal-args.js
+node/parallel/test-tls-interleave.js
+node/parallel/test-tls-starttls-server.js
+node/parallel/test-tls-ticket-12.js
+node/parallel/test-tls-ticket.js
+node/parallel/test-webcrypto-digest-turboshake-rfc.js

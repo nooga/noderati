@@ -17380,3 +17380,15 @@ Round 151 ended with every vitest worker RPC timing out at 60s. Instrumenting th
 **Remaining cause, filed as [paserati#577](https://github.com/nooga/paserati/issues/577).** chai's `AssertionError` calls `Error.captureStackTrace`, which runs vite-node's `Error.prepareStackTrace` (a copy of source-map-support). That clones each call site with `Object.getOwnPropertyNames(Object.getPrototypeOf(frame))`, because V8 keeps the CallSite methods on a shared `CallSite.prototype`. paserati builds them as own properties of a plain object, so the clone has no methods and `CallSiteToString` throws. Fix belongs in paserati's `newCallSite` (`pkg/vm/stack_trace_api.go`).
 
 **Also learned:** `process.getBuiltinModule` is still missing (not needed for this).
+
+## Compatibility scoreboard (`cmd/compatboard`), 2026-12-16
+
+There is now one command that gives two numbers and a diffable baseline:
+`go run ./cmd/compatboard` (see `docs/scoreboard.md`). Tier 1 runs Node
+v26.3.0's own `test/parallel`, `test/es-module` and `test/sequential` under
+noderati. Tier 2 runs the package probes (the old `examples/*_probe.mjs` and
+`examples/compat/` scripts, now self-terminating, plus the "next candidate
+slate" in `examples/probes/`) under Node and noderati and compares stdout byte
+for byte. Baseline: **1315 / 3799 Node tests (34.6%)** and **18 / 31 probes
+identical**. The failure clusters and per-probe causes are in
+`docs/scoreboard.md`. Engine bugs filed from it: paserati#738, #739, #740.

@@ -58,6 +58,7 @@ func main() {
 		dumpFile   = flag.String("dump", ".nodetest/last.dump", "write this run's dump here")
 		diffFile   = flag.String("diff", defaultBaseline, "diff against this dump ('' to skip)")
 		jsonFile   = flag.String("json", ".nodetest/last.jsonl", "write one JSON record per test/probe here ('' to skip)")
+		flakyFile  = flag.String("flaky", "scripts/scoreboard/flaky.txt", "ids whose flips the diff reports but does not count as regressions")
 		refFile    = flag.String("ref", defaultRef, "reference dump of tier 1 under real node ('' to not use one)")
 		makeRef    = flag.Bool("make-ref", false, "run tier 1 under real node and write -ref instead of scoring noderati")
 		update     = flag.Bool("update-baseline", false, "also write this run's dump to the -diff baseline")
@@ -196,7 +197,7 @@ func main() {
 		if base, bh, err := loadDump(*diffFile); err != nil {
 			fmt.Fprintf(os.Stderr, "\nno baseline to diff against: %v\n", err)
 		} else {
-			if regress := printDiff(os.Stdout, base, bh, header, all); regress > 0 {
+			if regress := printDiff(os.Stdout, base, bh, header, all, loadFlaky(*flakyFile)); regress > 0 {
 				exit = 1
 			}
 		}
@@ -210,6 +211,21 @@ func main() {
 		exit = 0
 	}
 	os.Exit(exit)
+}
+
+// loadFlaky reads one id per line ('#' comments allowed).
+func loadFlaky(path string) map[string]bool {
+	out := map[string]bool{}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return out
+	}
+	for _, l := range strings.Split(string(data), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			out[l] = true
+		}
+	}
+	return out
 }
 
 func checkoutTag(root string) string {

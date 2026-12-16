@@ -181,8 +181,8 @@ func printClusters(w io.Writer, res []result, n int) {
 // printDiff compares this run with a baseline dump like paserati-test262
 // -diff: "+id" newly passing, "-id" newly failing. Only ids present in both
 // and conclusive in both are compared. Returns the number of regressions.
-func printDiff(w io.Writer, base map[string]refEntry, baseHeader, header string, all []result) int {
-	var fixed, broke []string
+func printDiff(w io.Writer, base map[string]refEntry, baseHeader, header string, all []result, flaky map[string]bool) int {
+	var fixed, broke, flips []string
 	onlyCur := 0
 	seen := 0
 	for _, r := range all {
@@ -193,6 +193,10 @@ func printDiff(w io.Writer, base map[string]refEntry, baseHeader, header string,
 		}
 		seen++
 		cur := dumpLine(r)[0]
+		if flaky[r.ID] && b.status != cur && b.status != '~' && cur != '~' {
+			flips = append(flips, string(cur)+r.ID)
+			continue
+		}
 		switch {
 		case b.status == '-' && cur == '+':
 			fixed = append(fixed, r.ID)
@@ -210,8 +214,11 @@ func printDiff(w io.Writer, base map[string]refEntry, baseHeader, header string,
 	for _, id := range broke {
 		fmt.Fprintf(w, "-%s\n", id)
 	}
-	fmt.Fprintf(w, "new passes: %d   new failures: %d   net %+d   (compared %d; %d not in baseline)\n",
-		len(fixed), len(broke), len(fixed)-len(broke), seen, onlyCur)
+	for _, f := range flips {
+		fmt.Fprintf(w, "%s  (known flaky, not counted)\n", f)
+	}
+	fmt.Fprintf(w, "new passes: %d   new failures: %d   net %+d   (compared %d; %d not in baseline; %d known-flaky flips)\n",
+		len(fixed), len(broke), len(fixed)-len(broke), seen, onlyCur, len(flips))
 	return len(broke)
 }
 
