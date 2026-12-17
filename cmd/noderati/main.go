@@ -16,6 +16,7 @@ import (
 )
 
 func main() {
+	watchParent()
 	if addr := os.Getenv("NODERATI_PPROF"); addr != "" {
 		go func() {
 			_ = http.ListenAndServe(addr, nil)

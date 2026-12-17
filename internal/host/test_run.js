@@ -10,7 +10,7 @@ import { resolve, isAbsolute, join, relative, sep } from "path";
 import { readdirSync, statSync, globSync, existsSync } from "fs";
 import { pathToFileURL } from "url";
 import { codes } from "noderati-internal:errors";
-import { validateObject, validateArray, validateNumber, validateFunction, validateOneOf, validateString, validateBoolean } from "noderati-internal:validators";
+import { validateObject, validateArray, validateNumber, validateFunction, validateOneOf, validateString, validateBoolean, validateInteger } from "noderati-internal:validators";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
@@ -104,20 +104,66 @@ function reviveError(o) {
   return e;
 }
 
-function runFile(file, opts, deps, workerId) {
+// Every child a runner has spawned and not yet seen exit. Children get their
+// own process group (so they can be signalled as a tree), which means nothing
+// kills them for us when the runner dies: do it explicitly on exit and on
+// SIGINT/SIGTERM/SIGHUP. (A SIGKILLed runner is covered by the child side:
+// NODERATI_DIE_WITH_PARENT makes each child exit when its parent goes away.)
+const liveChildren = new Set();
+let cleanupInstalled = false;
+function killTree(child) {
+  try { process.kill(-child.pid, "SIGKILL"); } catch {}
+  try { child.kill("SIGKILL"); } catch {}
+}
+function killAllChildren() {
+  for (const c of liveChildren) killTree(c);
+  liveChildren.clear();
+}
+function installCleanup() {
+  if (cleanupInstalled) return;
+  cleanupInstalled = true;
+  process.on("exit", killAllChildren);
+  for (const sig of ["SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => { killAllChildren(); process.exit(128 + (sig === "SIGTERM" ? 15 : 1)); });
+  }
+}
+
+// Hard ceiling on children this process keeps alive at once, across every
+// run() call in it, whatever concurrency the callers ask for.
+const kMaxLiveChildren = 8;
+const slotWaiters = [];
+let slotsInUse = 0;
+function acquireSlot() {
+  if (slotsInUse < kMaxLiveChildren) { slotsInUse++; return Promise.resolve(); }
+  return new Promise((r) => slotWaiters.push(r));
+}
+function releaseSlot() {
+  const w = slotWaiters.shift();
+  if (w) w(); else slotsInUse--;
+}
+
+async function runFile(file, opts, deps, workerId) {
+  await acquireSlot();
+  try { return await runFileNow(file, opts, deps, workerId); } finally { releaseSlot(); }
+}
+
+function runFileNow(file, opts, deps, workerId) {
   const { kEventPrefix } = deps;
   return new Promise((resolveFile) => {
     const events = [];
     const result = { events, counts: null, code: 0, signal: null, sawResult: false, failed: false };
     const execArgv = [...opts.execArgv];
     const args = [...execArgv, file, ...opts.argv];
-    const env = Object.assign({}, opts.env, { NODERATI_TEST_CHILD: "1", NODE_TEST_CONTEXT: "child-v8", NODE_TEST_WORKER_ID: String(workerId) });
+    const env = Object.assign({}, opts.env, { NODERATI_TEST_CHILD: "1", NODE_TEST_CONTEXT: "child-v8", NODE_TEST_WORKER_ID: String(workerId), NODERATI_DIE_WITH_PARENT: "1" });
     let child;
+    installCleanup();
     try {
       child = spawn(process.execPath, args, { cwd: opts.cwd, env, stdio: ["ignore", "pipe", "pipe"], signal: opts.signal });
     } catch (e) {
       result.spawnError = e; resolveFile(result); return;
     }
+    liveChildren.add(child);
+    if (opts.signal) opts.signal.addEventListener("abort", () => killTree(child), { once: true });
     let outBuf = "";
     const onLine = (line) => {
       if (line.startsWith(kEventPrefix)) {
@@ -146,6 +192,9 @@ function runFile(file, opts, deps, workerId) {
     child.stderr.on("data", (chunk) => { events.push({ type: "test:stderr", data: { file, message: chunk } }); });
     child.on("error", (e) => { result.spawnError = e; });
     child.on("close", (code, signal) => {
+      liveChildren.delete(child);
+      // Whatever the test left behind in its group goes with it.
+      try { process.kill(-child.pid, "SIGKILL"); } catch {}
       if (outBuf.length) { onLine(outBuf); outBuf = ""; }
       result.code = code; result.signal = signal;
       resolveFile(result);
@@ -192,11 +241,32 @@ export function __run(options = {}, deps) {
   if (setup !== undefined) validateFunction(setup, "options.setup");
   if (watch !== undefined) validateBoolean(watch, "options.watch");
   if (only !== undefined) validateBoolean(only, "options.only");
-  if (isolation === "none" && files != null && files.length === 0) {}
+  if (options.coverage !== undefined) validateBoolean(options.coverage, "options.coverage");
+  for (const k of ["lineCoverage", "branchCoverage", "functionCoverage"]) {
+    if (options[k] !== undefined) validateInteger(options[k], "options." + k, 0, 100);
+  }
+  for (const k of ["coverageExcludeGlobs", "coverageIncludeGlobs"]) {
+    if (options[k] !== undefined) {
+      for (const g of [].concat(options[k])) validateString(g, "options." + k);
+    }
+  }
+  if (options.testTagFilters !== undefined) {
+    const f = typeof options.testTagFilters === "string" ? [options.testTagFilters] : options.testTagFilters;
+    validateArray(f, "options.testTagFilters");
+    for (const t of f) validateString(t, "options.testTagFilters[]");
+  }
 
   const stream = new TestsStream();
-  const parallel = concurrency === true ? Math.max(1, availableParallelism() - 1) :
-    typeof concurrency === "number" ? concurrency : Math.max(1, Math.min(4, availableParallelism() - 1));
+  // Node refuses to run files from inside a file the runner itself started:
+  // a run() whose patterns match the calling file would otherwise recurse
+  // without bound.
+  if (process.env.NODE_TEST_CONTEXT !== undefined) {
+    process.emitWarning("node:test run() is being called recursively within a test file. skipping running files.");
+    setImmediate(() => stream.push(null));
+    return stream;
+  }
+  const parallel = Math.min(kMaxLiveChildren, concurrency === true ? Math.max(1, availableParallelism() - 1) :
+    typeof concurrency === "number" ? concurrency : Math.max(1, Math.min(4, availableParallelism() - 1)));
 
   const childArgv = inheritedExecArgv();
   const extra = [];
