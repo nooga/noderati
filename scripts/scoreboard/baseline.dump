@@ -324,7 +324,7 @@
 -node/parallel/test-buffer-arraybuffer.js
 +node/parallel/test-buffer-ascii.js
 ~node/parallel/test-buffer-backing-arraybuffer.js	needs --expose-internals
--node/parallel/test-buffer-badhex.js
++node/parallel/test-buffer-badhex.js
 +node/parallel/test-buffer-bigint64.js
 -node/parallel/test-buffer-bytelength.js
 -node/parallel/test-buffer-compare-offset.js
@@ -368,7 +368,7 @@
 +node/parallel/test-buffer-safe-unsafe.js
 -node/parallel/test-buffer-set-inspect-max-bytes.js
 -node/parallel/test-buffer-sharedarraybuffer.js
--node/parallel/test-buffer-slice.js
++node/parallel/test-buffer-slice.js
 +node/parallel/test-buffer-slow.js
 ~node/parallel/test-buffer-swap-fast.js	needs --expose-internals
 -node/parallel/test-buffer-swap.js
@@ -679,7 +679,7 @@
 -node/parallel/test-crypto-dh-errors.js
 -node/parallel/test-crypto-dh-generate-keys.js
 +node/parallel/test-crypto-dh-group-setters.js
-+node/parallel/test-crypto-dh-leak.js
+-node/parallel/test-crypto-dh-leak.js
 -node/parallel/test-crypto-dh-modp2-views.js
 +node/parallel/test-crypto-dh-modp2.js
 -node/parallel/test-crypto-dh-odd-key.js
@@ -1268,7 +1268,7 @@
 -node/parallel/test-fs-cp-async-no-errors-force-false.mjs
 +node/parallel/test-fs-cp-async-no-recursive.mjs
 +node/parallel/test-fs-cp-async-overwrites-force-true.mjs
-+node/parallel/test-fs-cp-async-preserve-timestamps-readonly-file.mjs
+-node/parallel/test-fs-cp-async-preserve-timestamps-readonly-file.mjs
 +node/parallel/test-fs-cp-async-preserve-timestamps.mjs
 +node/parallel/test-fs-cp-async-same-dir-twice.mjs
 -node/parallel/test-fs-cp-async-skip-validation-when-filtered.mjs
@@ -1750,7 +1750,7 @@
 -node/parallel/test-http-expect-continue.js
 -node/parallel/test-http-expect-handling.js
 +node/parallel/test-http-extra-response.js
--node/parallel/test-http-flush-headers.js
++node/parallel/test-http-flush-headers.js
 -node/parallel/test-http-flush-response-headers.js
 +node/parallel/test-http-full-response.js
 -node/parallel/test-http-generic-streams.js
@@ -1834,7 +1834,7 @@
 -node/parallel/test-http-outgoing-first-chunk-singlebyte-encoding.js
 -node/parallel/test-http-outgoing-message-capture-rejection.js
 -node/parallel/test-http-outgoing-message-inheritance.js
--node/parallel/test-http-outgoing-message-write-callback.js
++node/parallel/test-http-outgoing-message-write-callback.js
 -node/parallel/test-http-outgoing-properties.js
 -node/parallel/test-http-outgoing-proto.js
 ~node/parallel/test-http-outgoing-renderHeaders.js	needs --expose-internals
@@ -2114,7 +2114,7 @@
 +node/parallel/test-http2-endafterheaders.js
 +node/parallel/test-http2-error-order.js
 +node/parallel/test-http2-exceeds-server-trailer-size.js
-+node/parallel/test-http2-forget-closed-streams.js
+-node/parallel/test-http2-forget-closed-streams.js
 +node/parallel/test-http2-generic-streams-sendfile.js
 +node/parallel/test-http2-generic-streams.js
 +node/parallel/test-http2-getpackedsettings.js
@@ -2151,7 +2151,7 @@
 +node/parallel/test-http2-multiheaders-raw.js
 +node/parallel/test-http2-multiheaders.js
 +node/parallel/test-http2-multiplex.js
-+node/parallel/test-http2-multistream-destroy-on-read-tls.js
+-node/parallel/test-http2-multistream-destroy-on-read-tls.js
 +node/parallel/test-http2-no-more-streams.js
 +node/parallel/test-http2-no-wanttrailers-listener.js
 +node/parallel/test-http2-onping.js
@@ -2343,7 +2343,7 @@
 ~node/parallel/test-icu-env.js	self-skipped: small ICU
 ~node/parallel/test-icu-minimum-version.js	fails under real node
 ~node/parallel/test-icu-stringwidth.js	needs --expose-internals
--node/parallel/test-icu-transcode.js
++node/parallel/test-icu-transcode.js
 ~node/parallel/test-inspect-address-in-use.js	needs the inspector
 ~node/parallel/test-inspect-async-hook-setup-at-inspect.js	needs the inspector
 ~node/parallel/test-inspect-publish-uid.js	needs the inspector
@@ -2456,7 +2456,7 @@
 -node/parallel/test-intl.js
 -node/parallel/test-is-internal-thread.mjs
 ~node/parallel/test-js-stream-call-properties.js	needs --expose-internals
-+node/parallel/test-kill-segfault-freebsd.js
+-node/parallel/test-kill-segfault-freebsd.js
 -node/parallel/test-listen-fd-cluster.js
 -node/parallel/test-listen-fd-detached-inherit.js
 -node/parallel/test-listen-fd-detached.js
@@ -2847,7 +2847,7 @@
 -node/parallel/test-process-env-ignore-getter-setter.js
 ~node/parallel/test-process-env-sideeffects.js	needs the inspector
 -node/parallel/test-process-env-symbols.js
--node/parallel/test-process-env-tz.js
++node/parallel/test-process-env-tz.js
 +node/parallel/test-process-env-windows-error-reset.js
 -node/parallel/test-process-env.js
 +node/parallel/test-process-euid-egid.js
@@ -3690,7 +3690,7 @@
 +node/parallel/test-stream-readable-to-web-termination.js
 +node/parallel/test-stream-readable-to-web.mjs
 +node/parallel/test-stream-readable-unpipe-resume.js
--node/parallel/test-stream-readable-unshift.js
++node/parallel/test-stream-readable-unshift.js
 +node/parallel/test-stream-readable-with-unimplemented-_read.js
 +node/parallel/test-stream-readableListening-state.js
 -node/parallel/test-stream-reduce.js
@@ -4062,7 +4062,7 @@
 +node/parallel/test-tls-tlswrap-segfault.js
 ~node/parallel/test-tls-translate-peer-certificate.js	needs --expose-internals
 +node/parallel/test-tls-transport-destroy-after-own-gc.js
--node/parallel/test-tls-use-after-free-regression.js
++node/parallel/test-tls-use-after-free-regression.js
 -node/parallel/test-tls-wrap-econnreset-localaddress.js
 -node/parallel/test-tls-wrap-econnreset-pipe.js
 +node/parallel/test-tls-wrap-econnreset-socket.js
@@ -4775,27 +4775,37 @@
 -node/sequential/test-worker-prof.js
 ~node/sequential/test-write-heapsnapshot-options.js	needs --expose-internals
 ~node/sequential/test-zlib-crc32-fast-api.js	needs --expose-internals
++probe/acorn
+-probe/ajv
 +probe/axios
 +probe/bcryptjs
++probe/chai
 +probe/chalk
 +probe/chokidar
 +probe/commander
 +probe/connect
--probe/date-fns
++probe/date-fns
 +probe/ejs
 +probe/esbuild
 +probe/eslint-typescript-eslint
 +probe/execa
 +probe/express
 -probe/fastify
++probe/iconv-lite
 +probe/ioredis
++probe/js-yaml
 +probe/jsonwebtoken
 +probe/koa
 -probe/lodash
 +probe/marked
++probe/minimatch
 +probe/pg
++probe/pino
 -probe/postcss
++probe/qs
+-probe/rollup
 +probe/semver
++probe/source-map
 +probe/spawn-readline
 +probe/tar
 +probe/terser

@@ -58,6 +58,18 @@ var probes = []probe{
 	{Name: "ws", Script: "examples/probes/ws.mjs", Dir: "examples"},
 	{Name: "yargs", Script: "examples/probes/yargs.mjs", Dir: "examples"},
 	{Name: "zod", Script: "examples/probes/zod.mjs", Dir: "examples"},
+	// Wave 3: libraries already in examples/node_modules (some only as the
+	// dependency of another package) that no probe covered.
+	{Name: "acorn", Script: "examples/probes/acorn.mjs", Dir: "examples"},
+	{Name: "ajv", Script: "examples/probes/ajv.mjs", Dir: "examples"},
+	{Name: "chai", Script: "examples/probes/chai.mjs", Dir: "examples"},
+	{Name: "iconv-lite", Script: "examples/probes/iconv-lite.mjs", Dir: "examples"},
+	{Name: "js-yaml", Script: "examples/probes/js-yaml.mjs", Dir: "examples"},
+	{Name: "minimatch", Script: "examples/probes/minimatch.mjs", Dir: "examples"},
+	{Name: "pino", Script: "examples/probes/pino.mjs", Dir: "examples"},
+	{Name: "qs", Script: "examples/probes/qs.mjs", Dir: "examples"},
+	{Name: "rollup", Script: "examples/probes/rollup.mjs", Dir: "examples", Timeout: 60 * time.Second},
+	{Name: "source-map", Script: "examples/probes/source-map.mjs", Dir: "examples"},
 }
 
 // Probe statuses beyond pass/fail/timeout: "inconclusive" when the probe

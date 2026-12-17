@@ -132,29 +132,29 @@ not counted.
 
 ## Results (baseline of 2026-12-17)
 
-noderati `main` with the HTTP/2 server and argument validation, paserati `main` 01498674, Node v26.3.0 (refreshed 2026-12-17):
+noderati `main` plus the wave-3 probe fixes (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` 9c7c2bf4, Node v26.3.0 (refreshed 2026-12-17):
 
-- **Tier 1: 1812 / 3792 Node tests pass (47.8%)**, 166 time out; 984
+- **Tier 1: 1837 / 3792 Node tests pass (48.4%)**, 170 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
-- **Tier 2: 26 / 31 probes print byte-identical output to Node.**
+- **Tier 2: 35 / 41 probes print byte-identical output to Node.**
 
 Tests seen to flip between runs on an unchanged tree (21 so far, about 0.5%)
 are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 137 / 395 (35%) | | child-process | 61 / 100 (61%) |
-| fs | 203 / 317 (64%) | | repl | 7 / 84 (8%) |
-| http2 | 220 / 248 (89%) | | process | 41 / 82 (50%) |
-| stream | 152 / 209 (73%) | | cluster | 41 / 80 (51%) |
-| tls | 50 / 193 (26%) | | dgram | 58 / 67 (87%) |
-| net | 112 / 153 (73%) | | buffer | 26 / 62 (42%) |
+| http | 140 / 395 (35%) | | child-process | 62 / 100 (62%) |
+| fs | 202 / 317 (64%) | | repl | 7 / 84 (8%) |
+| http2 | 224 / 248 (90%) | | process | 42 / 82 (51%) |
+| stream | 153 / 209 (73%) | | cluster | 41 / 80 (51%) |
+| tls | 53 / 193 (27%) | | dgram | 58 / 67 (87%) |
+| net | 114 / 153 (75%) | | buffer | 28 / 62 (45%) |
 | esm | 38 / 142 (27%) | | zlib | 42 / 62 (68%) |
-| worker | 52 / 137 (38%) | | webcrypto | 8 / 44 (18%) |
+| worker | 51 / 137 (37%) | | webcrypto | 8 / 44 (18%) |
 | crypto | 58 / 121 (48%) | | timers | 39 / 48 (81%) |
-| vm | 18 / 107 (17%) | | | |
+| vm | 19 / 107 (18%) | | | |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected
@@ -182,15 +182,16 @@ Tier-2 failures and their first cause:
 
 | probe | cause |
 | --- | --- |
-| axios | engine: a call to a function named `async` doesn't parse ([nooga/paserati#738](https://github.com/nooga/paserati/issues/738)), in asynckit |
-| postcss | engine: `/^[^]*\S$/` never matches ([nooga/paserati#739](https://github.com/nooga/paserati/issues/739)) |
-| date-fns | engine: arrow functions have a `prototype` ([nooga/paserati#740](https://github.com/nooga/paserati/issues/740)) |
+| fastify | the host side is done (a standalone `http.ServerResponse` for light-my-request); engine: nested function declarations share one `.prototype` across closures ([nooga/paserati#767](https://github.com/nooga/paserati/issues/767), `fastify.register`) and a conditional with a call in both branches drops the left operand of `+` ([nooga/paserati#769](https://github.com/nooga/paserati/issues/769), ajv's `instancePath`) |
 | lodash | engine: a tail call's callee sees the caller's `arguments` ([nooga/paserati#758](https://github.com/nooga/paserati/issues/758)), which breaks `_.curry` |
+| postcss | engine: `for...in` over a Proxy enumerates nothing ([nooga/paserati#768](https://github.com/nooga/paserati/issues/768)), so `Node#clone()` inside a visitor loses `value` and `source` |
 | tsc | `import.meta.dirname` is undefined; the host cannot set it ([nooga/paserati#759](https://github.com/nooga/paserati/issues/759)) |
-| fastify | light-my-request needs a JS `http.ServerResponse` (`ServerResponse.call(this, req)`); noderati's server responses are Go objects |
-| ws, ioredis | hang (timeout); both drive a client and a server over `net` in one process |
+| ajv | engine: [nooga/paserati#769](https://github.com/nooga/paserati/issues/769) (error `instancePath` loses its leading `/`) |
+| rollup | engine: `try { await rejected } finally {}` resolves instead of rejecting ([nooga/paserati#770](https://github.com/nooga/paserati/issues/770)); a failed build returns a bundle |
 
-| eslint-typescript-eslint | an ESM `import` compiled as a script |
+The wave-3 probes (acorn, ajv, chai, iconv-lite, js-yaml, minimatch, pino, qs,
+rollup, source-map) use packages that were already in `examples/node_modules`,
+several only as a dependency of another package.
 
 ### Host gaps found while building the harness
 

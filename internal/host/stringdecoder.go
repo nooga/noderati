@@ -83,6 +83,19 @@ func (d *stringDecoder) process(chunk []byte, flush bool) string {
 			d.pending = append([]byte(nil), data[emit:]...)
 		}
 		return encodeBufferBytes(data[:emit], d.encoding)
+	case "utf16le":
+		// Whole 16-bit units only, and a trailing high surrogate waits
+		// for its pair.
+		emit := len(data) &^ 1
+		if emit >= 2 {
+			if hi := uint16(data[emit-2]) | uint16(data[emit-1])<<8; hi >= 0xD800 && hi <= 0xDBFF {
+				emit -= 2
+			}
+		}
+		if emit < len(data) {
+			d.pending = append([]byte(nil), data[emit:]...)
+		}
+		return encodeBufferBytes(data[:emit], d.encoding)
 	case "hex", "latin1", "binary", "ascii":
 		// One input byte always maps to a fixed number of output
 		// characters for these encodings - never incomplete, so every

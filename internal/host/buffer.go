@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/nooga/paserati/pkg/driver"
 	"github.com/nooga/paserati/pkg/vm"
@@ -157,11 +158,7 @@ func normalizeBufferEncoding(e string) string {
 	case "utf-8":
 		return "utf8"
 	case "ucs2", "ucs-2", "utf16le", "utf-16le":
-		// Not really supported (paserati strings are already real
-		// Unicode) - treated as utf8 rather than silently mangling
-		// bytes, since nothing real this codebase has hit yet needs
-		// genuine UTF-16LE byte semantics.
-		return "utf8"
+		return "utf16le"
 	default:
 		return strings.ToLower(strings.TrimSpace(e))
 	}
@@ -172,21 +169,27 @@ func decodeBufferString(s, encoding string) ([]byte, error) {
 	case "", "utf8":
 		return []byte(s), nil
 	case "base64", "base64url":
-		std := base64.StdEncoding
-		if normalizeBufferEncoding(encoding) == "base64url" {
-			std = base64.URLEncoding
-		}
-		if b, err := std.DecodeString(s); err == nil {
-			return b, nil
-		}
-		// Real Node's base64 decoder tolerates missing padding.
-		raw := base64.RawStdEncoding
-		if normalizeBufferEncoding(encoding) == "base64url" {
-			raw = base64.RawURLEncoding
-		}
-		return raw.DecodeString(s)
+		return lenientBase64(s), nil
 	case "hex":
-		return hex.DecodeString(s)
+		// Node decodes pairs of hex digits and stops at the first
+		// invalid pair (an odd trailing digit is dropped).
+		n := len(s) / 2
+		b := make([]byte, 0, n)
+		for i := 0; i < n; i++ {
+			hi, lo := hexNibble(s[2*i]), hexNibble(s[2*i+1])
+			if hi < 0 || lo < 0 {
+				break
+			}
+			b = append(b, byte(hi<<4|lo))
+		}
+		return b, nil
+	case "utf16le":
+		u := utf16.Encode([]rune(s))
+		b := make([]byte, 2*len(u))
+		for i, c := range u {
+			b[2*i], b[2*i+1] = byte(c), byte(c>>8)
+		}
+		return b, nil
 	case "latin1", "binary":
 		b := make([]byte, 0, len(s))
 		for _, r := range s {
@@ -194,14 +197,65 @@ func decodeBufferString(s, encoding string) ([]byte, error) {
 		}
 		return b, nil
 	case "ascii":
+		// Writing a string as "ascii" is latin1 in Node; only reading
+		// masks the high bit.
 		b := make([]byte, 0, len(s))
 		for _, r := range s {
-			b = append(b, byte(r&0x7f))
+			b = append(b, byte(r))
 		}
 		return b, nil
 	default:
 		return []byte(s), nil
 	}
+}
+
+func hexNibble(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
+}
+
+// lenientBase64 decodes as Node does: both the standard and the URL-safe
+// alphabets are accepted, characters outside them are skipped, padding is
+// optional and the first "=" ends the data.
+func lenientBase64(s string) []byte {
+	out := make([]byte, 0, len(s)*3/4)
+	var acc uint32
+	bits := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		var v int
+		switch {
+		case c >= 'A' && c <= 'Z':
+			v = int(c - 'A')
+		case c >= 'a' && c <= 'z':
+			v = int(c-'a') + 26
+		case c >= '0' && c <= '9':
+			v = int(c-'0') + 52
+		case c == '+' || c == '-':
+			v = 62
+		case c == '/' || c == '_':
+			v = 63
+		case c == '=':
+			return out
+		default:
+			continue
+		}
+		acc = acc<<6 | uint32(v)
+		bits += 6
+		if bits >= 8 {
+			bits -= 8
+			out = append(out, byte(acc>>uint(bits)))
+			acc &= 1<<uint(bits) - 1
+		}
+	}
+	return out
 }
 
 func encodeBufferBytes(data []byte, encoding string) string {
@@ -212,6 +266,12 @@ func encodeBufferBytes(data []byte, encoding string) string {
 		return base64.URLEncoding.EncodeToString(data)
 	case "hex":
 		return hex.EncodeToString(data)
+	case "utf16le":
+		u := make([]uint16, len(data)/2)
+		for i := range u {
+			u[i] = uint16(data[2*i]) | uint16(data[2*i+1])<<8
+		}
+		return string(utf16.Decode(u))
 	case "latin1", "binary":
 		var sb strings.Builder
 		for _, b := range data {
