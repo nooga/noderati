@@ -147,7 +147,8 @@ func hideHostGlobals(vmInst *vm.VM) {
 		return
 	}
 	for _, name := range global.OwnKeys() {
-		want := nodeEnumerableGlobals[name]
+		// gc exists only under --expose-gc, where V8 makes it enumerable
+		want := nodeEnumerableGlobals[name] || name == "gc"
 		v, _, enumerable, _, ok := global.GetOwnDescriptor(name)
 		if !ok || enumerable == want {
 			continue
