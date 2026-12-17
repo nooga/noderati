@@ -174,6 +174,38 @@ func installVMExtras(p *driver.Paserati) {
 	}
 	installLazyJSExports(p, "vm", "noderati-internal:vm-extra",
 		[]string{"compileFunction", "createScript", "measureMemory"}, nil)
+	makeVMRunnersConstructible(p)
+}
+
+// makeVMRunnersConstructible re-exports runIn*Context as constructible
+// functions: in Node they are plain JS functions, so `new vm.runInNewContext(
+// code)` works (and returns the result when it is an object).
+func makeVMRunnersConstructible(p *driver.Paserati) {
+	vmInst := p.GetVM()
+	rec, err := p.LoadModule("vm", ".")
+	if err != nil {
+		return
+	}
+	exports := rec.GetExportValues()
+	var def *vm.PlainObject
+	if d, ok := exports["default"]; ok && d.Type() == vm.TypeObject {
+		def = d.AsPlainObject()
+	} else if d.Type() == vm.TypeNativeFunctionWithProps {
+		def = d.AsNativeFunctionWithProps().Properties
+	}
+	for _, name := range []string{"runInThisContext", "runInContext", "runInNewContext"} {
+		orig, ok := exports[name]
+		if !ok {
+			continue
+		}
+		wrapped := vm.NewConstructorWithProps(0, true, name, func(args []vm.Value) (vm.Value, error) {
+			return vmInst.Call(orig, vm.Undefined, args)
+		})
+		exports[name] = wrapped
+		if def != nil {
+			def.SetOwn(name, wrapped)
+		}
+	}
 }
 
 // compileFunction builds the function from source (with one nested
