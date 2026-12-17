@@ -32,6 +32,15 @@ func main() {
 	}
 
 	switch {
+	case cli.hasTestFlag() && !cli.hasEval:
+		// `noderati --test [patterns]`: node:test's CLI, which runs each
+		// matching file in a child process.
+		patterns := cli.rest
+		if cli.script != "" {
+			patterns = append([]string{cli.script}, cli.rest...)
+		}
+		const src = `import { __cliMain } from "node:test"; await __cliMain(process.argv.slice(1));`
+		os.Exit(runSource(execPath, "[test]", src, false, patterns))
 	case cli.hasEval && cli.print:
 		os.Exit(runEval(execPath, cli.eval, true, cli.rest))
 	case cli.hasEval:
@@ -53,6 +62,15 @@ type nodeArgs struct {
 	rest       []string
 }
 
+func (n nodeArgs) hasTestFlag() bool {
+	for _, a := range n.execArgv {
+		if a == "--test" {
+			return true
+		}
+	}
+	return false
+}
+
 // nodeValueOptions are Node CLI options whose value may come as the next
 // argument ("--conditions dev") rather than after "=".
 var nodeValueOptions = map[string]bool{
@@ -60,6 +78,10 @@ var nodeValueOptions = map[string]bool{
 	"--loader": true, "--experimental-loader": true, "--input-type": true, "--title": true,
 	"--env-file": true, "--inspect-port": true, "--redirect-warnings": true,
 	"--unhandled-rejections": true, "--diagnostic-dir": true, "--watch-path": true,
+	"--test-reporter": true, "--test-reporter-destination": true, "--test-name-pattern": true,
+	"--test-skip-pattern": true, "--test-concurrency": true, "--test-timeout": true,
+	"--test-isolation": true, "--test-shard": true, "--test-rerun-failures": true,
+	"--test-random-seed": true, "--test-global-setup": true,
 	"--stack-trace-limit": true, "--max-http-header-size": true, "--dns-result-order": true,
 }
 
