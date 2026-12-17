@@ -1502,11 +1502,10 @@ func (s *h2Session) handleData(flags byte, id uint32, p []byte) int {
 	if st == nil {
 		if s.isIdle(id) {
 			s.connError(h2ProtocolError, ngErrProto)
-		} else {
-			// closed stream: STREAM_CLOSED stream error
-			s.writeRst(id, h2StreamClosedErr)
-			s.markDirty()
 		}
+		// a stream already closed and forgotten: nghttp2 drops the
+		// payload. Answering with RST_STREAM(STREAM_CLOSED) raced our
+		// own pending RST_STREAM for it and reached the peer first.
 		return 0
 	}
 	if st.state != h2StateOpen && st.state != h2StateHalfClosedLocal {
