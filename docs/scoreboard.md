@@ -132,9 +132,9 @@ not counted.
 
 ## Results (baseline of 2026-12-17)
 
-noderati `main` plus the wave-3 probe fixes (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` b5603342, Node v26.3.0 (refreshed 2026-12-17):
+noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` b5603342, Node v26.3.0 (refreshed 2026-12-17):
 
-- **Tier 1: 1842 / 3792 Node tests pass (48.6%)**, 165 time out; 984
+- **Tier 1: 1869 / 3792 Node tests pass (49.3%)**, 164 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -200,3 +200,19 @@ several only as a dependency of another package.
 - `process.versions` is `{ node: "22.0.0" }`: wrong major, and no
   `openssl`, `v8`, `uv`... (the shim adds `openssl` so crypto tests run).
 - `noderati -e` has no `require`.
+
+## node:test
+
+`node:test` (`internal/host/test_runner.js` and friends) implements `test`/`it`,
+`describe`/`suite`, hooks, `skip`/`todo`/`only`/`expectFailure`, subtests,
+`t.plan`/`waitFor`/`assert`/`mock`, timeouts, `getTestContext`, the spec/tap/
+dot/junit reporters, `mock.fn/method/getter/setter/property/timers`,
+`run()` and `noderati --test`. Not implemented: `mock.module`, snapshots,
+coverage, watch mode, `--test-shard`/`--test-randomize`/`--test-rerun-failures`,
+test tags, `isolation: 'none'` inside `run()`. A failing test inside a
+`describe` body now fails the run, as in Node, so a few files that used to
+pass by accident (`test-assert-partial-deep-equal.js`) show their real
+failures.
+
+`run()` does nothing inside a file the runner itself spawned, keeps at most 8
+children alive per process, and kills them when the runner exits or dies.

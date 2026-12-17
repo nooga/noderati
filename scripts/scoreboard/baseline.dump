@@ -106,7 +106,7 @@
 -node/es-module/test-esm-prototype-pollution.mjs
 +node/es-module/test-esm-recursive-cjs-dependencies.mjs
 -node/es-module/test-esm-register-deprecation.mjs
--node/es-module/test-esm-repl-imports.js
++node/es-module/test-esm-repl-imports.js
 +node/es-module/test-esm-repl.js
 +node/es-module/test-esm-require-cache.mjs
 -node/es-module/test-esm-require-race-condition.js
@@ -225,11 +225,11 @@
 -node/es-module/test-wasm-web-api.js
 -node/parallel/test-abort-controller-any-timeout.js
 ~node/parallel/test-abortcontroller-internal.js	needs --expose-internals
--node/parallel/test-abortcontroller.js
--node/parallel/test-aborted-util.js
++node/parallel/test-abortcontroller.js
++node/parallel/test-aborted-util.js
 -node/parallel/test-abortsignal-any.mjs
 -node/parallel/test-abortsignal-cloneable.js
--node/parallel/test-abortsignal-drop-settled-signals.mjs
++node/parallel/test-abortsignal-drop-settled-signals.mjs
 ~node/parallel/test-accessor-properties.js	needs --expose-internals
 +node/parallel/test-als-defaultvalue-original.js
 +node/parallel/test-als-defaultvalue.js
@@ -245,7 +245,7 @@
 -node/parallel/test-assert-first-line.js
 -node/parallel/test-assert-if-error.js
 ~node/parallel/test-assert-myers-diff.js	needs --expose-internals
-+node/parallel/test-assert-partial-deep-equal.js
+-node/parallel/test-assert-partial-deep-equal.js
 -node/parallel/test-assert-typedarray-deepequal.js
 -node/parallel/test-assert.js
 -node/parallel/test-async-hooks-async-await.js
@@ -1233,7 +1233,7 @@
 ~node/parallel/test-freelist.js	needs --expose-internals
 -node/parallel/test-freeze-intrinsics.js
 ~node/parallel/test-fs-access.js	needs --expose-internals
--node/parallel/test-fs-append-file-flush.js
++node/parallel/test-fs-append-file-flush.js
 -node/parallel/test-fs-append-file-sync.js
 -node/parallel/test-fs-append-file.js
 -node/parallel/test-fs-assert-encoding-error.js
@@ -1540,7 +1540,7 @@
 +node/parallel/test-fs-write-buffer-large.js
 -node/parallel/test-fs-write-buffer.js
 +node/parallel/test-fs-write-file-buffer.js
--node/parallel/test-fs-write-file-flush.js
++node/parallel/test-fs-write-file-flush.js
 ~node/parallel/test-fs-write-file-invalid-path.js	node: self-skipped: This test is for Windows only.
 -node/parallel/test-fs-write-file-sync.js
 -node/parallel/test-fs-write-file-typedarrays.js
@@ -2538,7 +2538,7 @@
 +node/parallel/test-net-connect-buffer.js
 +node/parallel/test-net-connect-buffer2.js
 +node/parallel/test-net-connect-call-socket-connect.js
--node/parallel/test-net-connect-custom-lookup-non-string-address.mjs
++node/parallel/test-net-connect-custom-lookup-non-string-address.mjs
 +node/parallel/test-net-connect-destroy.js
 +node/parallel/test-net-connect-immediate-destroy.js
 +node/parallel/test-net-connect-immediate-finish.js
@@ -3227,7 +3227,7 @@
 -node/parallel/test-repl-completion-on-getters-disabled.js
 -node/parallel/test-repl-context.js
 ~node/parallel/test-repl-custom-eval-previews.js	needs the inspector
--node/parallel/test-repl-custom-eval.js
++node/parallel/test-repl-custom-eval.js
 -node/parallel/test-repl-definecommand.js
 -node/parallel/test-repl-domain.js
 -node/parallel/test-repl-dynamic-import.js
@@ -3354,35 +3354,35 @@
 -node/parallel/test-runner-cli-timeout.js
 ~node/parallel/test-runner-cli.js	needs --expose-internals
 ~node/parallel/test-runner-complex-dependencies.mjs	needs --expose-internals
--node/parallel/test-runner-concurrency.js
++node/parallel/test-runner-concurrency.js
 +node/parallel/test-runner-coverage-default-exclusion.mjs
 +node/parallel/test-runner-coverage-isolation-none-api.mjs
 ~node/parallel/test-runner-coverage-source-map.js	needs the inspector
 ~node/parallel/test-runner-coverage-thresholds.js	needs the inspector
 -node/parallel/test-runner-coverage.js
--node/parallel/test-runner-custom-assertions.js
++node/parallel/test-runner-custom-assertions.js
 -node/parallel/test-runner-diagnostics-channel.js
 +node/parallel/test-runner-enable-source-maps-issue.js
 -node/parallel/test-runner-enqueue-file-syntax-error.js
 -node/parallel/test-runner-error-reporter.js
 ~node/parallel/test-runner-execution-ordered-bypass.mjs	fails under real node
 -node/parallel/test-runner-exit-code.js
--node/parallel/test-runner-expect-error-but-pass.js
--node/parallel/test-runner-expect-error.js
++node/parallel/test-runner-expect-error-but-pass.js
++node/parallel/test-runner-expect-error.js
 -node/parallel/test-runner-extraneous-async-activity.js
 -node/parallel/test-runner-filetest-location.js
 +node/parallel/test-runner-filter-warning.js
 ~node/parallel/test-runner-flag-propagation.js	needs --expose-internals
 -node/parallel/test-runner-force-exit-failure.js
 -node/parallel/test-runner-force-exit-flush.js
--node/parallel/test-runner-get-test-context.js
++node/parallel/test-runner-get-test-context.js
 -node/parallel/test-runner-global-setup-teardown.mjs
 +node/parallel/test-runner-global-setup-watch-mode.mjs
 -node/parallel/test-runner-import-no-scheme.js
 ~node/parallel/test-runner-inspect.mjs	needs the inspector
--node/parallel/test-runner-misc.js
--node/parallel/test-runner-mock-timers-date.js
--node/parallel/test-runner-mock-timers-scheduler.js
++node/parallel/test-runner-misc.js
++node/parallel/test-runner-mock-timers-date.js
++node/parallel/test-runner-mock-timers-scheduler.js
 +node/parallel/test-runner-mock-timers-with-timeout.js
 ~node/parallel/test-runner-mock-timers.js	needs --expose-internals
 -node/parallel/test-runner-mocking.js
@@ -3391,14 +3391,14 @@
 -node/parallel/test-runner-no-isolation-filtering.js
 -node/parallel/test-runner-no-isolation-hooks.mjs
 -node/parallel/test-runner-no-isolation.mjs
--node/parallel/test-runner-option-validation.js
++node/parallel/test-runner-option-validation.js
 -node/parallel/test-runner-plan.mjs
 -node/parallel/test-runner-randomize-first-draw.mjs
 -node/parallel/test-runner-reporters.js
--node/parallel/test-runner-root-after-with-refed-handles.js
--node/parallel/test-runner-root-duration.js
++node/parallel/test-runner-root-after-with-refed-handles.js
++node/parallel/test-runner-root-duration.js
 -node/parallel/test-runner-run-coverage.mjs
--node/parallel/test-runner-run-files-undefined.mjs
++node/parallel/test-runner-run-files-undefined.mjs
 -node/parallel/test-runner-run-global-hooks.mjs
 -node/parallel/test-runner-run.mjs
 -node/parallel/test-runner-snapshot-file-tests.js
@@ -3412,15 +3412,15 @@
 -node/parallel/test-runner-tags-inheritance.mjs
 -node/parallel/test-runner-tags-validation.mjs
 +node/parallel/test-runner-test-filepath.js
--node/parallel/test-runner-test-fullname.js
--node/parallel/test-runner-test-id.js
++node/parallel/test-runner-test-fullname.js
++node/parallel/test-runner-test-id.js
 -node/parallel/test-runner-test-rerun-failures.js
--node/parallel/test-runner-todo-skip-tests.js
--node/parallel/test-runner-todo-suite-hook-failure.js
++node/parallel/test-runner-todo-skip-tests.js
++node/parallel/test-runner-todo-suite-hook-failure.js
 +node/parallel/test-runner-typechecking.js
 ~node/parallel/test-runner-v8-deserializer.mjs	needs --expose-internals
--node/parallel/test-runner-wait-for.js
--node/parallel/test-runner-watch-mode-complex.mjs
++node/parallel/test-runner-wait-for.js
++node/parallel/test-runner-watch-mode-complex.mjs
 -node/parallel/test-runner-worker-id.js
 -node/parallel/test-runner-xfail.js
 ~node/parallel/test-safe-get-env.js	needs --expose-internals
@@ -4373,7 +4373,7 @@
 -node/parallel/test-webstreams-adapters-writable-buffer-sources.js
 -node/parallel/test-webstreams-clone-unref.js
 -node/parallel/test-webstreams-compose.js
--node/parallel/test-webstreams-compression-bad-chunks.js
++node/parallel/test-webstreams-compression-bad-chunks.js
 +node/parallel/test-webstreams-compression-buffer-source.js
 -node/parallel/test-webstreams-decompression-reject-trailing.js
 +node/parallel/test-webstreams-duplex-fromweb-writev-unhandled-rejection.js
@@ -4472,7 +4472,7 @@
 +node/parallel/test-worker-esm-exit.js
 -node/parallel/test-worker-esm-missing-main.js
 +node/parallel/test-worker-esmodule.js
--node/parallel/test-worker-eval-typescript.js
++node/parallel/test-worker-eval-typescript.js
 +node/parallel/test-worker-event.js
 -node/parallel/test-worker-execargv-invalid.js
 -node/parallel/test-worker-execargv.js
