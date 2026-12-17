@@ -525,14 +525,36 @@ class FileHandle extends EventEmitter {
   async readFile(options) {
     const fd = this._fd("read");
     if (options && options.signal && options.signal.aborted) throw abortError(options.signal);
+    // lib/internal/fs/promises.js: a regular file's size is known up front,
+    // so refuse one over 2 GiB and read the rest into one buffer of that
+    // size instead of a pile of chunks that Buffer.concat then copies again.
+    const kIoMaxLength = 2 ** 31 - 1;
+    let size = 0;
+    try {
+      const st = fs.fstatSync(fd);
+      if (st.isFile()) size = st.size;
+    } catch {}
+    if (size > kIoMaxLength) {
+      throw codeError(RangeError, "ERR_FS_FILE_TOO_LARGE", "File size (" + size + ") is greater than 2 GiB");
+    }
     const chunks = [];
+    if (size > 0) {
+      const buf = Buffer.allocUnsafe(size);
+      let filled = 0;
+      while (filled < size) {
+        const n = fs.readSync(fd, buf, filled, size - filled, null);
+        if (n === 0) break;
+        filled += n;
+      }
+      chunks.push(filled === size ? buf : buf.subarray(0, filled));
+    }
     for (;;) {
       const buf = Buffer.alloc(65536);
       const n = fs.readSync(fd, buf, 0, buf.length, null);
       if (n === 0) break;
       chunks.push(n === buf.length ? buf : buf.subarray(0, n));
     }
-    const all = Buffer.concat(chunks);
+    const all = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
     const enc = encodingOf(options);
     return enc ? all.toString(enc) : all;
   }

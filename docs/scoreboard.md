@@ -59,6 +59,14 @@ Useful flags:
 | `-diff ''` | do not diff |
 | `-flaky file` | ids whose flips are reported but not counted (default `scripts/scoreboard/flaky.txt`) |
 
+Every noderati process has a memory ceiling (a stand-in for V8's heap
+limit): 5 GiB by default, `--max-old-space-size=<MiB>` or
+`NODERATI_MAX_MEMORY=<MiB|4GiB|off>` to change it. A script that outgrows it
+dies with Node's `FATAL ERROR: Reached heap limit ... JavaScript heap out of
+memory` and exit code 134, so a runaway test fails instead of taking the
+machine down with the other workers (Go's heap counts a lazily-zeroed 4 GiB
+`Buffer.alloc`, which one Node test does on purpose, hence 5 and not less).
+
 A full run takes about 11 minutes on the shared development machine at a
 load average near 90 (tier 1 is about 95% of it; 150-odd tests hang until
 the 10s kill). It should be well under that on an idle machine.

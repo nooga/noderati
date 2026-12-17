@@ -811,6 +811,12 @@ func (b *cryptoBinding) installCipher() {
 		if !ok {
 			return vm.Undefined, errors.New("invalid cipher handle")
 		}
+		// OpenSSL's update takes an int length; node answers a chunk that
+		// cannot fit (with room for one block of output) with this error,
+		// before anything is copied.
+		if b.bytesArgLen(args, 1) > cryptoMaxInput-16 {
+			return vm.Undefined, b.err("ERR_CRYPTO_INVALID_MESSAGELEN", "Invalid message length")
+		}
 		out, err := c.update(b.bytesArg(args, 1))
 		if err != nil {
 			return vm.Undefined, err

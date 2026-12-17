@@ -204,12 +204,31 @@ function closeHandle(engine) {
 
 // processChunkSync is lib/zlib.js's own: whole input in, every byte of
 // output back, with maxOutputLength enforced against the running total.
+const kNoInput = Buffer.alloc(0);
 function processChunkSync(self, chunk, flushFlag, streaming) {
   if (!self._handle) throw codedError(Error, "ERR_ZLIB_BINDING_CLOSED", "zlib binding closed");
   const buf = toBuffer(chunk);
   let out;
   try {
-    out = self._handle.process(buf, flushFlag, !!streaming);
+    const handle = self._handle;
+    if (streaming) {
+      // One chunk's worth of output; handle.pending says whether more can
+      // follow without more input (processChunk asks for it as the reader
+      // makes room, so a decompression bomb is never held in memory).
+      out = handle.process(buf, flushFlag, true, self._chunkSize);
+    } else {
+      out = handle.process(buf, flushFlag, false);
+      if (handle.pending) {
+        const parts = [out];
+        let total = out.length;
+        while (handle.pending && total <= self._maxOutputLength) {
+          const more = handle.process(kNoInput, flushFlag, false);
+          parts.push(more);
+          total += more.length;
+        }
+        out = Buffer.concat(parts, total);
+      }
+    }
   } catch (err) {
     closeHandle(self);
     throw err;
@@ -233,19 +252,45 @@ function processChunk(self, chunk, flushFlag, cb) {
     process.nextTick(cb);
     return;
   }
-  let out;
-  try {
-    out = processChunkSync(self, chunk, flushFlag, true);
-  } catch (err) {
-    closeHandle(self);
-    cb(err);
-    return;
-  }
-  const size = self._chunkSize;
-  for (let off = 0; off < out.length; off += size) {
-    self.push(off === 0 && out.length <= size ? out : out.subarray(off, Math.min(off + size, out.length)));
-  }
-  cb();
+  // Like lib/zlib.js's processCallback: take the output a chunk at a time and
+  // stop while the readable side is full; the rest of the work resumes from
+  // _read, so output the reader has not asked for is never produced.
+  let input = chunk;
+  const run = () => {
+    for (;;) {
+      if (!self._handle) {
+        cb();
+        return;
+      }
+      let out;
+      try {
+        out = processChunkSync(self, input, flushFlag, true);
+      } catch (err) {
+        closeHandle(self);
+        cb(err);
+        return;
+      }
+      input = kNoInput;
+      const size = self._chunkSize;
+      let full = false;
+      for (let off = 0; off < out.length; off += size) {
+        if (!self.push(off === 0 && out.length <= size ? out : out.subarray(off, Math.min(off + size, out.length)))) full = true;
+      }
+      if (!self._handle || !self._handle.pending) {
+        cb();
+        return;
+      }
+      if (full) {
+        const oldRead = self._read;
+        self._read = function (n) {
+          self._read = oldRead;
+          run();
+        };
+        return;
+      }
+    }
+  };
+  run();
 }
 
 class ZlibBase extends Transform {

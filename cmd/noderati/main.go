@@ -26,6 +26,7 @@ func main() {
 	cli := parseNodeArgs(os.Args[1:])
 	host.ExecArgv = cli.execArgv
 	host.UserConditions = cli.conditions
+	startMemoryGuard(cli.execArgv)
 
 	execPath, err := os.Executable()
 	if err != nil {

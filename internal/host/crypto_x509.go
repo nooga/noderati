@@ -766,6 +766,12 @@ func parseSPKAC(data []byte) (*spkacASN, *pkacASN, bool) {
 func (b *cryptoBinding) installX509() {
 	// spkac(op, bytes): op is "verify", "challenge" or "pubkey".
 	b.fn("spkac", func(args []vm.Value) (vm.Value, error) {
+		// OpenSSL's SPKAC parser takes an int length; node rejects anything
+		// larger before touching the bytes, and so do we: bytesArg copies.
+		if n := b.bytesArgLen(args, 1); n > cryptoMaxInput {
+			return vm.Undefined, b.rangeErr("ERR_OUT_OF_RANGE", fmt.Sprintf(
+				"The value of \"spkac\" is out of range. It must be <= %d bytes. Received %d", cryptoMaxInput, n))
+		}
 		data := b.bytesArg(args, 1)
 		op := strArg(args, 0)
 		if len(data) == 0 {

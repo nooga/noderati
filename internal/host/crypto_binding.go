@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"math"
 	"strings"
 
 	"github.com/nooga/paserati/pkg/driver"
@@ -160,6 +161,23 @@ func (b *cryptoBinding) bytesArg(args []vm.Value, i int) []byte {
 		return b2
 	}
 	return []byte{}
+}
+
+// cryptoMaxInput is the largest single input OpenSSL's int-length APIs take
+// (a var so tests can lower it instead of allocating 2 GiB).
+var cryptoMaxInput = math.MaxInt32
+
+// bytesArgLen is len(bytesArg(args, i)) without copying the bytes, for size
+// checks that must reject a huge input before it is duplicated.
+func (b *cryptoBinding) bytesArgLen(args []vm.Value, i int) int {
+	v := argAt(args, i)
+	if ab := v.AsArrayBuffer(); ab != nil {
+		return len(ab.GetData())
+	}
+	if ta := v.AsTypedArray(); ta != nil {
+		return len(typedArrayLiveBytes(ta))
+	}
+	return 0
 }
 
 func intArg(args []vm.Value, i int, def int) int {

@@ -339,7 +339,18 @@ type zlibFeed struct {
 	out  []byte
 	done bool
 	err  error
+
+	// outCap bounds how much decoded output may wait in out: the decoder
+	// goroutine blocks (in emit) once it is reached, until process() takes
+	// some. Without it a small input that expands to many GB (a brotli or
+	// deflate bomb) is decoded to the end inside one process() call.
+	outCap int
 }
+
+// zlibDefaultOutCap is the output a process() call collects at most when
+// the caller gives no limit of its own (the synchronous paths, which loop
+// until the handle reports nothing pending).
+const zlibDefaultOutCap = 1 << 20
 
 func (f *zlibFeed) Read(p []byte) (int, error) {
 	f.mu.Lock()
@@ -397,7 +408,11 @@ func (d *zlibDecompressor) run(f *zlibFeed) {
 	br := bufio.NewReader(f)
 	err := d.decode(br, func(chunk []byte) {
 		f.mu.Lock()
+		for len(f.out) >= f.outCap && f.outCap > 0 && !f.aborted {
+			f.cond.Wait()
+		}
 		f.out = append(f.out, chunk...)
+		f.cond.Broadcast()
 		f.mu.Unlock()
 	})
 	f.mu.Lock()
@@ -625,12 +640,25 @@ func readGzipHeader(br *bufio.Reader) error {
 }
 
 func (d *zlibDecompressor) process(chunk []byte, flush int) ([]byte, error) {
+	out, _, err := d.processLimit(chunk, flush, zlibDefaultOutCap)
+	return out, err
+}
+
+// processLimit is process with at most max bytes of output. pending says
+// more output can follow without more input (the decoder is blocked on the
+// cap, or output is still queued): call again with no chunk to get it. An
+// error is reported only after the output decoded before it was returned.
+func (d *zlibDecompressor) processLimit(chunk []byte, flush int, max int) (out []byte, pending bool, err error) {
+	if max <= 0 {
+		max = zlibDefaultOutCap
+	}
 	if d.feed == nil {
 		d.start()
 	}
 	f := d.feed
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.outCap = max
 	if len(chunk) > 0 && !f.done {
 		f.buf = append(f.buf, chunk...)
 	}
@@ -638,17 +666,23 @@ func (d *zlibDecompressor) process(chunk []byte, flush int) ([]byte, error) {
 		f.eof = true
 	}
 	f.cond.Broadcast()
-	for !f.done && !(f.starved && len(f.buf) == 0 && !f.eof) {
+	for !f.done && len(f.out) < max && !(f.starved && len(f.buf) == 0 && !f.eof) {
 		f.cond.Wait()
 	}
-	out := f.out
-	f.out = nil
-	if f.err != nil {
-		err := f.err
-		f.err = nil
-		return out, err
+	n := min(len(f.out), max)
+	out = append([]byte(nil), f.out[:n]...)
+	f.out = f.out[n:]
+	if len(f.out) == 0 {
+		f.out = nil
 	}
-	return out, nil
+	f.cond.Broadcast() // the decoder may be waiting for room
+	if f.err != nil && len(f.out) == 0 {
+		err = f.err
+		f.err = nil
+		return out, false, err
+	}
+	pending = len(f.out) > 0 || f.err != nil || (!f.done && !(f.starved && len(f.buf) == 0 && !f.eof))
+	return out, pending, nil
 }
 
 func (d *zlibDecompressor) close() {
@@ -836,7 +870,16 @@ func buildZlibSyncHandle(vmInst *vm.VM, mode string, optsVal vm.Value) (vm.Value
 		}
 		var out []byte
 		var err error
-		if dc != nil {
+		pending := false
+		if dec, ok := h.(*zlibDecompressor); ok {
+			// The fourth argument caps the output of this call (see
+			// processLimit); handle.pending says to call again for more.
+			max := 0
+			if len(args) > 3 && args[3].IsNumber() {
+				max = int(args[3].ToFloat())
+			}
+			out, pending, err = dec.processLimit(chunk, flush, max)
+		} else if dc != nil {
 			// The third argument says whether lib/zlib.js would be on its
 			// stream (async) path, which keeps output-buffer state between
 			// writes, or its one-shot sync path.
@@ -844,11 +887,13 @@ func buildZlibSyncHandle(vmInst *vm.VM, mode string, optsVal vm.Value) (vm.Value
 		} else {
 			out, err = h.process(chunk, flush)
 		}
+		obj.SetOwn("pending", vm.BooleanValue(pending))
 		if err != nil {
 			return vm.Undefined, newZlibJSError(vmInst, err)
 		}
 		return wrapBuffer(vmInst, out), nil
 	}))
+	obj.SetOwn("pending", vm.False)
 	obj.SetOwn("params", vm.NewNativeFunction(2, false, "params", func(args []vm.Value) (vm.Value, error) {
 		if dc == nil || len(args) < 2 {
 			return vm.Undefined, nil

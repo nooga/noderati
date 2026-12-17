@@ -353,6 +353,20 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		return v
 	}
 
+	// allocBytes makes a zeroed Buffer of n bytes and returns the backing
+	// bytes so the caller can fill them in place. wrapBytes(make(n)) would
+	// hold two n-byte slices at once (and touch every page of both when it
+	// copies), so Buffer.alloc(2**31) cost 4GB+ of resident memory.
+	allocBytes := func(n int) (vm.Value, []byte) {
+		ab := vm.NewArrayBuffer(n)
+		abo := ab.AsArrayBuffer()
+		v := vm.NewTypedArray(vm.TypedArrayUint8, abo, 0, -1)
+		if ta := v.AsTypedArray(); ta != nil {
+			ta.SetPrototype(bufferProtoVal)
+		}
+		return v, abo.GetData()
+	}
+
 	wrapView := func(ab *vm.ArrayBufferObject, byteOffset, length int) vm.Value {
 		v := vm.NewTypedArray(vm.TypedArrayUint8, ab, byteOffset, length)
 		if ta := v.AsTypedArray(); ta != nil {
@@ -384,7 +398,8 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 			if n < 0 {
 				n = 0
 			}
-			return wrapBytes(make([]byte, n)), nil
+			v, _ := allocBytes(n)
+			return v, nil
 		case arg.AsTypedArray() != nil:
 			return wrapBytes(typedArrayBytes(arg.AsTypedArray())), nil
 		case arg.AsArrayBuffer() != nil:
@@ -467,7 +482,7 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		if n < 0 {
 			n = 0
 		}
-		data := make([]byte, n)
+		result, data := allocBytes(n)
 		if len(args) > 1 && !args[1].IsUndefined() {
 			fill := args[1]
 			switch {
@@ -482,13 +497,15 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 					}
 				}
 			case fill.IsNumber():
-				b := byte(int64(fill.ToFloat()) & 0xff)
-				for i := range data {
-					data[i] = b
+				// A zero fill is already there; writing it would touch every page.
+				if b := byte(int64(fill.ToFloat()) & 0xff); b != 0 {
+					for i := range data {
+						data[i] = b
+					}
 				}
 			}
 		}
-		return wrapBytes(data), nil
+		return result, nil
 	})
 
 	// allocUnsafe(size): real Node's version skips zero-filling the
@@ -509,7 +526,8 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		if n < 0 {
 			n = 0
 		}
-		return wrapBytes(make([]byte, n)), nil
+		v, _ := allocBytes(n)
+		return v, nil
 	})
 
 	isBufferFn := vm.NewNativeFunction(1, false, "isBuffer", func(args []vm.Value) (vm.Value, error) {
@@ -680,7 +698,10 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		if ta == nil {
 			return vm.NewString(""), nil
 		}
-		data := typedArrayBytes(ta)
+		// Read-only, so alias the buffer instead of copying all of it just
+		// to decode a slice (a 4GB Buffer's toString(start, end) used to
+		// take another 4GB).
+		data := typedArrayLiveBytes(ta)
 		start, end := 0, len(data)
 		enc := "utf8"
 		if len(args) > 0 && !args[0].IsUndefined() {
