@@ -666,9 +666,9 @@
 +node/parallel/test-crypto-authenticated-stream.js
 ~node/parallel/test-crypto-authenticated.js	fails under real node
 ~node/parallel/test-crypto-boringssl-evp-list.js	node: self-skipped: BoringSSL-only test
--node/parallel/test-crypto-certificate.js
--node/parallel/test-crypto-cipheriv-decipheriv.js
--node/parallel/test-crypto-classes.js
++node/parallel/test-crypto-certificate.js
++node/parallel/test-crypto-cipheriv-decipheriv.js
++node/parallel/test-crypto-classes.js
 +node/parallel/test-crypto-default-shake-lengths-oneshot.js
 +node/parallel/test-crypto-default-shake-lengths.js
 +node/parallel/test-crypto-dep0203.js
@@ -4594,7 +4594,7 @@
 ~node/parallel/test-wrap-js-stream-exceptions.js	needs --expose-internals
 ~node/parallel/test-wrap-js-stream-read-stop.js	needs --expose-internals
 -node/parallel/test-x509-escaping.js
--node/parallel/test-zlib-brotli-16GB.js
++node/parallel/test-zlib-brotli-16GB.js
 -node/parallel/test-zlib-brotli-dictionary.js
 +node/parallel/test-zlib-brotli-flush.js
 +node/parallel/test-zlib-brotli-from-brotli.js

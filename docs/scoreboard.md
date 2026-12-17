@@ -61,7 +61,7 @@ Useful flags:
 
 Every noderati process has a memory ceiling (a stand-in for V8's heap
 limit): 5 GiB by default, `--max-old-space-size=<MiB>` or
-`NODERATI_MAX_MEMORY=<MiB|4GiB|off>` to change it. A script that outgrows it
+`NODERATI_MAX_MEMORY=<MiB|4GiB|off>` to change it (the flag cannot go below 512 MiB or turn it off, since Node's own tests pass values like 16 that size V8's old space, not the process). A script that outgrows it
 dies with Node's `FATAL ERROR: Reached heap limit ... JavaScript heap out of
 memory` and exit code 134, so a runaway test fails instead of taking the
 machine down with the other workers (Go's heap counts a lazily-zeroed 4 GiB
@@ -142,7 +142,7 @@ not counted.
 
 noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` b5603342, Node v26.3.0 (refreshed 2026-12-17):
 
-- **Tier 1: 1869 / 3792 Node tests pass (49.3%)**, 164 time out; 984
+- **Tier 1: 1873 / 3792 Node tests pass (49.4%)**, 166 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).

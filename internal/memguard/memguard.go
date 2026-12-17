@@ -29,6 +29,9 @@ const EnvVar = "NODERATI_MAX_MEMORY"
 // machine even if all four are runaways.
 const DefaultLimit int64 = 5 << 30
 
+// FlagFloor is the smallest ceiling --max-old-space-size can set.
+const FlagFloor int64 = 512 << 20
+
 const (
 	mib = 1 << 20
 	gib = 1 << 30
@@ -83,6 +86,18 @@ func Resolve(execArgv []string, getenv func(string) string) (limit int64, source
 			mb, perr := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 			if perr != nil || mb < 0 {
 				return DefaultLimit, "default", fmt.Errorf("invalid %s value %q", name, value)
+			}
+			// Node's flag sizes V8's old space, not the process: Node's own
+			// tests pass values like 16 that leave a Node process far more
+			// room than 16 MiB of resident memory, and 0 means "default"
+			// there. So 0 keeps the default ceiling (only the environment
+			// variable turns the guard off) and small values are raised to
+			// FlagFloor, which is above what the host itself needs.
+			if mb == 0 {
+				return DefaultLimit, "default", nil
+			}
+			if mb*mib < FlagFloor {
+				return FlagFloor, name, nil
 			}
 			return mb * mib, name, nil
 		}

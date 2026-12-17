@@ -26,8 +26,8 @@ func startMemoryGuard(execArgv []string) {
 		fmt.Fprintf(os.Stderr,
 			"\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n"+
 				"noderati: %d MiB of heap in use, limit %d MiB (%s). "+
-				"Raise it with --max-old-space-size=<MiB> or %s=<MiB>; 0 disables it.\n",
-			max(u.Live, u.InUse)>>20, u.Limit>>20, source, memguard.EnvVar)
+				"Raise it with --max-old-space-size=<MiB> or %s=<MiB>; %s=0 disables it.\n",
+			max(u.Live, u.InUse)>>20, u.Limit>>20, source, memguard.EnvVar, memguard.EnvVar)
 		os.Exit(exitCodeOOM)
 	})
 }

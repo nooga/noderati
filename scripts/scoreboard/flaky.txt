@@ -37,3 +37,5 @@ node/parallel/test-fs-promises-file-handle-readFile.js
 node/parallel/test-crypto-dh-leak.js
 # Fails intermittently on an unchanged tree (seen 2026-12-17 on main and on PR 19).
 node/parallel/test-tls-invoke-queued.js
+# Hangs intermittently on an unchanged tree (seen 2026-12-16 and 2026-12-17 on main).
+node/parallel/test-crypto-classes.js

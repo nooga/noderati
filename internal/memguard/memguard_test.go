@@ -55,7 +55,8 @@ func TestResolvePrecedence(t *testing.T) {
 		{"flag", []string{"--max-old-space-size=1024"}, "", 1 << 30, "--max-old-space-size", false},
 		{"flag beats env", []string{"--max-old-space-size=1024"}, "8GiB", 1 << 30, "--max-old-space-size", false},
 		{"last flag wins", []string{"--max-old-space-size=1024", "--max-old-space-size=2048"}, "", 2 << 30, "--max-old-space-size", false},
-		{"flag zero disables", []string{"--max-old-space-size=0"}, "", 0, "--max-old-space-size", false},
+		{"flag zero is the default", []string{"--max-old-space-size=0"}, "", DefaultLimit, "default", false},
+		{"small flag is raised to the floor", []string{"--max-old-space-size=16"}, "", FlagFloor, "--max-old-space-size", false},
 		{"bad flag", []string{"--max-old-space-size=lots"}, "", DefaultLimit, "default", true},
 		{"bad env", nil, "lots", DefaultLimit, "default", true},
 	}
