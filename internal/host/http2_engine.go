@@ -238,9 +238,13 @@ type h2Stream struct {
 	queuedRst         bool
 	rstCode           uint32
 
-	cat          int // category of the next header block
-	weight       int
-	contentLen   int64 // declared content-length, -1 if none
+	cat             int // category of the next header block
+	weight          int
+	contentLen      int64 // declared content-length, -1 if none
+	deferredConsume int64
+	// recvInit is the local initial window size this stream's recvWindow
+	// is measured against (the newest one submitted when it opened)
+	recvInit     uint32
 	recvLen      int64
 	isPush       bool
 	maxHeaderLen int64
@@ -320,6 +324,9 @@ type h2Session struct {
 	// pending_rst_streams_: a GOAWAY that terminates the session first
 	// supersedes them.
 	pendingRst [][2]uint32
+	// deferredConsume lists reading streams with data consumed during the
+	// current receive(), credited to their windows when it returns
+	deferredConsume []*h2Stream
 	// refusedHeaders are requests whose header block was too big to send
 	refusedHeaders []*h2Stream
 }
@@ -583,6 +590,7 @@ func (s *h2Session) newStream(id uint32, local bool) *h2Stream {
 		state:        h2StateIdle,
 		sendWindow:   int64(s.remote.initialWindowSize),
 		recvWindow:   int64(s.recvInitWindow),
+		recvInit:     s.recvInitWindow,
 		weight:       16,
 		contentLen:   -1,
 		local:        local,
@@ -851,7 +859,7 @@ func (s *h2Session) consumeStream(st *h2Stream, n int64) {
 		return
 	}
 	st.recvUnacked += n
-	target := int64(s.local.initialWindowSize)
+	target := int64(st.recvInit)
 	if st.state == h2StateClosed || st.endRecv {
 		st.recvUnacked = 0
 		return
@@ -1185,6 +1193,7 @@ func (s *h2Session) receive(data []byte) int {
 		s.in = s.in[9+length:]
 		if rc := s.handleFrame(typ, flags, id, payload); rc < 0 {
 			s.in = nil
+			s.applyDeferredConsume()
 			return rc
 		}
 	}
@@ -1193,6 +1202,7 @@ func (s *h2Session) receive(data []byte) int {
 	} else {
 		s.in = append([]byte(nil), s.in...)
 	}
+	s.applyDeferredConsume()
 	if !s.destroyed {
 		s.send()
 	}
@@ -1458,6 +1468,18 @@ func stripPadding(flags byte, p []byte) ([]byte, bool) {
 	return p[1 : len(p)-pad], true
 }
 
+func (s *h2Session) applyDeferredConsume() {
+	ds := s.deferredConsume
+	s.deferredConsume = nil
+	for _, st := range ds {
+		n := st.deferredConsume
+		st.deferredConsume = 0
+		if n > 0 && !st.destroyed && !st.closed && !s.terminated {
+			s.consumeStream(st, n)
+		}
+	}
+}
+
 func (s *h2Session) handleData(flags byte, id uint32, p []byte) int {
 	if id == 0 {
 		s.connError(h2ProtocolError, ngErrProto)
@@ -1522,7 +1544,13 @@ func (s *h2Session) handleData(flags byte, id uint32, p []byte) int {
 			return 0
 		}
 		if st.reading {
-			s.consumeStream(st, int64(len(chunk)))
+			// applied once the whole buffer is processed: a window
+			// refill must not let later frames of the same read overrun
+			// it (Node consumes after its read callback, not per frame)
+			if st.deferredConsume == 0 {
+				s.deferredConsume = append(s.deferredConsume, st)
+			}
+			st.deferredConsume += int64(len(chunk))
 		} else {
 			st.pausedConsumed += int64(len(chunk))
 		}
@@ -2118,9 +2146,11 @@ func (s *h2Session) handleSettings(flags byte, id uint32, p []byte) int {
 		s.pendingLocal = s.pendingLocal[1:]
 		for _, v := range ps.vals {
 			if v.id == 4 {
-				delta := int64(v.val) - int64(s.local.initialWindowSize)
+				// shift each stream by what its own window started from:
+				// one opened after this SETTINGS went out already has it
 				for _, st := range s.streams {
-					st.recvWindow += delta
+					st.recvWindow += int64(v.val) - int64(st.recvInit)
+					st.recvInit = v.val
 				}
 			}
 			if v.id == 1 {
