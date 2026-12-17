@@ -780,7 +780,202 @@ Object.defineProperty(ClientIncomingMessage, "name", { value: "IncomingMessage",
 
 // ---- Server ---------------------------------------------------------
 class IncomingMessage {}
-class ServerResponse {}
+// ServerResponse is Node's JS class, usable on its own: frameworks that
+// fake requests (light-my-request) call ServerResponse.call(this, req) and
+// hand it a socket of their own. The responses a listening Server gives to
+// its 'request' listener are still native objects (buildServerResponse);
+// this class is what they inherit from, and its methods only run for
+// objects that have no native override.
+class ServerResponse extends OutgoingMessage {
+  constructor(req, options) {
+    super(options);
+    if (req && req.method === "HEAD") this._hasBody = false;
+    this.req = req;
+    this.sendDate = true;
+    this._sent100 = false;
+    this._expect_continue = false;
+    if (req && (req.httpVersionMajor < 1 || req.httpVersionMinor < 1)) {
+      this.useChunkedEncodingByDefault = /(?:^|\W)chunked(?:$|\W)/i.test(req.headers && req.headers.te);
+      this.shouldKeepAlive = false;
+    }
+  }
+  assignSocket(socket) {
+    socket._httpMessage = this;
+    this.socket = socket;
+    this.emit("socket", socket);
+    this._flushOutput();
+  }
+  detachSocket(socket) {
+    if (socket._httpMessage === this) socket._httpMessage = null;
+    this.socket = null;
+  }
+  _flushOutput() {
+    const sock = this.socket;
+    if (!sock || sock.destroyed) return;
+    const queued = this.outputData;
+    this.outputData = [];
+    this.outputSize = 0;
+    for (const chunk of queued) sock.write(chunk);
+    if (this._finishPending) {
+      this._finishPending = false;
+      this._emitFinish();
+    }
+  }
+  _emitFinish() {
+    process.nextTick(() => {
+      this.emit("prefinish");
+      this.emit("finish");
+    });
+  }
+  _writeRaw(data) {
+    const sock = this.socket;
+    if (sock && !sock.destroyed) return sock.write(data);
+    this.outputData.push(data);
+    this.outputSize += data.length;
+    return false;
+  }
+  writeContinue(cb) {
+    this._writeRaw("HTTP/1.1 100 Continue\r\n\r\n");
+    this._sent100 = true;
+    if (typeof cb === "function") process.nextTick(cb);
+  }
+  writeProcessing(cb) {
+    this._writeRaw("HTTP/1.1 102 Processing\r\n\r\n");
+    if (typeof cb === "function") process.nextTick(cb);
+  }
+  _implicitHeader() { this.writeHead(this.statusCode); }
+  writeHead(statusCode, reason, obj) {
+    if (this._header) throw headersSentError("write");
+    const original = statusCode;
+    statusCode |= 0;
+    if (statusCode < 100 || statusCode > 999) throw new C.ERR_HTTP_INVALID_STATUS_CODE(original);
+    if (typeof reason === "string") this.statusMessage = reason;
+    else {
+      this.statusMessage ||= STATUS_CODES[statusCode] || "unknown";
+      obj ??= reason;
+    }
+    if (headerCharRegex.test(this.statusMessage)) throw new C.ERR_INVALID_CHAR("statusMessage");
+    this.statusCode = statusCode;
+    if (Array.isArray(obj)) {
+      if (obj.length % 2 !== 0) throw new C.ERR_INVALID_ARG_VALUE("headers", obj);
+      for (let n = 0; n < obj.length; n += 2) if (obj[n]) this.appendHeader(obj[n], obj[n + 1]);
+    } else if (obj) {
+      for (const k of Object.keys(obj)) if (k) this.setHeader(k, obj[k]);
+    }
+    if (statusCode === 204 || statusCode === 304 || (statusCode >= 100 && statusCode <= 199)) {
+      this._hasBody = false;
+    }
+    this._storeHeader("HTTP/1.1 " + statusCode + " " + this.statusMessage + "\r\n");
+    return this;
+  }
+  _storeHeader(statusLine) {
+    let header = statusLine;
+    const headers = this[kOutHeaders];
+    let hasDate = false, hasConnection = false, hasLength = false, hasTE = false;
+    if (headers) {
+      for (const key of Object.keys(headers)) {
+        const [name, value] = headers[key];
+        if (key === "date") hasDate = true;
+        else if (key === "connection") hasConnection = true;
+        else if (key === "content-length") hasLength = true;
+        else if (key === "transfer-encoding") hasTE = true;
+        if (Array.isArray(value)) for (const v of value) header += name + ": " + v + "\r\n";
+        else header += name + ": " + value + "\r\n";
+      }
+    }
+    if (this.sendDate && !hasDate) header += "Date: " + new Date().toUTCString() + "\r\n";
+    if (!hasConnection) header += this.shouldKeepAlive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
+    if (!this._hasBody) {
+      this._last = !this.shouldKeepAlive;
+    } else if (!hasLength && !hasTE) {
+      if (typeof this._contentLength === "number") {
+        header += "Content-Length: " + this._contentLength + "\r\n";
+      } else if (this.useChunkedEncodingByDefault) {
+        header += "Transfer-Encoding: chunked\r\n";
+        this.chunkedEncoding = true;
+      } else {
+        this._last = true;
+      }
+    } else if (hasTE) {
+      this.chunkedEncoding = /(?:^|\W)chunked(?:$|\W)/i.test(String(headers["transfer-encoding"][1]));
+    }
+    this._header = header + "\r\n";
+    this._headerSent = false;
+  }
+  _sendHeaderWith(data) {
+    // The header goes out in front of the first body bytes.
+    if (this._headerSent) return data === undefined ? true : this._writeRaw(data);
+    this._headerSent = true;
+    return this._writeRaw(data === undefined ? this._header : this._header + data);
+  }
+  _writeImpl(chunk, encoding, cb) {
+    if (typeof encoding === "function") { cb = encoding; encoding = undefined; }
+    if (this.finished) {
+      const err = makeErr(Error, "ERR_STREAM_WRITE_AFTER_END", "write after end");
+      process.nextTick(() => { if (cb) cb(err); this.emit("error", err); });
+      return true;
+    }
+    validateChunk(chunk);
+    if (!this._header) this._implicitHeader();
+    if (!this._hasBody) {
+      if (cb) process.nextTick(cb);
+      return true;
+    }
+    const buf = typeof chunk === "string" ? Buffer.from(chunk, encoding || "utf8") : chunk;
+    if (buf.length === 0) {
+      if (cb) process.nextTick(cb);
+      return true;
+    }
+    let ok;
+    if (this.chunkedEncoding) {
+      ok = this._sendHeaderWith(buf.length.toString(16) + "\r\n");
+      this._writeRaw(buf);
+      this._writeRaw("\r\n");
+    } else {
+      ok = this._sendHeaderWith();
+      this._writeRaw(buf);
+    }
+    if (cb) process.nextTick(cb);
+    return ok;
+  }
+  _endImpl(chunk, encoding, cb) {
+    if (typeof chunk === "function") { cb = chunk; chunk = null; encoding = null; }
+    else if (typeof encoding === "function") { cb = encoding; encoding = null; }
+    if (this.finished) {
+      if (cb) process.nextTick(cb);
+      return this;
+    }
+    if (chunk !== null && chunk !== undefined) {
+      validateChunk(chunk);
+      this._writeImpl(chunk, encoding);
+    }
+    if (!this._header) {
+      this._contentLength = 0;
+      this._implicitHeader();
+    }
+    this._sendHeaderWith();
+    if (this._hasBody && this.chunkedEncoding) this._writeRaw("0\r\n\r\n");
+    this.finished = true;
+    if (cb) this.once("finish", cb);
+    if (this.socket && !this.socket.destroyed) this._emitFinish();
+    else this._finishPending = true;
+    return this;
+  }
+  _destroyImpl(err) {
+    if (this.destroyed) return this;
+    this.destroyed = true;
+    const sock = this.socket;
+    if (sock && !sock.destroyed) sock.destroy(err);
+    else process.nextTick(() => {
+      if (err) this.emit("error", err);
+      this._closed = true;
+      this.emit("close");
+    });
+    return this;
+  }
+}
+ServerResponse.prototype.statusCode = 200;
+ServerResponse.prototype.statusMessage = undefined;
 
 class Server {
   constructor(options, requestListener) {

@@ -100,6 +100,7 @@ func installModules(p *driver.Paserati) {
 	declareHTTP2()
 	installHTTP2Natives(p)
 	installExposeGC(p)
+	installProcessEnv(p)
 	declareNet()
 	installNetNatives(p)
 	declareTLS()
