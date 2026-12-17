@@ -29,3 +29,9 @@ node/parallel/test-tls-cnnic-whitelist.js
 node/parallel/test-worker-init-failure.js
 node/sequential/test-pipe.js
 node/parallel/test-http2-connect-method-extended-cant-turn-off.js
+# Allocate several GB by design; the memory watchdog (memwatch) kills them when
+# they cross its per-process limit, so their result depends on timing.
+node/parallel/test-buffer-tostring-4gb.js
+node/parallel/test-fs-promises-file-handle-readFile.js
+# Hangs intermittently on an unchanged tree (seen 2026-12-17 on main and on PR 18).
+node/parallel/test-crypto-dh-leak.js

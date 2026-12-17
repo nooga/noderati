@@ -679,7 +679,7 @@
 -node/parallel/test-crypto-dh-errors.js
 -node/parallel/test-crypto-dh-generate-keys.js
 +node/parallel/test-crypto-dh-group-setters.js
--node/parallel/test-crypto-dh-leak.js
++node/parallel/test-crypto-dh-leak.js
 -node/parallel/test-crypto-dh-modp2-views.js
 +node/parallel/test-crypto-dh-modp2.js
 -node/parallel/test-crypto-dh-odd-key.js
@@ -1268,7 +1268,7 @@
 -node/parallel/test-fs-cp-async-no-errors-force-false.mjs
 +node/parallel/test-fs-cp-async-no-recursive.mjs
 +node/parallel/test-fs-cp-async-overwrites-force-true.mjs
--node/parallel/test-fs-cp-async-preserve-timestamps-readonly-file.mjs
++node/parallel/test-fs-cp-async-preserve-timestamps-readonly-file.mjs
 +node/parallel/test-fs-cp-async-preserve-timestamps.mjs
 +node/parallel/test-fs-cp-async-same-dir-twice.mjs
 -node/parallel/test-fs-cp-async-skip-validation-when-filtered.mjs
@@ -1750,7 +1750,7 @@
 -node/parallel/test-http-expect-continue.js
 -node/parallel/test-http-expect-handling.js
 +node/parallel/test-http-extra-response.js
-+node/parallel/test-http-flush-headers.js
+-node/parallel/test-http-flush-headers.js
 -node/parallel/test-http-flush-response-headers.js
 +node/parallel/test-http-full-response.js
 -node/parallel/test-http-generic-streams.js
@@ -2059,14 +2059,14 @@
 +node/parallel/test-http2-compat-serverrequest-pipe.js
 +node/parallel/test-http2-compat-serverrequest-settimeout.js
 +node/parallel/test-http2-compat-serverrequest-trailers.js
--node/parallel/test-http2-compat-serverrequest.js
++node/parallel/test-http2-compat-serverrequest.js
 +node/parallel/test-http2-compat-serverresponse-close.js
 +node/parallel/test-http2-compat-serverresponse-createpushresponse.js
 +node/parallel/test-http2-compat-serverresponse-destroy.js
 +node/parallel/test-http2-compat-serverresponse-drain.js
 +node/parallel/test-http2-compat-serverresponse-end-after-statuses-without-body.js
 +node/parallel/test-http2-compat-serverresponse-end.js
--node/parallel/test-http2-compat-serverresponse-finished.js
++node/parallel/test-http2-compat-serverresponse-finished.js
 +node/parallel/test-http2-compat-serverresponse-flushheaders.js
 +node/parallel/test-http2-compat-serverresponse-headers-after-destroy.js
 +node/parallel/test-http2-compat-serverresponse-headers-send-date.js
@@ -2114,7 +2114,7 @@
 +node/parallel/test-http2-endafterheaders.js
 +node/parallel/test-http2-error-order.js
 +node/parallel/test-http2-exceeds-server-trailer-size.js
--node/parallel/test-http2-forget-closed-streams.js
++node/parallel/test-http2-forget-closed-streams.js
 +node/parallel/test-http2-generic-streams-sendfile.js
 +node/parallel/test-http2-generic-streams.js
 +node/parallel/test-http2-getpackedsettings.js
@@ -2151,7 +2151,7 @@
 +node/parallel/test-http2-multiheaders-raw.js
 +node/parallel/test-http2-multiheaders.js
 +node/parallel/test-http2-multiplex.js
--node/parallel/test-http2-multistream-destroy-on-read-tls.js
++node/parallel/test-http2-multistream-destroy-on-read-tls.js
 +node/parallel/test-http2-no-more-streams.js
 +node/parallel/test-http2-no-wanttrailers-listener.js
 +node/parallel/test-http2-onping.js
@@ -2456,7 +2456,7 @@
 -node/parallel/test-intl.js
 -node/parallel/test-is-internal-thread.mjs
 ~node/parallel/test-js-stream-call-properties.js	needs --expose-internals
--node/parallel/test-kill-segfault-freebsd.js
++node/parallel/test-kill-segfault-freebsd.js
 -node/parallel/test-listen-fd-cluster.js
 -node/parallel/test-listen-fd-detached-inherit.js
 -node/parallel/test-listen-fd-detached.js
@@ -4062,7 +4062,7 @@
 +node/parallel/test-tls-tlswrap-segfault.js
 ~node/parallel/test-tls-translate-peer-certificate.js	needs --expose-internals
 +node/parallel/test-tls-transport-destroy-after-own-gc.js
-+node/parallel/test-tls-use-after-free-regression.js
+-node/parallel/test-tls-use-after-free-regression.js
 -node/parallel/test-tls-wrap-econnreset-localaddress.js
 -node/parallel/test-tls-wrap-econnreset-pipe.js
 +node/parallel/test-tls-wrap-econnreset-socket.js
@@ -4796,7 +4796,7 @@
 +probe/js-yaml
 +probe/jsonwebtoken
 +probe/koa
--probe/lodash
++probe/lodash
 +probe/marked
 +probe/minimatch
 +probe/pg

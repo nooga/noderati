@@ -132,13 +132,13 @@ not counted.
 
 ## Results (baseline of 2026-12-17)
 
-noderati `main` plus the wave-3 probe fixes (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` 9c7c2bf4, Node v26.3.0 (refreshed 2026-12-17):
+noderati `main` plus the wave-3 probe fixes (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` b5603342, Node v26.3.0 (refreshed 2026-12-17):
 
-- **Tier 1: 1837 / 3792 Node tests pass (48.4%)**, 170 time out; 984
+- **Tier 1: 1842 / 3792 Node tests pass (48.6%)**, 165 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
-- **Tier 2: 35 / 41 probes print byte-identical output to Node.**
+- **Tier 2: 36 / 41 probes print byte-identical output to Node.**
 
 Tests seen to flip between runs on an unchanged tree (21 so far, about 0.5%)
 are in `flaky.txt`.
