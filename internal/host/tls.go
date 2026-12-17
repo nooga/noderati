@@ -437,6 +437,14 @@ func (h *netHandle) startTLS(o *vm.PlainObject, cb vm.Value) {
 		}
 		_ = raw.SetReadDeadline(time.Time{})
 	}
+	// Bytes JS already buffered come first, then chunks read but not yet
+	// delivered to JS, then what the interrupted Read caught.
+	var claimed []byte
+	for _, c := range h.undelivered {
+		claimed = append(claimed, c...)
+	}
+	h.undelivered = nil
+	h.prefix = append(claimed, h.prefix...)
 	if v, ok := o.GetOwn("prefix"); ok && v.AsTypedArray() != nil {
 		h.prefix = append(append([]byte(nil), valueToBytes(h.vmInst, v)...), h.prefix...)
 	}

@@ -57,15 +57,19 @@ type netHandle struct {
 	mu   sync.Mutex
 	cond *sync.Cond
 
-	conn     net.Conn
-	ready    bool // conn usable (false while dialing or during a TLS handshake)
-	reading  bool
-	inRead   bool
-	closed   bool
-	started  bool // reader/writer goroutines launched
-	writeQ   []netWriteReq
-	prefix   []byte // bytes read off the raw conn just before a TLS upgrade
-	tlsState *tlsHandleState
+	conn    net.Conn
+	ready   bool // conn usable (false while dialing or during a TLS handshake)
+	reading bool
+	inRead  bool
+	closed  bool
+	started bool // reader/writer goroutines launched
+	writeQ  []netWriteReq
+	prefix  []byte // bytes read off the raw conn just before a TLS upgrade
+	// undelivered holds chunks read but not yet handed to JS onread, in
+	// order; a TLS upgrade claims them (startTLS) so a ClientHello read
+	// just before it is not delivered as plain data afterwards
+	undelivered [][]byte
+	tlsState    *tlsHandleState
 
 	refed    bool
 	active   bool
@@ -238,8 +242,21 @@ func (h *netHandle) readLoop() {
 			h.bytesRead.Add(int64(n))
 			chunk := make([]byte, n)
 			copy(chunk, buf[:n])
+			h.mu.Lock()
+			h.undelivered = append(h.undelivered, chunk)
+			h.mu.Unlock()
 			h.schedule(func() {
-				if h.isClosed() {
+				h.mu.Lock()
+				if len(h.undelivered) == 0 {
+					// claimed by a TLS upgrade in the meantime
+					h.mu.Unlock()
+					return
+				}
+				chunk := h.undelivered[0]
+				h.undelivered = h.undelivered[1:]
+				closed := h.closed
+				h.mu.Unlock()
+				if closed {
 					return
 				}
 				h.callJS("onread", wrapBuffer(h.vmInst, chunk))
