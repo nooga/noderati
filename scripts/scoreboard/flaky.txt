@@ -26,3 +26,6 @@ node/parallel/test-webcrypto-digest-turboshake-rfc.js
 node/parallel/test-worker-terminate-microtask-loop.js
 node/parallel/test-crypto-dh-constructor.js
 node/parallel/test-tls-cnnic-whitelist.js
+node/parallel/test-worker-init-failure.js
+node/sequential/test-pipe.js
+node/parallel/test-http2-connect-method-extended-cant-turn-off.js
