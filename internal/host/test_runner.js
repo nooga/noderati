@@ -145,8 +145,9 @@ class Test {
     this.error = undefined;
     this.failureType = undefined;
     this.cancelled = false;
-    this.skipped = options.skip ? options.skip : false;
-    this.todoMsg = options.todo ? options.todo : undefined;
+    const flag = (v) => (v === true || typeof v === "string");
+    this.skipped = flag(options.skip) ? options.skip : (parent && !parent.isRoot && parent.skipped ? parent.skipped : false);
+    this.todoMsg = flag(options.todo) ? options.todo : (parent && !parent.isRoot && parent.todoMsg !== undefined ? parent.todoMsg : undefined);
     this.expectFailure = options.expectFailure;
     this.expectedFailureMessage = undefined;
     this.duration = 0;
@@ -167,7 +168,7 @@ class Test {
     this.only = !!options.only;
     this.runOnlyChildren = false;
     let c = options.concurrency;
-    if (c === true) c = 4;
+    if (c === true) c = Infinity;
     else if (c === false || c == null) c = parent && parent.concurrencyInherit ? parent.concurrency : 1;
     this.concurrency = c;
     this.concurrencyInherit = options.concurrency != null ? false : (parent ? parent.concurrencyInherit : false);
@@ -495,7 +496,7 @@ class SuiteContext {
   get passed() { return this.#test.state === "finished" ? this.#test.passed : true; }
   get error() { return this.#test.error; }
   get attempt() { return this.#test.attempt; }
-  get workerId() { return undefined; }
+  get workerId() { const v = process.env.NODE_TEST_WORKER_ID; return v === undefined ? (isChild ? undefined : 1) : Number(v); }
   diagnostic(message) { this.#test.diagnostics.push(String(message)); }
 }
 
@@ -514,7 +515,7 @@ class TestContext {
   get error() { return this.#test.error; }
   get passed() { return this.#test.state === "finished" ? this.#test.passed : true; }
   get attempt() { return this.#test.attempt; }
-  get workerId() { return undefined; }
+  get workerId() { const v = process.env.NODE_TEST_WORKER_ID; return v === undefined ? (isChild ? undefined : 1) : Number(v); }
   get tags() { return this.#test.options.tags || []; }
   get mock() { return this.#test.mocks; }
   get assert() {
@@ -563,6 +564,7 @@ class TestContext {
     const child = new Test(a.name, a.options, a.fn, parent, false, callSite());
     applyDefaults(child);
     parent.addChild(child);
+    child.done.then(() => { parent.assertions++; if (parent.planWaiter) parent.planWaiter(); });
     return child.done.then(() => undefined);
   }
   before(fn, options) { validateFunction(fn, "fn"); this.#test.hooks.before.push({ fn, options }); }
@@ -738,6 +740,16 @@ function scheduleRoot() {
     root.ready = true;
     root.pump();
     harness.rootStarted = true;
+    // The root ends once everything declared so far has run, even if a
+    // referenced handle (a listening server a `before` opened, say) is
+    // keeping the event loop alive; its `after` hooks run then.
+    for (;;) {
+      const n = root.children.length;
+      await root.waitChildren();
+      await new Promise((r) => setImmediate(r));
+      if (root.children.length === n) break;
+    }
+    finalize();
   });
 }
 

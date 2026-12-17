@@ -4,7 +4,7 @@
 import timersDefault from "timers";
 import timersPromisesDefault from "timers/promises";
 import { codes } from "noderati-internal:errors";
-import { validateFunction, validateObject, validateNumber, validateUint32, validateOneOf } from "noderati-internal:validators";
+import { validateAbortSignal, validateFunction, validateObject, validateNumber, validateUint32, validateOneOf } from "noderati-internal:validators";
 
 const { ERR_INVALID_ARG_TYPE, ERR_INVALID_ARG_VALUE, ERR_INVALID_STATE, ERR_OUT_OF_RANGE } = codes;
 
@@ -250,6 +250,7 @@ class MockTimers {
     if (apis.includes("scheduler.wait")) {
       const wait = (delay, options) => new Promise((resolve, reject) => {
         const signal = options && options.signal;
+        if (signal !== undefined) validateAbortSignal(signal, "options.signal");
         if (signal && signal.aborted) { reject(abortError(signal)); return; }
         const h = self.#makeTimer(() => resolve(undefined), delay, [], false, false);
         if (signal) signal.addEventListener("abort", () => { self.#clear(h); reject(abortError(signal)); }, { once: true });

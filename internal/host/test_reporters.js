@@ -48,7 +48,7 @@ function suffix(data) {
   return "";
 }
 
-export function __formatSpecLine(data, passed, on = false) {
+function __formatSpecLine(data, passed, on = false) {
   const indent = "  ".repeat(data.nesting || 0);
   let symbol = kPass, c = 32;
   if (data.skip) { symbol = kSkip; c = 90; }
@@ -136,7 +136,7 @@ export async function* tap(source) {
         let line = indent + (passed ? "ok " : "not ok ") + (d.testNumber || planned[nesting]) + " - " + String(d.name).replace(/\\/g, "\\\\").replace(/#/g, "\\#");
         if (d.skip) line += " # SKIP" + (typeof d.skip === "string" && d.skip.length ? " " + d.skip : "");
         else if (d.todo !== undefined) line += " # TODO" + (typeof d.todo === "string" && d.todo.length ? " " + d.todo : "");
-        else if (d.expectFailure !== undefined) line += " # EXPECTED FAILURE" + (typeof d.expectFailure === "string" && d.expectFailure.length ? " " + d.expectFailure : "");
+        else if (d.expectFailure !== undefined) line += " # EXPECTED FAILURE" + (typeof d.expectFailure === "string" && d.expectFailure.length ? " " + d.expectFailure.replace(/#/g, "\\#") : "");
         let y = indent + "  ---\n" + indent + "  duration_ms: " + d.details.duration_ms + "\n" + indent + "  type: '" + d.details.type + "'\n";
         if (!passed || d.todo !== undefined) {
           const err = errorOf(d);

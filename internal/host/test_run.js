@@ -104,14 +104,14 @@ function reviveError(o) {
   return e;
 }
 
-function runFile(file, opts, deps) {
+function runFile(file, opts, deps, workerId) {
   const { kEventPrefix } = deps;
   return new Promise((resolveFile) => {
     const events = [];
     const result = { events, counts: null, code: 0, signal: null, sawResult: false, failed: false };
     const execArgv = [...opts.execArgv];
     const args = [...execArgv, file, ...opts.argv];
-    const env = Object.assign({}, opts.env, { NODERATI_TEST_CHILD: "1", NODE_TEST_CONTEXT: "child-v8" });
+    const env = Object.assign({}, opts.env, { NODERATI_TEST_CHILD: "1", NODE_TEST_CONTEXT: "child-v8", NODE_TEST_WORKER_ID: String(workerId) });
     let child;
     try {
       child = spawn(process.execPath, args, { cwd: opts.cwd, env, stdio: ["ignore", "pipe", "pipe"], signal: opts.signal });
@@ -244,12 +244,12 @@ export function __run(options = {}, deps) {
         reportIdx++;
       }
     };
-    const worker = async () => {
+    const worker = async (_, w) => {
       for (;;) {
         const i = next++;
-        if (i >= list.length) return;
+        if (i >= list.length || (signal && signal.aborted)) return;
         startedAt[i] = now();
-        results[i] = await runFile(list[i], baseOpts, deps);
+        results[i] = await runFile(list[i], baseOpts, deps, w + 1);
         flushReady();
       }
     };
@@ -286,7 +286,10 @@ export async function __cli(patterns, deps) {
     return;
   }
   const concurrency = flagValue("--test-concurrency");
-  const stream = run({ files: list, cwd, concurrency: concurrency !== undefined ? Number(concurrency) : undefined });
+  const ac = new AbortController();
+  const onSigint = () => ac.abort();
+  process.once("SIGINT", onSigint);
+  const stream = run({ files: list, cwd, signal: ac.signal, concurrency: concurrency !== undefined ? Number(concurrency) : undefined });
   const selected = names.length ? names : ["spec"];
   const jobs = [];
   const sources = selected.map(() => []);
@@ -323,5 +326,6 @@ export async function __cli(patterns, deps) {
   }
   for (const f of fans) f.close();
   await Promise.all(jobs);
+  process.removeListener("SIGINT", onSigint);
   if (!success) process.exitCode = 1;
 }
