@@ -138,15 +138,29 @@ packages are in `examples/package.json`. A probe must:
 A probe that fails under real Node is reported as `inconclusive` and is
 not counted.
 
-## Results (baseline of 2026-12-17)
+## Results (baseline of 2026-12-19)
 
-noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` b5603342, Node v26.3.0 (refreshed 2026-12-17):
+noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` 43a13deb, Node v26.3.0 (refreshed 2026-12-19):
 
-- **Tier 1: 1873 / 3792 Node tests pass (49.4%)**, 166 time out; 984
+- **Tier 1: 1869 / 3792 Node tests pass (49.3%)**, 166 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
-- **Tier 2: 36 / 41 probes print byte-identical output to Node.**
+- **Tier 2: 40 / 41 probes print byte-identical output to Node.** paserati
+  fixes for nested-function `.prototype`, `for...in` over a Proxy, tail calls
+  inside subexpressions and `try { await } finally {}` (paserati #767 to #770)
+  brought in ajv, fastify, postcss and rollup; only `tsc` still fails.
+
+The same engine change lowered tier 1 by a net 4. Five tests had passed only
+because a rejection awaited inside `try`/`finally` was swallowed (paserati
+#770), hiding real noderati gaps: `test-fs-promises-file-handle-write.js`,
+`test-fs-promises-file-handle-writeFile.js`,
+`test-fs-promises-write-optional-params.js` (`FileHandle.write` does not
+validate its buffer argument), `test-webcrypto-export-import-ec.js` (wrong
+error message for a mismatched JWK curve) and
+`test-runner-todo-suite-hook-failure.js` (a failing hook in a todo suite sets
+a failing exit code). `es-module/test-esm-json.mjs` also fails now, with either
+engine. `test-assert-fail.js` and `test-stream-reduce.js` newly pass.
 
 Tests seen to flip between runs on an unchanged tree (21 so far, about 0.5%)
 are in `flaky.txt`.
@@ -154,13 +168,13 @@ are in `flaky.txt`.
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
 | http | 140 / 395 (35%) | | child-process | 62 / 100 (62%) |
-| fs | 202 / 317 (64%) | | repl | 7 / 84 (8%) |
+| fs | 201 / 317 (63%) | | repl | 7 / 84 (8%) |
 | http2 | 224 / 248 (90%) | | process | 42 / 82 (51%) |
-| stream | 153 / 209 (73%) | | cluster | 41 / 80 (51%) |
+| stream | 154 / 209 (74%) | | cluster | 41 / 80 (51%) |
 | tls | 53 / 193 (27%) | | dgram | 58 / 67 (87%) |
 | net | 114 / 153 (75%) | | buffer | 28 / 62 (45%) |
 | esm | 38 / 142 (27%) | | zlib | 42 / 62 (68%) |
-| worker | 51 / 137 (37%) | | webcrypto | 8 / 44 (18%) |
+| worker | 51 / 137 (37%) | | webcrypto | 7 / 44 (16%) |
 | crypto | 58 / 121 (48%) | | timers | 39 / 48 (81%) |
 | vm | 19 / 107 (18%) | | | |
 

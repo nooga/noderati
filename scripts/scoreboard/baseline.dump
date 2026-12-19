@@ -63,7 +63,7 @@
 -node/es-module/test-esm-invalid-data-urls.js
 -node/es-module/test-esm-invalid-pjson.js
 -node/es-module/test-esm-json-cache.mjs
-+node/es-module/test-esm-json.mjs
+-node/es-module/test-esm-json.mjs
 -node/es-module/test-esm-live-binding.mjs
 +node/es-module/test-esm-loader-cache-clearing.js
 -node/es-module/test-esm-loader-chaining.mjs
@@ -241,7 +241,7 @@
 -node/parallel/test-assert-deep-with-error.js
 -node/parallel/test-assert-deep.js
 +node/parallel/test-assert-esm-cjs-message-verify.js
--node/parallel/test-assert-fail.js
++node/parallel/test-assert-fail.js
 -node/parallel/test-assert-first-line.js
 -node/parallel/test-assert-if-error.js
 ~node/parallel/test-assert-myers-diff.js	needs --expose-internals
@@ -1381,8 +1381,8 @@
 +node/parallel/test-fs-promises-file-handle-stream.js
 +node/parallel/test-fs-promises-file-handle-sync.js
 +node/parallel/test-fs-promises-file-handle-truncate.js
-+node/parallel/test-fs-promises-file-handle-write.js
-+node/parallel/test-fs-promises-file-handle-writeFile.js
+-node/parallel/test-fs-promises-file-handle-write.js
+-node/parallel/test-fs-promises-file-handle-writeFile.js
 -node/parallel/test-fs-promises-file-handle-writer.js
 -node/parallel/test-fs-promises-mkdtempDisposable.js
 +node/parallel/test-fs-promises-readfile-empty.js
@@ -1396,7 +1396,7 @@
 -node/parallel/test-fs-promises-watch-ignore-regexp.mjs
 +node/parallel/test-fs-promises-watch-iterator.js
 -node/parallel/test-fs-promises-watch.js
-+node/parallel/test-fs-promises-write-optional-params.js
+-node/parallel/test-fs-promises-write-optional-params.js
 +node/parallel/test-fs-promises-writefile-typedarray.js
 +node/parallel/test-fs-promises-writefile-with-fd.js
 -node/parallel/test-fs-promises-writefile.js
@@ -3416,7 +3416,7 @@
 +node/parallel/test-runner-test-id.js
 -node/parallel/test-runner-test-rerun-failures.js
 +node/parallel/test-runner-todo-skip-tests.js
-+node/parallel/test-runner-todo-suite-hook-failure.js
+-node/parallel/test-runner-todo-suite-hook-failure.js
 +node/parallel/test-runner-typechecking.js
 ~node/parallel/test-runner-v8-deserializer.mjs	needs --expose-internals
 +node/parallel/test-runner-wait-for.js
@@ -3693,7 +3693,7 @@
 +node/parallel/test-stream-readable-unshift.js
 +node/parallel/test-stream-readable-with-unimplemented-_read.js
 +node/parallel/test-stream-readableListening-state.js
--node/parallel/test-stream-reduce.js
++node/parallel/test-stream-reduce.js
 +node/parallel/test-stream-set-default-hwm.js
 +node/parallel/test-stream-some-find-every.mjs
 +node/parallel/test-stream-toArray.js
@@ -4335,7 +4335,7 @@
 +node/parallel/test-webcrypto-encrypt-decrypt-rsa.js
 -node/parallel/test-webcrypto-encrypt-decrypt.js
 -node/parallel/test-webcrypto-export-import-cfrg.js
-+node/parallel/test-webcrypto-export-import-ec.js
+-node/parallel/test-webcrypto-export-import-ec.js
 -node/parallel/test-webcrypto-export-import-ml-dsa.js
 -node/parallel/test-webcrypto-export-import-ml-kem.js
 -node/parallel/test-webcrypto-export-import-rsa.js
@@ -4776,7 +4776,7 @@
 ~node/sequential/test-write-heapsnapshot-options.js	needs --expose-internals
 ~node/sequential/test-zlib-crc32-fast-api.js	needs --expose-internals
 +probe/acorn
--probe/ajv
++probe/ajv
 +probe/axios
 +probe/bcryptjs
 +probe/chai
@@ -4790,7 +4790,7 @@
 +probe/eslint-typescript-eslint
 +probe/execa
 +probe/express
--probe/fastify
++probe/fastify
 +probe/iconv-lite
 +probe/ioredis
 +probe/js-yaml
@@ -4801,9 +4801,9 @@
 +probe/minimatch
 +probe/pg
 +probe/pino
--probe/postcss
++probe/postcss
 +probe/qs
--probe/rollup
++probe/rollup
 +probe/semver
 +probe/source-map
 +probe/spawn-readline
