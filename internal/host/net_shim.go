@@ -604,12 +604,14 @@ class Socket extends DuplexBase {
       buf = typeof data === "string" ? Buffer.from(data, encoding) : data;
     }
     this._bytesDispatched += buf.length;
-    this._handle.write(buf, (err) => {
+    const done = (err) => {
       if (this.destroyed) return cb();
       if (err) return cb(errnoException(err, "write"));
       this._unrefTimer();
       cb();
-    });
+    };
+    // true: written synchronously (not an async request), so complete now.
+    if (this._handle.write(buf, done) === true) done();
   }
   _writev(chunks, cb) { this._writeGeneric(true, chunks, "", cb); }
   _write(data, encoding, cb) { this._writeGeneric(false, data, encoding, cb); }

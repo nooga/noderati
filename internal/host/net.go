@@ -84,6 +84,9 @@ type netHandle struct {
 
 var netHandleRegistry sync.Map // *vm.PlainObject -> *netHandle
 
+// netAsyncIDSeq numbers socket handles for handle.getAsyncId().
+var netAsyncIDSeq atomic.Int64
+
 func newNetHandle(vmInst *vm.VM) *netHandle {
 	h := &netHandle{vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), refed: true}
 	h.cond = sync.NewCond(&h.mu)
@@ -536,6 +539,9 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		}
 		return vm.Undefined
 	}
+	// A StreamBase in Node's terms: a consumer such as the HTTP parser may
+	// take its onread over (parser.consume(handle)).
+	obj.SetOwn("isStreamBase", vm.True)
 	fn("readStart", 0, func(_ []vm.Value) (vm.Value, error) {
 		h.mu.Lock()
 		h.reading = true
@@ -551,8 +557,26 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		h.mu.Unlock()
 		return vm.Undefined, nil
 	})
+	// write returns true when every byte went out synchronously (libuv's
+	// try_write succeeding), in which case the callback is not called and
+	// the caller completes the write itself, as Node's afterWriteDispatched
+	// does for a request that is not async. Otherwise the rest is queued.
 	fn("write", 2, func(args []vm.Value) (vm.Value, error) {
-		data := append([]byte(nil), valueToBytes(vmInst, arg(args, 0))...)
+		src := valueToBytes(vmInst, arg(args, 0))
+		h.mu.Lock()
+		if !h.closed && h.ready && !h.writing && len(h.writeQ) == 0 && h.conn != nil && len(src) > 0 {
+			n, werr, ok := tryWriteRaw(h.conn, src)
+			if ok && werr == nil {
+				h.bytesWritten.Add(int64(n))
+				if n == len(src) {
+					h.mu.Unlock()
+					return vm.True, nil
+				}
+				src = src[n:]
+			}
+		}
+		h.mu.Unlock()
+		data := append([]byte(nil), src...)
 		h.enqueue(netWriteReq{data: data, cb: arg(args, 1)})
 		return vm.Undefined, nil
 	})
@@ -637,6 +661,10 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 	})
 	fn("bytesWritten", 0, func(_ []vm.Value) (vm.Value, error) {
 		return vm.NumberValue(float64(h.bytesWritten.Load())), nil
+	})
+	asyncID := netAsyncIDSeq.Add(1)
+	fn("getAsyncId", 0, func(_ []vm.Value) (vm.Value, error) {
+		return vm.NumberValue(float64(asyncID)), nil
 	})
 	fn("ref", 0, func(_ []vm.Value) (vm.Value, error) {
 		h.mu.Lock()

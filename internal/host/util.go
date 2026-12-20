@@ -378,3 +378,17 @@ func installUtilNatives(p *driver.Paserati) {
 	}
 	exports["default"] = vm.NewValueFromPlainObject(ns)
 }
+
+// errorValueFromGo turns a Go error into a JS Error with its message.
+func errorValueFromGo(vmInst *vm.VM, err error) vm.Value {
+	exception, built := vm.Undefined, false
+	if errCtor, ok := vmInst.GetGlobal("Error"); ok {
+		if v, cerr := vmInst.Construct(errCtor, []vm.Value{vm.NewString(err.Error())}); cerr == nil {
+			exception, built = v, true
+		}
+	}
+	if !built {
+		return vm.NewString(err.Error())
+	}
+	return exception
+}
