@@ -335,6 +335,8 @@ const kGen = Symbol("kGeneration");
 const kHandle = Symbol("kConsumedHandle");
 const kPrevOnread = Symbol("kPrevOnread");
 const kConsuming = Symbol("kConsuming");
+const kQueue = Symbol("kReadQueue");
+const kReplay = Symbol("kReplayScheduled");
 
 function __now() { return performance.now(); }
 
@@ -380,6 +382,8 @@ class HTTPParser {
     this[kUrlFlushed] = false;
     this[kInit] = 0;
     this[kPaused] = false;
+    this[kQueue] = [];
+    this[kReplay] = false;
   }
 
   initialize(type, resource, maxHeaderSize, lenient, connectionsList) {
@@ -551,7 +555,19 @@ class HTTPParser {
     if (this[kList]) this[kList].__pop(this);
   }
   pause() { this[kPaused] = true; }
-  resume() { this[kPaused] = false; }
+  resume() {
+    this[kPaused] = false;
+    if (this[kQueue].length > 0 && !this[kReplay]) {
+      this[kReplay] = true;
+      setImmediate(() => {
+        this[kReplay] = false;
+        while (!this[kPaused] && this[kHandle] && this[kQueue].length > 0) {
+          const [buf, errInfo] = this[kQueue].shift();
+          this.__onRead(this[kHandle], buf, errInfo);
+        }
+      });
+    }
+  }
 
   // consume(handle): read straight from a socket handle (Node's
   // Parser::OnStreamRead): data goes to execute() and then to
@@ -560,37 +576,53 @@ class HTTPParser {
     if (!handle || this[kHandle] === handle) return;
     this.unconsume();
     const parser = this;
-    const prev = handle.onread;
     this[kHandle] = handle;
-    this[kPrevOnread] = prev;
+    this[kPrevOnread] = handle.onread;
+    this[kQueue] = [];
     handle.onread = function onParserRead(buf, errInfo) {
-      if (!buf) return prev.call(this, buf, errInfo);
-      if (buf.length === 0) return;
-      parser[kConsuming] = true;
-      let ret;
-      try {
-        ret = parser.execute(buf);
-      } finally {
-        parser[kConsuming] = false;
+      // Chunks read before a readStop took effect wait for resume(), as
+      // libuv would not have read them at all.
+      if (parser[kPaused] || parser[kQueue].length > 0) {
+        parser[kQueue].push([buf, errInfo]);
+        return;
       }
-      const cb = parser[kOnExecute];
-      if (typeof cb !== "function") return;
-      const saved = parser[kBuf];
-      parser[kBuf] = buf;
-      try {
-        cb.call(parser, ret);
-      } finally {
-        parser[kBuf] = saved;
-      }
-      __go.processTicks();
+      parser.__onRead(this, buf, errInfo);
     };
   }
+
+  __onRead(handle, buf, errInfo) {
+    if (!buf) return this[kPrevOnread].call(handle, buf, errInfo);
+    if (buf.length === 0) return;
+    this[kConsuming] = true;
+    let ret;
+    try {
+      ret = this.execute(buf);
+    } finally {
+      this[kConsuming] = false;
+    }
+    const cb = this[kOnExecute];
+    if (typeof cb !== "function") return;
+    const saved = this[kBuf];
+    this[kBuf] = buf;
+    try {
+      cb.call(this, ret);
+    } finally {
+      this[kBuf] = saved;
+    }
+    __go.processTicks();
+  }
+
   unconsume() {
     const handle = this[kHandle];
     if (!handle) return;
-    if (handle.onread !== undefined) handle.onread = this[kPrevOnread];
+    const prev = this[kPrevOnread];
+    if (handle.onread !== undefined) handle.onread = prev;
     this[kHandle] = null;
     this[kPrevOnread] = null;
+    // Chunks held back while paused belong to the socket now.
+    const queued = this[kQueue];
+    this[kQueue] = [];
+    for (const [buf, errInfo] of queued) prev.call(handle, buf, errInfo);
   }
   getCurrentBuffer() {
     return this[kBuf] || Buffer.alloc(0);
