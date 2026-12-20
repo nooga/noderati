@@ -567,7 +567,11 @@ class Socket extends DuplexBase {
     const writableBuffer = this.writableBuffer;
     if (!writableBuffer) return undefined;
     for (const el of writableBuffer) {
-      bytes += el instanceof Uint8Array ? el.length : Buffer.byteLength(el, encoding);
+      // writableBuffer holds { chunk, encoding } entries, as in Node.
+      if (el instanceof Uint8Array) bytes += el.length;
+      else if (el && typeof el === "object" && "chunk" in el) {
+        bytes += el.chunk instanceof Uint8Array ? el.chunk.length : Buffer.byteLength(el.chunk, el.encoding);
+      } else bytes += Buffer.byteLength(el, encoding);
     }
     if (Array.isArray(data)) {
       for (const el of data) bytes += el.chunk instanceof Uint8Array ? el.chunk.length : Buffer.byteLength(el.chunk, el.encoding);

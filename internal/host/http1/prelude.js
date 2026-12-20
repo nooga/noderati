@@ -108,7 +108,7 @@ class ConnResetException extends Error {
 const internalErrors = { ...__errors, codes, ConnResetException };
 
 // ---- internal/validators ---------------------------------------------
-const __linkValueRegExp = /^(?:<[^>]*>)(?:\s*;\s*[^;"\s]+(?:=(")?[^;"\s]*\1)?)*$/;
+const __linkValueRegExp = /^(?:<[^>\r\n]*>)(?:\s*;\s*[^;"\s]+(?:=(")?[^;"\s]*\1)?)*$/;
 function validateLinkHeaderFormat(value, name) {
   if (typeof value === "undefined" || !__linkValueRegExp.test(value)) {
     throw new codes.ERR_INVALID_ARG_VALUE(name, value,

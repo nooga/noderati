@@ -204,7 +204,7 @@ func TestHTTP1ParserMalformed(t *testing.T) {
 		{"value control char", "GET / HTTP/1.1\r\nA: b\x01\r\n\r\n", "HPE_INVALID_HEADER_TOKEN", 0, 0},
 		{"duplicate CL", "POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx", "HPE_UNEXPECTED_CONTENT_LENGTH", 0, 0},
 		{"CL then TE", "POST / HTTP/1.1\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n", "HPE_INVALID_TRANSFER_ENCODING", 0, 0},
-		{"TE then CL", "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 1\r\n\r\n", "HPE_UNEXPECTED_CONTENT_LENGTH", 0, 0},
+		{"TE then CL", "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 1\r\n\r\n", "HPE_INVALID_CONTENT_LENGTH", 0, 0},
 		{"TE not chunked", "POST / HTTP/1.1\r\nTransfer-Encoding: chunkedchunked\r\n\r\n", "HPE_INVALID_TRANSFER_ENCODING", 0, 0},
 		{"chunked twice", "POST / HTTP/1.1\r\nTransfer-Encoding: chunked, chunked\r\n\r\n", "HPE_INVALID_TRANSFER_ENCODING", 0, 0},
 		{"bad CL", "POST / HTTP/1.1\r\nContent-Length: 1x\r\n\r\n", "HPE_INVALID_CONTENT_LENGTH", 0, 0},

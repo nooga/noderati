@@ -92,18 +92,22 @@ var h1HTTPMethods = func() []string {
 	return out
 }()
 
+// h1MethodIndex holds every method llhttp knows. The RTSP-only ones
+// (DESCRIBE..FLUSH) are refused once the request line turns out to be
+// HTTP/x.x, as llhttp does.
 var h1MethodIndex = func() map[string]int {
 	m := map[string]int{}
 	for i, name := range h1AllMethods {
-		if i <= 34 || name == "QUERY" {
-			m[name] = i
-		}
+		m[name] = i
 	}
 	return m
 }()
 
+func h1RTSPOnly(method int) bool { return method >= 35 && method <= 45 }
+
 const h1MethodCONNECT = 5
 const h1MethodHEAD = 2
+const h1MethodPRI = 34
 
 // parser states
 const (
@@ -144,6 +148,7 @@ const (
 	sChunkDataLF
 	sMessageDone
 	sUpgraded
+	sPendingError // an error found after the headers callback
 	sDead
 )
 
@@ -186,6 +191,7 @@ type h1Parser struct {
 	connUpgrade   bool
 	hasUpgrade    bool
 	upgrade       bool
+	h09           bool // HTTP/0.9 request line: no headers follow
 	keepAlive     bool
 
 	remaining  int64
@@ -239,7 +245,7 @@ func (p *h1Parser) resetMessage() {
 	p.hasCL, p.contentLength = false, 0
 	p.hasTE, p.chunked = false, false
 	p.connClose, p.connKeepAlive, p.connUpgrade, p.hasUpgrade = false, false, false, false
-	p.upgrade, p.keepAlive = false, false
+	p.upgrade, p.keepAlive, p.h09 = false, false, false
 	p.remaining = 0
 	p.chunkExt = 0
 	p.headResult = 0
@@ -273,13 +279,9 @@ var h1TokenTable = func() [256]bool {
 	return t
 }()
 
+// isURLChar: llhttp in strict mode takes printable ASCII in a request
+// target, nothing else.
 func isURLChar(c byte) bool {
-	if c >= 0x80 {
-		return true
-	}
-	if c == '\t' || c == '\f' {
-		return true
-	}
 	return c > 0x20 && c < 0x7f
 }
 
@@ -307,10 +309,16 @@ func methodPrefixOK(prefix []byte) bool {
 
 // next advances until it has one event for the caller.
 func (p *h1Parser) next() int {
-	for p.pos < len(p.data) || p.state == sHeadersDone || p.state == sMessageDone {
+	for p.pos < len(p.data) || p.state == sHeadersDone || p.state == sMessageDone || p.state == sPendingError {
 		switch p.state {
 		case sDead:
+			// Like llhttp, a parser that failed keeps reporting its error.
+			if p.errCode != "" {
+				return h1EvError
+			}
 			return h1EvNeedMore
+		case sPendingError:
+			return p.fail(p.errCode, p.errReason)
 		case sUpgraded:
 			return h1EvStop
 		case sHeadersDone:
@@ -343,6 +351,7 @@ func (p *h1Parser) next() int {
 				p.state = sStart
 				continue
 			}
+			p.pos++ // llhttp reports the position after the offending byte
 			return p.fail("HPE_CLOSED_CONNECTION", "Data after `Connection: close`")
 
 		case sMethod:
@@ -364,19 +373,33 @@ func (p *h1Parser) next() int {
 
 		case sURL:
 			if c == ' ' {
-				if len(p.url) == 0 {
-					return p.fail("HPE_INVALID_URL", "Unexpected start char in url")
-				}
 				p.pos++
+				if len(p.url) == 0 {
+					continue // llhttp skips extra spaces before the target
+				}
 				p.state = sReqHTTP
 				p.methodBuf = p.methodBuf[:0]
 				continue
 			}
 			if c == '\r' || c == '\n' {
-				return p.fail("HPE_INVALID_VERSION", "Expected HTTP/")
+				if len(p.url) == 0 {
+					return p.fail("HPE_INVALID_URL", "Unexpected start char in url")
+				}
+				// "GET /\r\n": an HTTP/0.9 request line, no headers.
+				p.major, p.minor = 0, 9
+				p.h09 = true
+				p.pos++
+				if c == '\r' {
+					p.state = sResLineLF
+					continue
+				}
+				if ev, ok := p.endOfHead(); ok {
+					return ev
+				}
+				continue
 			}
 			if !isURLChar(c) {
-				return p.fail("HPE_INVALID_URL", "Invalid characters in url")
+				return p.fail("HPE_INVALID_URL", "Invalid char in url path")
 			}
 			start := p.pos
 			for p.pos < len(p.data) && p.data[p.pos] != ' ' && p.data[p.pos] != '\r' && p.data[p.pos] != '\n' && isURLChar(p.data[p.pos]) {
@@ -392,12 +415,16 @@ func (p *h1Parser) next() int {
 			const want = "HTTP/"
 			i := len(p.methodBuf)
 			if c != want[i] {
-				return p.fail("HPE_INVALID_CONSTANT", "Expected HTTP/")
+				return p.fail("HPE_INVALID_CONSTANT", "Expected HTTP/, RTSP/ or ICE/")
 			}
 			p.methodBuf = append(p.methodBuf, c)
 			p.pos++
 			if len(p.methodBuf) == len(want) {
 				if p.state == sReqHTTP {
+					if h1RTSPOnly(p.method) {
+						p.pos--
+						return p.fail("HPE_INVALID_CONSTANT", "Invalid method for HTTP/x.x request")
+					}
 					p.state = sReqMajor
 				} else {
 					p.state = sResMajor
@@ -435,6 +462,10 @@ func (p *h1Parser) next() int {
 			}
 
 		case sReqLineCR:
+			if p.method == h1MethodPRI {
+				// The HTTP/2 connection preface: llhttp pauses here.
+				return p.fail("HPE_PAUSED_H2_UPGRADE", "Pause on PRI/Upgrade")
+			}
 			if c == '\r' {
 				if p.pos+1 < len(p.data) && p.data[p.pos+1] != '\n' && !p.has(h1LenientOptionalLFAfterCR) {
 					return p.fail("HPE_LF_EXPECTED", "Expected LF after request line")
@@ -511,14 +542,18 @@ func (p *h1Parser) next() int {
 
 		case sResLineLF:
 			if c != '\n' {
-				if p.has(h1LenientOptionalLFAfterCR) {
-					p.state = sFieldStart
-					continue
+				if !p.has(h1LenientOptionalLFAfterCR) {
+					return p.fail("HPE_LF_EXPECTED", "Expected LF after status line")
 				}
-				return p.fail("HPE_LF_EXPECTED", "Expected LF after status line")
+			} else {
+				p.pos++
 			}
-			p.pos++
 			p.state = sFieldStart
+			if p.h09 {
+				if ev, ok := p.endOfHead(); ok {
+					return ev
+				}
+			}
 
 		case sFieldStart:
 			if c == '\r' {
@@ -554,14 +589,17 @@ func (p *h1Parser) next() int {
 		case sField:
 			if c == ':' {
 				if len(p.field) == 0 {
-					return p.fail("HPE_INVALID_HEADER_TOKEN", "Invalid header field char")
+					return p.fail("HPE_INVALID_HEADER_TOKEN", "Invalid header token")
 				}
 				p.pos++
 				p.state = sValueStart
 				continue
 			}
 			if !h1TokenChar(c) {
-				return p.fail("HPE_INVALID_HEADER_TOKEN", "Invalid header field char")
+				if c == ' ' || c == '\t' {
+					return p.fail("HPE_INVALID_HEADER_TOKEN", "Invalid header field char")
+				}
+				return p.fail("HPE_INVALID_HEADER_TOKEN", "Invalid header token")
 			}
 			start := p.pos
 			for p.pos < len(p.data) && h1TokenChar(p.data[p.pos]) {
@@ -873,7 +911,7 @@ func (p *h1Parser) semanticHeader(name, value string) (int, bool) {
 			return p.fail("HPE_UNEXPECTED_CONTENT_LENGTH", "Duplicate Content-Length"), true
 		}
 		if p.hasTE && !p.has(h1LenientChunkedLength) {
-			return p.fail("HPE_UNEXPECTED_CONTENT_LENGTH", "Content-Length can't be present with Transfer-Encoding"), true
+			return p.fail("HPE_INVALID_CONTENT_LENGTH", "Content-Length can't be present with Transfer-Encoding"), true
 		}
 		if value == "" {
 			return p.fail("HPE_INVALID_CONTENT_LENGTH", "Invalid character in Content-Length"), true
@@ -894,6 +932,11 @@ func (p *h1Parser) semanticHeader(name, value string) (int, bool) {
 	case asciiLowerEq(name, "transfer-encoding"):
 		if p.hasCL && !p.has(h1LenientChunkedLength) {
 			return p.fail("HPE_INVALID_TRANSFER_ENCODING", "Transfer-Encoding can't be present with Content-Length"), true
+		}
+		// A second Transfer-Encoding line after one that ended in chunked
+		// puts a coding after chunked.
+		if p.chunked && p.typ == h1Request && !p.has(h1LenientTransferEncoding) {
+			return p.fail("HPE_INVALID_TRANSFER_ENCODING", "Invalid `Transfer-Encoding` header value"), true
 		}
 		p.hasTE = true
 		// chunked must be the final coding, and appear once.
@@ -951,9 +994,6 @@ func (p *h1Parser) endOfHead() (int, bool) {
 		}
 		return p.completeMessage(), true
 	}
-	if p.hasTE && !p.chunked && p.typ == h1Request && !p.has(h1LenientTransferEncoding) {
-		return p.fail("HPE_INVALID_TRANSFER_ENCODING", "Request has invalid `Transfer-Encoding`"), true
-	}
 	if p.typ == h1Request {
 		p.upgrade = (p.hasUpgrade && p.connUpgrade) || p.method == h1MethodCONNECT
 	} else {
@@ -1000,6 +1040,9 @@ func (p *h1Parser) afterHeaders(ret int) {
 		p.upgrade = true
 	}
 	p.keepAlive = p.shouldKeepAlive(skip)
+	// As llhttp__after_headers_complete. An upgrade request that has a
+	// body keeps its upgrade flag: the body is parsed and parsing stops
+	// after it.
 	hasBody := (p.hasTE && p.chunked) || p.contentLength > 0
 	if (p.upgrade && (p.method == h1MethodCONNECT || skip || !hasBody)) ||
 		(p.typ == h1Response && p.status == 101) {
@@ -1007,23 +1050,33 @@ func (p *h1Parser) afterHeaders(ret int) {
 		p.state = sMessageDone
 		return
 	}
-	p.upgrade = false
 	switch {
+	case p.typ == h1Response && (p.status/100 == 1 || p.status == 204 || p.status == 304):
+		p.state = sMessageDone // never a body, whatever the headers say
 	case skip:
 		p.state = sMessageDone
 	case p.hasTE && p.chunked:
 		p.startChunk()
-	case p.hasCL:
-		if p.contentLength == 0 {
-			p.state = sMessageDone
-		} else {
-			p.remaining = p.contentLength
-			p.state = sBodyIdentity
+	case p.hasTE:
+		if p.typ == h1Request && !p.has(h1LenientChunkedLength) && !p.has(h1LenientTransferEncoding) {
+			// Reported after the headers callback, as llhttp does.
+			p.errCode = "HPE_INVALID_TRANSFER_ENCODING"
+			p.errReason = "Request has invalid `Transfer-Encoding`"
+			p.state = sPendingError
+			return
 		}
-	case p.needsEOF(false):
 		p.state = sBodyEOF
-	default:
+	case !p.hasCL:
+		if p.needsEOF(skip) {
+			p.state = sBodyEOF
+		} else {
+			p.state = sMessageDone
+		}
+	case p.contentLength == 0:
 		p.state = sMessageDone
+	default:
+		p.remaining = p.contentLength
+		p.state = sBodyIdentity
 	}
 }
 
