@@ -67,8 +67,8 @@ memory` and exit code 134, so a runaway test fails instead of taking the
 machine down with the other workers (Go's heap counts a lazily-zeroed 4 GiB
 `Buffer.alloc`, which one Node test does on purpose, hence 5 and not less).
 
-A full run takes about 11 minutes on the shared development machine at a
-load average near 90 (tier 1 is about 95% of it; 150-odd tests hang until
+A full run takes about 12 minutes on the shared development machine at a
+load average near 90 (tier 1 is about 95% of it; 130-odd tests hang until
 the 10s kill). It should be well under that on an idle machine.
 
 When you land a change that moves the numbers, run with
@@ -140,9 +140,14 @@ not counted.
 
 ## Results (baseline of 2026-12-20)
 
-noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` 43a13deb, Node v26.3.0 (refreshed 2026-12-20; the baseline lines of ids in `flaky.txt` are kept from the earlier one):
+noderati `main` plus HTTP/1 on noderati's own `net`/`tls` sockets (an own
+Go HTTP/1 parser behind Node's `_http_*` modules, replacing Go's
+`net/http`), paserati `main` 43a13deb, Node v26.3.0 (refreshed 2026-12-20;
+the baseline lines of ids in `flaky.txt` are kept from the earlier one).
+That change took `http` from 140 to 373 of 395, `https` from 16 to 49 of
+63, and tier 1 from 1874 to 2149.
 
-- **Tier 1: 1874 / 3792 Node tests pass (49.4%)**, 169 time out; 984
+- **Tier 1: 2149 / 3792 Node tests pass (56.7%)**, 128 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -152,7 +157,7 @@ noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalo
   brought in ajv, fastify, postcss and rollup; `tsc` now passes too, since
   noderati sets `import.meta.dirname` and `import.meta.filename`.
 
-The same engine change lowered tier 1 by a net 4. Five tests had passed only
+The paserati 43a13deb engine change lowered tier 1 by a net 4. Five tests had passed only
 because a rejection awaited inside `try`/`finally` was swallowed (paserati
 #770), hiding real noderati gaps: `test-fs-promises-file-handle-write.js`,
 `test-fs-promises-file-handle-writeFile.js`,
@@ -172,21 +177,21 @@ import without `crv` reports `Invalid keyData`, and a failing hook in a todo
 suite no longer fails the run. `test-esm-json.mjs` still fails: `import()` of
 a `file:` URL with a different `?query` or `#hash` returns the cached module.
 
-Tests seen to flip between runs on an unchanged tree (21 so far, about 0.5%)
+Tests seen to flip between runs on an unchanged tree (31 so far, under 1%)
 are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 140 / 395 (35%) | | child-process | 62 / 100 (62%) |
-| fs | 201 / 317 (63%) | | repl | 7 / 84 (8%) |
-| http2 | 224 / 248 (90%) | | process | 42 / 82 (51%) |
-| stream | 154 / 209 (74%) | | cluster | 41 / 80 (51%) |
-| tls | 53 / 193 (27%) | | dgram | 58 / 67 (87%) |
-| net | 114 / 153 (75%) | | buffer | 28 / 62 (45%) |
-| esm | 38 / 142 (27%) | | zlib | 42 / 62 (68%) |
-| worker | 51 / 137 (37%) | | webcrypto | 7 / 44 (16%) |
-| crypto | 58 / 121 (48%) | | timers | 39 / 48 (81%) |
-| vm | 19 / 107 (18%) | | | |
+| http | 373 / 395 (94%) | | child-process | 61 / 100 (61%) |
+| fs | 204 / 317 (64%) | | repl | 8 / 84 (10%) |
+| http2 | 227 / 248 (92%) | | process | 42 / 82 (51%) |
+| stream | 156 / 209 (75%) | | cluster | 41 / 80 (51%) |
+| tls | 57 / 193 (30%) | | dgram | 58 / 67 (87%) |
+| net | 115 / 153 (75%) | | buffer | 28 / 62 (45%) |
+| esm | 38 / 142 (27%) | | zlib | 43 / 62 (69%) |
+| worker | 52 / 137 (38%) | | https | 49 / 63 (78%) |
+| crypto | 60 / 121 (50%) | | webcrypto | 8 / 44 (18%) |
+| vm | 19 / 107 (18%) | | timers | 39 / 48 (81%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected
