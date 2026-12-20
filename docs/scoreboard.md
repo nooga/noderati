@@ -138,18 +138,19 @@ packages are in `examples/package.json`. A probe must:
 A probe that fails under real Node is reported as `inconclusive` and is
 not counted.
 
-## Results (baseline of 2026-12-19)
+## Results (baseline of 2026-12-20)
 
-noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` 43a13deb, Node v26.3.0 (refreshed 2026-12-19):
+noderati `main` plus the wave-3 probe fixes and the `node:test` runner (standalone `http.ServerResponse`, live `process.env.TZ`, UTF-16LE/lenient hex and base64 `Buffer`), paserati `main` 43a13deb, Node v26.3.0 (refreshed 2026-12-20; the baseline lines of ids in `flaky.txt` are kept from the earlier one):
 
-- **Tier 1: 1869 / 3792 Node tests pass (49.3%)**, 166 time out; 984
+- **Tier 1: 1874 / 3792 Node tests pass (49.4%)**, 169 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
-- **Tier 2: 40 / 41 probes print byte-identical output to Node.** paserati
+- **Tier 2: 41 / 41 probes print byte-identical output to Node.** paserati
   fixes for nested-function `.prototype`, `for...in` over a Proxy, tail calls
   inside subexpressions and `try { await } finally {}` (paserati #767 to #770)
-  brought in ajv, fastify, postcss and rollup; only `tsc` still fails.
+  brought in ajv, fastify, postcss and rollup; `tsc` now passes too, since
+  noderati sets `import.meta.dirname` and `import.meta.filename`.
 
 The same engine change lowered tier 1 by a net 4. Five tests had passed only
 because a rejection awaited inside `try`/`finally` was swallowed (paserati
@@ -161,6 +162,15 @@ error message for a mismatched JWK curve) and
 `test-runner-todo-suite-hook-failure.js` (a failing hook in a todo suite sets
 a failing exit code). `es-module/test-esm-json.mjs` also fails now, with either
 engine. `test-assert-fail.js` and `test-stream-reduce.js` newly pass.
+
+Since then, the five gaps above are fixed except `test-esm-json.mjs`:
+`FileHandle.write` validates its buffer, `FileHandle.writeFile` honours
+`signal` and validates its data, `fs.promises.writeFile` accepts a
+`FileHandle` or a file URL (the Go version turned both into the path
+`[object Object]`, which is what broke `test-esm-json.mjs`'s `mkdir`), JWK
+import without `crv` reports `Invalid keyData`, and a failing hook in a todo
+suite no longer fails the run. `test-esm-json.mjs` still fails: `import()` of
+a `file:` URL with a different `?query` or `#hash` returns the cached module.
 
 Tests seen to flip between runs on an unchanged tree (21 so far, about 0.5%)
 are in `flaky.txt`.

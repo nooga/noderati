@@ -62,6 +62,7 @@ func New(argv []string) *driver.Paserati {
 	installWHATWGURL(p)
 	installUnhandledRejections(p)
 	installNativeExportSweep(p)
+	installImportMeta(p)
 	hideHostGlobals(p.GetVM())
 	return p
 }

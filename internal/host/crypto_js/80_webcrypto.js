@@ -462,6 +462,9 @@ function importKeySync(format, keyData, alg, extractable, usages) {
     } else {
       if (format === "jwk") {
         if (!keyData || keyData.kty !== "EC") throw domException('Invalid JWK "kty" Parameter', "DataError");
+        // Node: a JWK without "crv" is not usable key data at all; one with
+        // a different curve is a mismatch with the requested algorithm.
+        if (keyData.crv === undefined) throw domException("Invalid keyData", "DataError");
         if (keyData.crv !== curve) throw domException("JWK \"crv\" does not match the requested algorithm", "DataError");
         if (name === "ECDSA" && keyData.alg !== undefined && keyData.alg !== jwkAlgFor(alg)) {
           throw domException('JWK "alg" does not match the requested algorithm', "DataError");

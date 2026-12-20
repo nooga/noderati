@@ -95,6 +95,17 @@ function toBuffer(data, encoding) {
   if (ArrayBuffer.isView(data)) return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   return Buffer.from(String(data), encoding || "utf8");
 }
+// validateStringAfterArrayBufferView(data, "data"): what FileHandle.writeFile
+// accepts as data, or as a chunk of an iterable.
+function checkWriteData(data) {
+  if (typeof data === "string" || ArrayBuffer.isView(data)) return;
+  const received = data === null || data === undefined ? String(data)
+    : typeof data === "object" || typeof data === "function"
+      ? "an instance of " + ((data.constructor && data.constructor.name) || "Object")
+      : "type " + typeof data + " (" + String(data) + ")";
+  throw codeError(TypeError, "ERR_INVALID_ARG_TYPE",
+    'The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received ' + received);
+}
 function writeAll(fd, buf, position) {
   let off = 0;
   while (off < buf.length) {
@@ -504,6 +515,12 @@ class FileHandle extends EventEmitter {
   }
   async write(buffer, offsetOrOptions, length, position) {
     const fd = this._fd("write");
+    if (typeof buffer !== "string" && !ArrayBuffer.isView(buffer)) {
+      // lib/internal/fs/promises.js: validateStringAfterArrayBufferView. The
+      // validating fs.writeSync wrapper throws ERR_INVALID_ARG_TYPE for
+      // "buffer" before touching the fd or the data.
+      fs.writeSync(fd, buffer);
+    }
     if (typeof buffer === "string") {
       const bytesWritten = fs.writeSync(fd, buffer, offsetOrOptions, length);
       return { bytesWritten, buffer };
@@ -561,11 +578,37 @@ class FileHandle extends EventEmitter {
   async writeFile(data, options) {
     const fd = this._fd("write");
     const enc = encodingOf(options);
-    if (typeof data === "string" || ArrayBuffer.isView(data)) { writeAll(fd, toBuffer(data, enc), null); return; }
-    if (data && (typeof data[Symbol.asyncIterator] === "function" || typeof data[Symbol.iterator] === "function")) {
-      for await (const chunk of data) writeAll(fd, toBuffer(chunk, enc), null);
+    // lib/internal/fs/promises.js writeFileHandle: checkAborted(signal) before
+    // every chunk (512 KiB for a buffer). Writes here are synchronous, so
+    // with a signal each chunk is followed by a trip through the event loop,
+    // which is where an abort() scheduled meanwhile gets to run.
+    const signal = options && typeof options === "object" ? options.signal : undefined;
+    const check = () => { if (signal && signal.aborted) throw abortError(signal); };
+    const turn = () => new Promise((resolve) => setImmediate(resolve));
+    check();
+    if (typeof data === "string" || ArrayBuffer.isView(data)) {
+      const buf = toBuffer(data, enc);
+      if (!signal) { writeAll(fd, buf, null); return; }
+      const kChunk = 512 * 1024;
+      for (let off = 0; off < buf.length; off += kChunk) {
+        writeAll(fd, buf.subarray(off, Math.min(off + kChunk, buf.length)), null);
+        await turn();
+        check();
+      }
       return;
     }
+    if (data !== null && typeof data === "object" && (typeof data[Symbol.asyncIterator] === "function" || typeof data[Symbol.iterator] === "function")) {
+      for await (const chunk of data) {
+        check();
+        checkWriteData(chunk);
+        writeAll(fd, toBuffer(chunk, enc), null);
+        if (signal) { await turn(); check(); }
+      }
+      // An already-drained source yields no chunk to check at.
+      if (signal) { await turn(); check(); }
+      return;
+    }
+    checkWriteData(data);
     writeAll(fd, toBuffer(data, enc), null);
   }
   async stat(options) { return fs.fstatSync(this._fd("fstat"), options); }
@@ -601,6 +644,22 @@ export const promises_open = async function open(path, flags, mode) {
   const fd = fs.openSync(path, flags == null ? "r" : flags, mode == null ? 0o666 : mode);
   return new FileHandle(fd);
 };
+// fs.promises.writeFile(fileHandle | path, data, options): a FileHandle is
+// written through its own writeFile (the Go-native version below it takes
+// only paths and would have used the handle's string form as one).
+export async function promises_writeFile(file, data, options) {
+  if (file instanceof FileHandle) return file.writeFile(data, options);
+  const signal = options && typeof options === "object" ? options.signal : undefined;
+  if (signal && signal.aborted) throw abortError(signal);
+  if (data !== null && typeof data === "object" && !ArrayBuffer.isView(data) &&
+      (typeof data[Symbol.asyncIterator] === "function" || typeof data[Symbol.iterator] === "function")) {
+    const flag = options && typeof options === "object" && options.flag != null ? options.flag : "w";
+    const handle = await promises_open(file, flag, options && options.mode);
+    try { await handle.writeFile(data, options); } finally { await handle.close(); }
+    return;
+  }
+  fs.writeFileSync(file, data, options);
+}
 export async function promises_appendFile(path, data, options) {
   if (path instanceof FileHandle) return path.appendFile(data, options);
   appendFileSyncImpl(path, data, options);
@@ -672,7 +731,7 @@ func installFSLazyExtras(p *driver.Paserati) {
 	installLazyJSExports(p, "fs", "noderati-internal:fs-streams",
 		[]string{"createReadStream", "createWriteStream"}, nil)
 	installLazyJSClasses(p, "fs", "noderati-internal:fs-streams", []string{"ReadStream", "WriteStream", "FileReadStream", "FileWriteStream"})
-	promiseFns := []string{"open", "appendFile", "chmod", "chown", "lchown", "copyFile", "cp", "glob", "link",
+	promiseFns := []string{"open", "writeFile", "appendFile", "chmod", "chown", "lchown", "copyFile", "cp", "glob", "link",
 		"lutimes", "mkdtemp", "mkdtempDisposable", "opendir", "readlink", "rename", "rmdir", "statfs",
 		"symlink", "truncate", "utimes", "watch"}
 	if fsHasLchmod {

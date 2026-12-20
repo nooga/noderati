@@ -1381,8 +1381,8 @@
 +node/parallel/test-fs-promises-file-handle-stream.js
 +node/parallel/test-fs-promises-file-handle-sync.js
 +node/parallel/test-fs-promises-file-handle-truncate.js
--node/parallel/test-fs-promises-file-handle-write.js
--node/parallel/test-fs-promises-file-handle-writeFile.js
++node/parallel/test-fs-promises-file-handle-write.js
++node/parallel/test-fs-promises-file-handle-writeFile.js
 -node/parallel/test-fs-promises-file-handle-writer.js
 -node/parallel/test-fs-promises-mkdtempDisposable.js
 +node/parallel/test-fs-promises-readfile-empty.js
@@ -1396,7 +1396,7 @@
 -node/parallel/test-fs-promises-watch-ignore-regexp.mjs
 +node/parallel/test-fs-promises-watch-iterator.js
 -node/parallel/test-fs-promises-watch.js
--node/parallel/test-fs-promises-write-optional-params.js
++node/parallel/test-fs-promises-write-optional-params.js
 +node/parallel/test-fs-promises-writefile-typedarray.js
 +node/parallel/test-fs-promises-writefile-with-fd.js
 -node/parallel/test-fs-promises-writefile.js
@@ -3416,7 +3416,7 @@
 +node/parallel/test-runner-test-id.js
 -node/parallel/test-runner-test-rerun-failures.js
 +node/parallel/test-runner-todo-skip-tests.js
--node/parallel/test-runner-todo-suite-hook-failure.js
++node/parallel/test-runner-todo-suite-hook-failure.js
 +node/parallel/test-runner-typechecking.js
 ~node/parallel/test-runner-v8-deserializer.mjs	needs --expose-internals
 +node/parallel/test-runner-wait-for.js
@@ -4335,7 +4335,7 @@
 +node/parallel/test-webcrypto-encrypt-decrypt-rsa.js
 -node/parallel/test-webcrypto-encrypt-decrypt.js
 -node/parallel/test-webcrypto-export-import-cfrg.js
--node/parallel/test-webcrypto-export-import-ec.js
++node/parallel/test-webcrypto-export-import-ec.js
 -node/parallel/test-webcrypto-export-import-ml-dsa.js
 -node/parallel/test-webcrypto-export-import-ml-kem.js
 -node/parallel/test-webcrypto-export-import-rsa.js
@@ -4809,7 +4809,7 @@
 +probe/spawn-readline
 +probe/tar
 +probe/terser
--probe/tsc
++probe/tsc
 +probe/vite-server
 +probe/vitest
 +probe/ws

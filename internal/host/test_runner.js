@@ -654,6 +654,9 @@ function countResult(test) {
   if (test.isSuite) c.suites++;
   else c.tests++;
   if (test.nesting === 0) c.topLevel++;
+  // A suite marked todo is advisory: its own failure (a throwing hook) is
+  // neither a failure nor a todo count; its children carry the todo status.
+  if (test.isSuite && !test.passed && test.todoMsg !== undefined && !test.skipped) return;
   if (test.isSuite) { if (!test.passed && !test.cancelled && !test.failedChildren) c.failed++; }
   if (test.isSuite && test.passed) return;
   if (test.skipped) c.skipped++;
