@@ -207,11 +207,26 @@ func (h *netHandle) startLoopsLocked() {
 	go h.writeLoop()
 }
 
+// netReadAheadLimit bounds bytes read off a socket but not yet handed to JS.
+const netReadAheadLimit = 1 << 20
+
+// undeliveredBytes: callers hold h.mu.
+func (h *netHandle) undeliveredBytes() int {
+	n := 0
+	for _, c := range h.undelivered {
+		n += len(c)
+	}
+	return n
+}
+
 func (h *netHandle) readLoop() {
 	buf := make([]byte, 64*1024)
 	for {
 		h.mu.Lock()
-		for !h.closed && (!h.reading || !h.ready) {
+		// Read ahead of JS only so far (like a kernel receive buffer):
+		// otherwise a peer in this same process that never yields to the
+		// loop gets an unbounded queue instead of back-pressure.
+		for !h.closed && (!h.reading || !h.ready || h.undeliveredBytes() >= netReadAheadLimit) {
 			h.cond.Wait()
 		}
 		if h.closed {
@@ -259,6 +274,7 @@ func (h *netHandle) readLoop() {
 				h.undelivered = h.undelivered[1:]
 				closed := h.closed
 				h.mu.Unlock()
+				h.cond.Broadcast() // room to read ahead again
 				if closed {
 					return
 				}
