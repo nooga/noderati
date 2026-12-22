@@ -32,6 +32,9 @@ type stdinReader struct {
 // on the JS thread.
 type stdinSource struct {
 	vmInst   *vm.VM
+	// Buffer.prototype as the host made it: chunks stay Buffers even if
+	// user code reassigns globalThis.Buffer.
+	bufferProto vm.Value
 	callback vm.Value // where the wanted chunk goes; Undefined when none is wanted
 	reader   *stdinReader
 	stopped  bool // the stream is paused
@@ -103,7 +106,7 @@ func (s *stdinSource) deliver(r *stdinReader, data []byte, err error) {
 		}
 	}
 	if len(data) > 0 {
-		call(wrapBuffer(s.vmInst, data))
+		call(newBufferWithProto(data, s.bufferProto))
 		return
 	}
 	s.eof = true
@@ -145,9 +148,6 @@ func (s *stdinSource) binding() vm.Value {
 	}
 	method("read", func(args []vm.Value) {
 		s.callback = argAt(args, 0)
-		if s.stopped {
-			return
-		}
 		s.start()
 	})
 	method("start", func([]vm.Value) { s.start() })
@@ -219,7 +219,7 @@ func installProcessStdin(p *driver.Paserati, proc *vm.PlainObject) {
 	vmInst := p.GetVM()
 	registerJSShim(stdinModule, stdinShim)
 	lazy := &lazyJSModule{p: p, spec: stdinModule}
-	source := &stdinSource{vmInst: vmInst, callback: vm.Undefined}
+	source := &stdinSource{vmInst: vmInst, bufferProto: bufferPrototype(vmInst), callback: vm.Undefined}
 	yes, no := true, false
 
 	newStdin := func() vm.Value {

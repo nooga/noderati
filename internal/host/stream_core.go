@@ -13,6 +13,9 @@ package host
 // does "Readable.call(this, opts)" + util.inherits() (send, through2,
 // readable-stream v2 style libraries) which throws on an ES class.
 const streamCoreJS = `import EventEmitter from "events";
+// Node's stream internals take Buffer from the buffer module, so they keep
+// working when user code reassigns globalThis.Buffer.
+import { Buffer } from "buffer";
 import { StringDecoder } from "string_decoder";
 import { inspect as __inspect } from "util";
 
