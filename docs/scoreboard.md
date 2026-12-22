@@ -145,7 +145,9 @@ noderati `main` with a real `process.stdin` and the `fs`, `Buffer` and
 of ids in `flaky.txt` are kept from the earlier one, and so are those of eight
 load-sensitive `http`, `tls`, `net`, `performance` and `worker` tests that
 failed in the full run and passed three times out of three alone. Tier 1 went
-from 2364 to 2468; about 15 of those already passed on the previous `main`.
+from 2364 to 2468 with that, and to 2546 with the `vm` contexts below; about 15
+of those already passed on the previous `main`. Five more tests failed in the
+combined run and passed three times out of three alone.
 
 `process.stdin` is now a `Readable` over fd 0, so piped input arrives and ends
 ([#22](https://github.com/nooga/noderati/issues/22)). `fs` went from 205 to 257
@@ -154,6 +156,14 @@ of 317 (Buffer and `file:` URL paths everywhere, `cp`, one `readFile` and
 `slice` as a view) and `process` from 43 to 48 of 82 (`process.env`). What
 still fails in `fs` is mostly the `ignore` option of `fs.watch`, `ReadStream`
 and `WriteStream` option handling, and `stream/iter`.
+
+`vm` went from 21 to 90 of 107 and the `es-module` directory from 144 to 153 of
+208, both measured against the previous `main` on the same engine. A context's
+global object is now the sandbox itself. What still fails in `vm`: promise jobs
+that escape a timeout (paserati #803 and #804), SIGINT tests that need
+`process.send`, contexts over a Proxy, V8's wording and stack frame names, and
+`queryObjects()`. `test-vm-synthetic-module-leak.js` passes, but takes about as
+long as the 10 s limit.
 
 The loader took the `es-module` directory from 64 to 133 of 208. Two tests that
 passed only by accident now fail: `test-aborted-util.js` (the run used to stop
@@ -167,7 +177,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2468 / 3792 Node tests pass (65.1%)**, 119 time out; 984
+- **Tier 1: 2546 / 3792 Node tests pass (67.1%)**, 122 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -209,10 +219,10 @@ are in `flaky.txt`.
 | stream | 157 / 209 (75%) | | cluster | 43 / 80 (54%) |
 | tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
 | net | 117 / 153 (76%) | | buffer | 50 / 62 (81%) |
-| esm | 94 / 142 (66%) | | zlib | 43 / 62 (69%) |
+| esm | 99 / 142 (70%) | | zlib | 43 / 62 (69%) |
 | worker | 52 / 137 (38%) | | https | 50 / 63 (79%) |
 | crypto | 62 / 121 (51%) | | webcrypto | 8 / 44 (18%) |
-| vm | 21 / 107 (20%) | | timers | 41 / 48 (85%) |
+| vm | 90 / 107 (84%) | | timers | 41 / 48 (85%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected
