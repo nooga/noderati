@@ -94,6 +94,7 @@ func installProcessExtras(p *driver.Paserati) {
 		return
 	}
 	state := processStateFor(vmInst)
+	installProcessStdin(p, proc)
 	method := func(name string, arity int, fn func(args []vm.Value) (vm.Value, error)) {
 		proc.SetOwn(name, vm.NewNativeFunction(arity, false, name, fn))
 	}
@@ -436,7 +437,10 @@ func installProcessExtras(p *driver.Paserati) {
 	}
 
 	method("openStdin", 0, func(_ []vm.Value) (vm.Value, error) {
-		stdin, _ := proc.GetOwn("stdin")
+		stdin, err := vmInst.GetProperty(vm.NewValueFromPlainObject(proc), "stdin")
+		if err != nil {
+			return vm.Undefined, err
+		}
 		if resume, err := vmInst.GetProperty(stdin, "resume"); err == nil && resume.IsCallable() {
 			if _, err := vmInst.Call(resume, stdin, nil); err != nil {
 				return vm.Undefined, err

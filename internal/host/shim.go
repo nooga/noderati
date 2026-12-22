@@ -43,6 +43,7 @@ export const version = p.version;
 export const pid = p.pid;
 export const stdout = p.stdout;
 export const stderr = p.stderr;
+export const stdin = p.stdin;
 export const cwd = function () { return p.cwd(); };
 export const nextTick = function (fn) { return p.nextTick(fn); };
 export const exit = function (code) { return p.exit(code); };

@@ -16,6 +16,7 @@ import (
 )
 
 func main() {
+	host.EnsureStdio()
 	watchParent()
 	if addr := os.Getenv("NODERATI_PPROF"); addr != "" {
 		go func() {
