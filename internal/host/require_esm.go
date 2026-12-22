@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nooga/paserati/pkg/modules"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -18,24 +19,29 @@ import (
 // and records it as an edge.
 
 // importEdge is one import: the specifier as written and the engine key of
-// the module it resolved to. The resolver cannot tell import() from an
-// import declaration, so isStatic has to, before an edge is relied on.
+// the module it resolved to.
 type importEdge struct {
 	specifier string
 	to        string
+	dynamic   bool // import()
 }
 
-func (l *cjsLoader) recordImport(fromPath, specifier, to string) {
+func (l *cjsLoader) recordImport(req modules.ImportRequest, to string) {
 	if l.imports == nil {
 		l.imports = map[string][]importEdge{}
 	}
-	l.imports[fromPath] = append(l.imports[fromPath], importEdge{specifier, to})
+	l.imports[req.Referrer] = append(l.imports[req.Referrer], importEdge{req.Specifier, to, req.Dynamic})
 	if _, known := l.imports[to]; !known {
 		l.imports[to] = nil
 	}
 }
 
+// isStatic says whether the module from is evaluated after the target of e:
+// not when it is imported by import(), or only for its types.
 func (l *cjsLoader) isStatic(from string, e importEdge) bool {
+	if e.dynamic {
+		return false
+	}
 	if strings.HasPrefix(from, requiredFacadePrefix) {
 		return true
 	}

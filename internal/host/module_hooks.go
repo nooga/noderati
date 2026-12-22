@@ -2,7 +2,6 @@ package host
 
 import (
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -52,63 +51,72 @@ func (r *HookResolver) CanResolve(specifier string) bool {
 
 var errNotHooked = fmt.Errorf("not subject to hooks")
 
-// Resolve returns an error for what the hooks do not apply to; the engine
-// then goes on to the next resolver.
 func (r *HookResolver) Resolve(specifier, fromPath string) (*modules.ResolvedModule, error) {
-	l := r.l
-	if l.loadingNative || strings.HasPrefix(fromPath, "noderati-") || strings.HasPrefix(specifier, "noderati-") {
+	return r.ResolveImport(modules.ImportRequest{Specifier: specifier, Referrer: fromPath})
+}
+
+// ResolveImport returns errNotHooked for what the hooks do not apply to; the
+// engine then goes on to the next resolver.
+func (r *HookResolver) ResolveImport(req modules.ImportRequest) (*modules.ResolvedModule, error) {
+	l, specifier := r.l, req.Specifier
+	if l.loadingNative || strings.HasPrefix(req.Referrer, "noderati-") || strings.HasPrefix(specifier, "noderati-") {
 		return nil, errNotHooked
 	}
-	if fromPath == "." && isBuiltinSpecifier(specifier) {
+	if req.Referrer == "." && isBuiltinSpecifier(specifier) {
 		// Before running code that has no file, the engine loads the
 		// native modules it imports; the import itself comes later.
 		return nil, errNotHooked
 	}
 	if !l.hooked() {
-		// Only here to note that the builtin is loaded.
+		// Only here to note that the builtin is loaded, and to check what
+		// the engine's resolver for native modules does not.
 		url := "node:" + strings.TrimPrefix(specifier, "node:")
-		l.rememberModule(url, &esmModule{key: "noderati-builtin:" + url})
+		if err := checkAttributes(url, "builtin", req.Attributes); err != nil {
+			return nil, l.refuse(req, err)
+		}
+		l.rememberModule(url, "", &esmModule{key: "noderati-builtin:" + url})
 		return nil, errNotHooked
 	}
-	mod, err := l.loadHooked(specifier, fromPath)
+	mod, err := l.loadHooked(req)
 	if err == errNotHooked {
 		return nil, err
 	}
-	if err == nil {
-		err = l.checkCJSNames(mod, specifier, fromPath)
+	return l.resolved(r, req, mod, err)
+}
+
+// loadedKey is what a module is remembered by: JSON imported as such is not
+// the module that the same URL is without the attribute.
+func loadedKey(url, typ string) string {
+	if typ != "" {
+		url += "\x00" + typ
 	}
-	if err != nil {
-		mod = l.failingModule(specifier, fromPath, err)
-	}
-	l.recordImport(fromPath, specifier, mod.key)
-	return &modules.ResolvedModule{
-		Specifier:    specifier,
-		ResolvedPath: mod.key,
-		Source:       io.NopCloser(strings.NewReader(mod.source)),
-		Resolver:     r.Name(),
-	}, nil
+	return url
 }
 
 // rememberModule notes that the module at url is loaded: it is not loaded
 // again, so no load hook sees it.
-func (l *cjsLoader) rememberModule(url string, mod *esmModule) {
+func (l *cjsLoader) rememberModule(url, typ string, mod *esmModule) {
 	if l.loaded == nil {
 		l.loaded = map[string]*esmModule{}
 	}
-	l.loaded[url] = mod
+	l.loaded[loadedKey(url, typ)] = mod
 }
 
-func (l *cjsLoader) loadHooked(specifier, fromPath string) (*esmModule, error) {
+func (l *cjsLoader) loadHooked(req modules.ImportRequest) (*esmModule, error) {
+	specifier, fromPath := req.Specifier, req.Referrer
 	vmInst := l.p.GetVM()
 	parent := vm.Undefined // the entry point has none
 	if fromPath != "" && fromPath != "." {
 		parent = vm.NewString(moduleURL(fromPath))
 	}
 	attributes := vm.NewObject(vm.Null).AsPlainObject()
-	for name, value := range l.importAttributes(fromPath, specifier) {
+	for name, value := range req.Attributes {
 		attributes.SetOwn(name, vm.NewString(value))
 	}
+	previous := l.fromTypeScript
+	l.fromTypeScript = tsImporter(moduleURL(fromPath))
 	result, err := l.callInternal("hookLoad", vm.NewString(specifier), parent, vm.NewValueFromPlainObject(attributes))
+	l.fromTypeScript = previous
 	if err != nil {
 		return nil, err
 	}
@@ -119,16 +127,15 @@ func (l *cjsLoader) loadHooked(specifier, fromPath string) (*esmModule, error) {
 		return ""
 	}
 	url, format := get("url"), get("format")
-	rawJSON := strings.HasSuffix(specifier, ".json")
-	known := l.loaded[url]
+	known := l.loaded[loadedKey(url, get("type"))]
 	if format == "builtin" || known != nil && strings.HasPrefix(known.key, "noderati-builtin:") {
 		if name := strings.TrimPrefix(specifier, "node:"); url == "node:"+name {
-			l.rememberModule(url, &esmModule{key: "noderati-builtin:" + url})
+			l.rememberModule(url, "", &esmModule{key: "noderati-builtin:" + url})
 			return nil, errNotHooked
 		}
-		return l.loadURL(url, false)
+		return l.loadURL(url, req)
 	}
-	if known != nil && !rawJSON {
+	if known != nil {
 		return known, nil
 	}
 	source := get("source")
@@ -147,9 +154,9 @@ func (l *cjsLoader) loadHooked(specifier, fromPath string) (*esmModule, error) {
 		}
 	}
 	l.evalSources[moduleKey(url)] = source
-	mod, err := l.moduleFrom(url, format, source, rawJSON)
-	if err == nil && !rawJSON {
-		l.rememberModule(url, mod)
+	mod, err := l.moduleFrom(url, format, source)
+	if err == nil {
+		l.rememberModule(url, get("type"), mod)
 	}
 	return mod, err
 }
@@ -180,8 +187,8 @@ func declareHookNatives(m *driver.ModuleBuilder, l *cjsLoader) {
 		l.importHooks = argAt(args, 0).IsTruthy()
 		return vm.Undefined, nil
 	})
-	fn("moduleLoaded", 1, func(args []vm.Value) (vm.Value, error) {
-		return vm.BooleanValue(l.loaded[str(args, 0)] != nil), nil
+	fn("moduleLoaded", 2, func(args []vm.Value) (vm.Value, error) {
+		return vm.BooleanValue(l.loaded[loadedKey(str(args, 0), str(args, 1))] != nil), nil
 	})
 	fn("importConditions", 0, func([]vm.Value) (vm.Value, error) {
 		return stringArray(l.conditionNames(true)), nil
@@ -221,11 +228,19 @@ func declareHookNatives(m *driver.ModuleBuilder, l *cjsLoader) {
 		}
 		return vm.Undefined, nil
 	})
-	// esmLoad(url, format) -> [format, source]; a given format is taken as
-	// it is, and a builtin or CommonJS module has no source.
-	fn("esmLoad", 2, func(args []vm.Value) (vm.Value, error) {
+	// esmLoad(url, format, [name, value, ...]) -> [format, source]; a given
+	// format is taken as it is, and a builtin or CommonJS module has no
+	// source. The last argument is the import attributes.
+	fn("esmLoad", 3, func(args []vm.Value) (vm.Value, error) {
 		url, want := str(args, 0), str(args, 1)
+		attributes := map[string]string{}
+		for pairs := stringItems(argAt(args, 2)); len(pairs) > 1; pairs = pairs[2:] {
+			attributes[pairs[0]] = pairs[1]
+		}
 		if strings.HasPrefix(url, "node:") {
+			if err := checkAttributes(url, "builtin", attributes); err != nil {
+				return vm.Undefined, jsModuleError(vmInst, err)
+			}
 			return vm.NewArrayWithArgs([]vm.Value{vm.NewString("builtin"), vm.Null}), nil
 		}
 		if err := checkURLScheme(url); err != nil {
@@ -241,6 +256,9 @@ func declareHookNatives(m *driver.ModuleBuilder, l *cjsLoader) {
 		}
 		if want != "" {
 			format = want
+		}
+		if err := checkAttributes(url, format, attributes); err != nil && !(l.fromTypeScript && format == "json" && len(attributes) == 0) {
+			return vm.Undefined, jsModuleError(vmInst, err)
 		}
 		if format == "commonjs" {
 			return vm.NewArrayWithArgs([]vm.Value{vm.NewString(format), vm.Undefined}), nil
@@ -401,7 +419,7 @@ export function defaultResolve(specifier, context) {
 }
 
 export function defaultLoad(url, context) {
-  const [format, source] = native.esmLoad(url, context.format);
+  const [format, source] = native.esmLoad(url, context.format, Object.entries(context.importAttributes ?? {}).flat());
   return { __proto__: null, format, responseURL: url, source };
 }
 

@@ -339,6 +339,7 @@ func (s *compiledScript) decorate(err error) {
 		// No column recorded: the first statement of the line.
 		at.Column = offset + 1 + len(text) - len(strings.TrimLeft(text, " \t"))
 	}
+	markAt := at.Column
 	if at.Column-offset <= len(text) {
 		if m := throwNew.FindString(text[at.Column-offset-1:]); m != "" {
 			at.Column += len(m) - len("new")
@@ -347,7 +348,7 @@ func (s *compiledScript) decorate(err error) {
 	}
 	// Code outside functions has no name in Node's stack traces.
 	stack = scriptFrame.ReplaceAllString(stack, "    at $1")
-	state.SetValue(vm.NewString(s.excerpt(at.Line, at.Column, 1) + "\n" + stack))
+	state.SetValue(vm.NewString(s.excerpt(at.Line, markAt, 1) + "\n" + stack))
 }
 
 var (

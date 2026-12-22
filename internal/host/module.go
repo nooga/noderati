@@ -506,8 +506,9 @@ function hookLoad(specifier, parentURL, importAttributes) {
     importsResolved.set(key, resolved);
   }
   const url = resolved.url;
-  if (native.moduleLoaded(url)) return { url };
-  const context = { format: resolved.format, importAttributes: resolved.importAttributes ?? importAttributes };
+  const attributes = resolved.importAttributes ?? importAttributes;
+  if (native.moduleLoaded(url, attributes.type)) return { url, type: attributes.type };
+  const context = { format: resolved.format, importAttributes: attributes };
   const loaded = onHooksThread()
     ? loadOnThisThread(url, context, parentURL)
     : runChain("load", url, { conditions, ...context }, (value, ctx) => {
@@ -517,7 +518,7 @@ function hookLoad(specifier, parentURL, importAttributes) {
         : defaultLoad(value, ctx);
     });
   const format = loaded.format ?? native.esmFormat(url);
-  return { url, format, source: sourceText(loaded.source, format) };
+  return { url, format, type: attributes.type, source: sourceText(loaded.source, format) };
 }
 
 // addAsyncHooks installs a hooks module on the hooks thread, starting the

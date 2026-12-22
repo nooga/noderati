@@ -6,11 +6,13 @@ import (
 	"strings"
 
 	"github.com/nooga/paserati/pkg/lexer"
+	"github.com/nooga/paserati/pkg/modules"
 	"github.com/nooga/paserati/pkg/parser"
 )
 
 // import_syntax.go knows what a module's own import and export declarations
-// ask for. The engine tells a resolver only the specifier.
+// ask for: which names, and where. It is only needed for error messages and
+// to tell type-only imports apart; the engine tells a resolver the rest.
 
 // importedName is one name a declaration takes from another module.
 type importedName struct {
@@ -24,10 +26,9 @@ type importedName struct {
 // there with no names. Type-only imports, which the engine also makes out of
 // JSDoc comments, are left out.
 type importSyntax struct {
-	source     string
-	lines      map[string]int // where the specifier is first imported
-	names      map[string][]importedName
-	attributes map[string]map[string]string
+	source string
+	lines  map[string]int // where the specifier is first imported
+	names  map[string][]importedName
 }
 
 // staticImports parses the module at fromPath. Modules never change once
@@ -36,7 +37,7 @@ func (l *cjsLoader) staticImports(fromPath string) *importSyntax {
 	if known, ok := l.importSyntax[fromPath]; ok {
 		return known
 	}
-	found := &importSyntax{lines: map[string]int{}, names: map[string][]importedName{}, attributes: map[string]map[string]string{}}
+	found := &importSyntax{lines: map[string]int{}, names: map[string][]importedName{}}
 	if l.importSyntax == nil {
 		l.importSyntax = map[string]*importSyntax{}
 	}
@@ -54,7 +55,7 @@ func (l *cjsLoader) staticImports(fromPath string) *importSyntax {
 	if prog == nil {
 		return found
 	}
-	add := func(token *lexer.Token, source *parser.StringLiteral, typeOnly bool, attributes map[string]string, names ...importedName) {
+	add := func(token *lexer.Token, source *parser.StringLiteral, typeOnly bool, names ...importedName) {
 		if source == nil || typeOnly {
 			return
 		}
@@ -62,9 +63,6 @@ func (l *cjsLoader) staticImports(fromPath string) *importSyntax {
 			found.lines[source.Value] = token.Line
 		}
 		found.names[source.Value] = append(found.names[source.Value], names...)
-		if len(attributes) > 0 {
-			found.attributes[source.Value] = attributes
-		}
 	}
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
@@ -86,7 +84,7 @@ func (l *cjsLoader) staticImports(fromPath string) *importSyntax {
 					names = append(names, name)
 				}
 			}
-			add(s.Token, s.Source, s.IsTypeOnly, s.Attributes, names...)
+			add(s.Token, s.Source, s.IsTypeOnly, names...)
 		case *parser.ExportNamedDeclaration:
 			var names []importedName
 			for _, sp := range s.Specifiers {
@@ -99,28 +97,28 @@ func (l *cjsLoader) staticImports(fromPath string) *importSyntax {
 					}
 				}
 			}
-			add(s.Token, s.Source, s.IsTypeOnly, s.Attributes, names...)
+			add(s.Token, s.Source, s.IsTypeOnly, names...)
 		case *parser.ExportAllDeclaration:
-			add(s.Token, s.Source, s.IsTypeOnly, s.Attributes)
+			add(s.Token, s.Source, s.IsTypeOnly)
 		}
 	}
 	return found
 }
 
-// importAttributes is the attributes specifier is statically imported with.
-// Those of an import() call are not known to the host.
-func (l *cjsLoader) importAttributes(fromPath, specifier string) map[string]string {
-	if fromPath == "" || fromPath == "." {
-		return nil
-	}
-	return l.staticImports(fromPath).attributes[specifier]
-}
-
-// checkCJSNames is the SyntaxError for an import of a name that the CommonJS
-// module mod does not visibly export, nil when all are there. TypeScript
+// checkNames is the SyntaxError for an import of a name that the JSON or
+// CommonJS module mod does not visibly export, nil when all are there. TypeScript
 // importers are let off: a name they import can turn out to be a type.
-func (l *cjsLoader) checkCJSNames(mod *esmModule, specifier, fromPath string) error {
-	if mod.cjsNames == nil || fromPath == "." || tsImporter(moduleURL(fromPath)) {
+func (l *cjsLoader) checkNames(mod *esmModule, req modules.ImportRequest) error {
+	specifier, fromPath := req.Specifier, req.Referrer
+	if mod.json && !req.Dynamic {
+		for _, n := range l.staticImports(fromPath).names[specifier] {
+			if n.imported != "default" {
+				return &moduleError{ctor: "SyntaxError", message: fmt.Sprintf(
+					"The requested module '%s' does not provide an export named '%s'", specifier, n.imported)}
+			}
+		}
+	}
+	if mod.cjsNames == nil || req.Dynamic || fromPath == "." || tsImporter(moduleURL(fromPath)) {
 		return nil
 	}
 	names := l.staticImports(fromPath).names[specifier]

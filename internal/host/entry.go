@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	whatwg "github.com/nlnwa/whatwg-url/url"
@@ -134,42 +136,49 @@ func RunEntryURL(p *driver.Paserati, url string) []perrors.PaseratiError {
 	l := loaderFor(p)
 	l.mainURL = url
 	// Load everything the entry point statically imports before running any
-	// of it, so that a missing module is reported first. RunModuleWithValue
+	// of it, to report an import that fails where it is. RunModuleWithValue
 	// reports the engine's own errors.
-	_, _ = p.LoadModule(url, ".")
-	if failed := l.linkFailure(moduleKey(url), map[string]bool{}); failed != nil {
-		return []perrors.PaseratiError{failed}
+	l.linking, l.refused = true, nil
+	record, err := p.LoadModule(url, ".")
+	l.linking = false
+	if err == nil && record != nil {
+		err = record.GetError()
+	}
+	if exc, ok := vm.ImportErrorValue(err); ok && exc.IsObject() {
+		thrown := newModuleThrow(&simpleException{exception: exc, message: err.Error()})
+		thrown.Position = l.importPosition(exc)
+		return []perrors.PaseratiError{thrown}
 	}
 	_, compileErrs, runErrs := p.RunModuleWithValue(url)
 	return append(compileErrs, runErrs...)
 }
 
-// linkFailure is the error of the first import that failed among those that
-// the loaded module key makes, itself or through others, placed at the
-// import declaration. Type-only imports do not count, nor do those of
-// TypeScript, which may turn out to be of types.
-func (l *cjsLoader) linkFailure(key string, seen map[string]bool) perrors.PaseratiError {
-	if seen[key] || tsImporter(moduleURL(key)) {
-		return nil
-	}
-	seen[key] = true
-	for _, e := range l.imports[key] {
-		if !l.isStatic(key, e) {
-			continue
-		}
-		var index int
-		if n, _ := fmt.Sscanf(e.to, failedPrefix+"%d", &index); n == 1 {
-			thrown := newModuleThrow(jsModuleError(l.p.GetVM(), l.failures[index]))
-			syntax := l.staticImports(key)
-			thrown.Position = perrors.Position{Line: syntax.lines[e.specifier], Column: 1,
-				Source: source.NewSourceFile(key, key, syntax.source)}
-			return thrown
-		}
-		if failed := l.linkFailure(e.to, seen); failed != nil {
-			return failed
+var stackPlaceRe = regexp.MustCompile(`\n    at (?:.*\()?(/[^\n]+):(\d+):(\d+)\)?(?:\n|$)`)
+
+// importPosition is where the import declaration is that failed with exc, or
+// for the entry point itself, where a loader hook threw it.
+func (l *cjsLoader) importPosition(exc vm.Value) perrors.Position {
+	for _, r := range l.refused {
+		if r.thrown.Is(exc) && r.from != "" && r.from != "." {
+			syntax := l.staticImports(r.from)
+			return perrors.Position{Line: syntax.lines[r.specifier], Column: 1, Source: source.NewSourceFile(r.from, r.from, syntax.source)}
 		}
 	}
-	return nil
+	stack, err := l.p.GetVM().GetProperty(exc, "stack")
+	if err != nil || !stack.IsString() {
+		return perrors.Position{}
+	}
+	m := stackPlaceRe.FindStringSubmatch(stack.ToString())
+	if m == nil {
+		return perrors.Position{}
+	}
+	text, err := os.ReadFile(m[1])
+	if err != nil {
+		return perrors.Position{}
+	}
+	line, _ := strconv.Atoi(m[2])
+	column, _ := strconv.Atoi(m[3])
+	return perrors.Position{Line: line, Column: column, Source: source.NewSourceFile(m[1], m[1], string(text))}
 }
 
 // RunEvalSource runs code that has no file: -e, or a script on stdin.

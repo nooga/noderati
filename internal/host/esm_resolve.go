@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,10 +30,9 @@ import (
 // anything a path cannot express - a file URL with a query or fragment, a
 // data: URL - by the URL itself. moduleURL and modulePathOf convert.
 //
-// Failures. An error returned from a resolver only makes the engine try the
-// next one and end in its own "no resolver could handle" message, so a
-// failure is delivered as a module whose evaluation throws the error Node
-// would (failingModule).
+// Failures. An ordinary error from a resolver makes the engine try the next
+// one and end in its own "no resolver could handle" message, so failures are
+// returned as modules.ImportError, with the exception Node would throw.
 
 // ESMResolver resolves every import that is not a builtin: the engine's own
 // resolver for native modules and JSShimResolver come before it.
@@ -53,34 +53,88 @@ func (r *ESMResolver) CanResolve(specifier string) bool { return true }
 func (r *ESMResolver) ConcurrentSafe() bool { return true }
 
 func (r *ESMResolver) Resolve(specifier, fromPath string) (*modules.ResolvedModule, error) {
-	var mod *esmModule
-	var err error
-	if url, ok := strings.CutPrefix(specifier, requiredFacadePrefix); ok {
-		mod = requiredFacade(url)
-	} else if mod, err = r.l.loadESM(specifier, fromPath); err == nil {
-		err = r.l.checkCJSNames(mod, specifier, fromPath)
+	return r.ResolveImport(modules.ImportRequest{Specifier: specifier, Referrer: fromPath})
+}
+
+// ResolveImport implements modules.RequestResolver.
+func (r *ESMResolver) ResolveImport(req modules.ImportRequest) (*modules.ResolvedModule, error) {
+	if url, ok := strings.CutPrefix(req.Specifier, requiredFacadePrefix); ok {
+		return r.l.resolved(r, req, requiredFacade(url), nil)
+	}
+	mod, err := r.l.loadESM(req)
+	return r.l.resolved(r, req, mod, err)
+}
+
+// resolved is a resolver's answer to req: the module mod, or if err is not
+// nil, the refusal to import it.
+func (l *cjsLoader) resolved(r modules.ModuleResolver, req modules.ImportRequest, mod *esmModule, err error) (*modules.ResolvedModule, error) {
+	if err == nil {
+		err = l.checkNames(mod, req)
 	}
 	if err != nil {
-		if strings.HasSuffix(specifier, ".json") {
-			// The engine parses whatever comes back for this name as JSON,
-			// so a throwing module cannot be used here.
-			return nil, err
-		}
-		mod = r.l.failingModule(specifier, fromPath, err)
+		return nil, l.refuse(req, err)
 	}
-	r.l.recordImport(fromPath, specifier, mod.key)
+	l.recordImport(req, mod.key)
+	key, text := mod.key, mod.source
+	if mod.json && len(req.Attributes) == 0 && !(strings.HasSuffix(req.Specifier, ".json") && strings.HasSuffix(key, ".json")) {
+		// The engine does not know that this is JSON. It is the same module
+		// as when imported with the attribute, which the engine calls this.
+		if !strings.HasSuffix(key, ".json") {
+			key += "\x00json"
+		}
+		text = "export default JSON.parse(" + jsQuote(text) + ");\n"
+	}
 	return &modules.ResolvedModule{
-		Specifier:    specifier,
-		ResolvedPath: mod.key,
-		Source:       io.NopCloser(strings.NewReader(mod.source)),
+		Specifier:    req.Specifier,
+		ResolvedPath: key,
+		Source:       io.NopCloser(strings.NewReader(text)),
 		Resolver:     r.Name(),
 	}, nil
+}
+
+// refusedImport is an import that failed, for the message about it.
+type refusedImport struct {
+	thrown    vm.Value
+	from      string
+	specifier string
+}
+
+func (l *cjsLoader) refuse(req modules.ImportRequest, err error) error {
+	thrown := vm.Undefined
+	if exc, ok := jsModuleError(l.p.GetVM(), err).(vm.ExceptionError); ok {
+		thrown = exc.GetExceptionValue()
+	}
+	if l.linking && !req.Dynamic {
+		l.refused = append(l.refused, refusedImport{thrown, req.Referrer, req.Specifier})
+	}
+	return &modules.ImportError{Thrown: thrown}
+}
+
+// checkAttributes is the error for importing url, which has the given
+// format, with attributes that do not fit it.
+func checkAttributes(url, format string, attributes map[string]string) error {
+	refusal := func(code, message string, args ...any) error {
+		return &moduleError{ctor: "TypeError", code: "ERR_IMPORT_ATTRIBUTE_" + code, message: fmt.Sprintf(message, args...)}
+	}
+	for _, key := range slices.Sorted(maps.Keys(attributes)) {
+		if value := attributes[key]; key != "type" || value != "json" {
+			return refusal("UNSUPPORTED", `Import attribute "%s" with value "%s" is not supported in %s`, key, value, url)
+		}
+	}
+	switch _, typed := attributes["type"]; {
+	case typed && format != "json":
+		return refusal("TYPE_INCOMPATIBLE", `Module "%s" is not of type "json"`, url)
+	case !typed && format == "json":
+		return refusal("MISSING", `Module "%s" needs an import attribute of "type: json"`, url)
+	}
+	return nil
 }
 
 // esmModule is a loaded module: its identity and the text to compile.
 type esmModule struct {
 	key    string
 	source string
+	json   bool // source is JSON text
 	// cjsNames are the names a CommonJS module can be imported by.
 	cjsNames []string
 }
@@ -210,13 +264,13 @@ func importerName(fromPath string) string {
 
 // --- resolution ---
 
-// loadESM resolves specifier as imported by fromPath and loads the result.
-func (l *cjsLoader) loadESM(specifier, fromPath string) (*esmModule, error) {
-	url, err := l.resolveESM(specifier, moduleURL(fromPath), importerName(fromPath))
+// loadESM resolves the specifier of req and loads the result.
+func (l *cjsLoader) loadESM(req modules.ImportRequest) (*esmModule, error) {
+	url, err := l.resolveESM(req.Specifier, moduleURL(req.Referrer), importerName(req.Referrer))
 	if err != nil {
 		return nil, err
 	}
-	return l.loadURL(url, strings.HasSuffix(specifier, ".json"))
+	return l.loadURL(url, req)
 }
 
 // resolveESM is the default resolve step: specifier as imported from the
@@ -594,10 +648,12 @@ func splitPackageSpecifier(specifier string) (pkgName, subpath string) {
 
 var dataURLRe = regexp.MustCompile(`^data:([^/,;]+/[^;,]+)(?:[^,]*?)(;base64)?,`)
 
-// loadURL loads a resolved URL. rawJSON says the engine will parse the
-// source of a JSON module itself.
-func (l *cjsLoader) loadURL(url string, rawJSON bool) (*esmModule, error) {
+// loadURL loads a resolved URL, as asked for by req.
+func (l *cjsLoader) loadURL(url string, req modules.ImportRequest) (*esmModule, error) {
 	if strings.HasPrefix(url, "node:") {
+		if err := checkAttributes(url, "builtin", req.Attributes); err != nil {
+			return nil, err
+		}
 		return &esmModule{key: "noderati-builtin:" + url,
 			source: "export * from " + strconv.Quote(url) + "; export { default } from " + strconv.Quote(url) + ";"}, nil
 	}
@@ -605,9 +661,15 @@ func (l *cjsLoader) loadURL(url string, rawJSON bool) (*esmModule, error) {
 	if err != nil {
 		return nil, err
 	}
-	mod, err := l.moduleFrom(url, format, source, rawJSON)
-	if err == nil && !rawJSON {
-		l.rememberModule(url, mod)
+	// Bundlers let TypeScript import JSON as it is, and so does noderati.
+	if format != "json" || len(req.Attributes) > 0 || !tsImporter(moduleURL(req.Referrer)) {
+		if err := checkAttributes(url, format, req.Attributes); err != nil {
+			return nil, err
+		}
+	}
+	mod, err := l.moduleFrom(url, format, source)
+	if err == nil {
+		l.rememberModule(url, req.Attributes["type"], mod)
 	}
 	return mod, err
 }
@@ -694,45 +756,49 @@ func (l *cjsLoader) fileFormat(path string) (string, error) {
 }
 
 // moduleFrom builds the engine-side module for a loaded URL.
-func (l *cjsLoader) moduleFrom(url, format, source string, rawJSON bool) (*esmModule, error) {
+func (l *cjsLoader) moduleFrom(url, format, source string) (*esmModule, error) {
 	key := moduleKey(url)
 	switch format {
 	case "module":
 		return &esmModule{key: key, source: strings.TrimPrefix(StripShebang(source), "\ufeff")}, nil
 	case "json":
+		// The engine parses the source of a JSON module itself.
 		source = strings.TrimPrefix(source, "\ufeff")
-		if rawJSON && strings.HasSuffix(key, ".json") {
-			return &esmModule{key: key, source: source}, nil
+		if err := l.checkJSON(url, source); err != nil {
+			return nil, err
 		}
-		return &esmModule{key: key, source: "export default JSON.parse(" + jsQuote(source) + ");\n"}, nil
+		return &esmModule{key: key, source: source, json: true}, nil
 	case "commonjs":
 		path := cjsFilename(url)
 		names := l.cjsExportNames(path, patchCJSSource(StripShebang(source), path))
-		return &esmModule{key, cjsESMWrapper(path, names), append(names, "default", "module.exports")}, nil
+		return &esmModule{key: key, source: cjsESMWrapper(path, names), cjsNames: append(names, "default", "module.exports")}, nil
 	}
 	return nil, unknownFormat(format, url)
 }
 
-// failingModule is a module whose evaluation throws err. It claims to export
-// every name its importer asks for, so that linking gets as far as the
-// evaluation that throws.
-func (l *cjsLoader) failingModule(specifier, fromPath string, err error) *esmModule {
-	l.failures = append(l.failures, err)
-	var b strings.Builder
-	// A ShadowRealm has no process.
-	fmt.Fprintf(&b, "if (typeof process === \"undefined\") throw new Error(%s);\n", jsQuote(err.Error()))
-	fmt.Fprintf(&b, "process.__noderatiThrowLoadError(%d);\nlet failed;\n", len(l.failures)-1)
-	seen := map[string]bool{}
-	for _, name := range l.staticImports(fromPath).names[specifier] {
-		if !seen[name.imported] {
-			seen[name.imported] = true
-			fmt.Fprintf(&b, "export { failed as %s };\n", jsQuote(name.imported))
-		}
+// checkJSON is the SyntaxError for text that is not JSON.
+func (l *cjsLoader) checkJSON(url, text string) error {
+	if json.Valid([]byte(text)) {
+		return nil
 	}
-	return &esmModule{key: fmt.Sprintf(failedPrefix+"%d:%s", len(l.failures)-1, specifier), source: b.String()}
+	name := url
+	if path := modulePathOf(url); path != "" {
+		name = path
+	}
+	message := "Unexpected token in JSON"
+	vmInst := l.p.GetVM()
+	inMainRealm(vmInst, func() {
+		object, _ := vmInst.GetGlobal("JSON")
+		parse, _ := vmInst.GetProperty(object, "parse")
+		_, err := vmInst.Call(parse, object, []vm.Value{vm.NewString(text)})
+		if exc, ok := err.(vm.ExceptionError); ok {
+			if m, err := vmInst.GetProperty(exc.GetExceptionValue(), "message"); err == nil {
+				message = m.ToString()
+			}
+		}
+	})
+	return &moduleError{ctor: "SyntaxError", message: name + ": " + message}
 }
-
-const failedPrefix = "noderati-failed:"
 
 // --- per-host options ---
 

@@ -133,8 +133,10 @@ type cjsLoader struct {
 	importer  vm.Value // (specifier) => import(specifier)
 
 	flags loaderFlags
-	// failures are the errors failingModule's modules throw.
-	failures []error
+	// refused are the static imports that failed while the entry point was
+	// linking.
+	refused []refusedImport
+	linking bool
 	// evalSources is the source of code run without a file, by the name the
 	// engine knows it under.
 	evalSources map[string]string
@@ -151,6 +153,7 @@ type cjsLoader struct {
 	loadingNative  bool                  // in requireNative, which hooks have no part in
 	loaded         map[string]*esmModule // by URL
 	hookConditions []string
+	fromTypeScript bool                    // a TypeScript module's import is in the hooks
 	hookSources    map[string]hookedSource // CommonJS source by filename
 	requires       []string                // the --require modules
 }
@@ -261,9 +264,6 @@ func declareCJSInterop(p *driver.Paserati) {
 			return vm.Undefined, fmt.Errorf("cjsRequire: missing filename")
 		}
 		return l.callInternal("loadForESM", args[0])
-	}))
-	hidden("__noderatiThrowLoadError", vm.NewNativeFunction(1, false, "__noderatiThrowLoadError", func(args []vm.Value) (vm.Value, error) {
-		return vm.Undefined, jsModuleError(vmInst, l.failures[int(argAt(args, 0).ToFloat())])
 	}))
 	hidden("__noderatiCreateRequire", vm.NewNativeFunction(1, false, "__noderatiCreateRequire", func(args []vm.Value) (vm.Value, error) {
 		return l.callInternal("createRequire", argAt(args, 0))
