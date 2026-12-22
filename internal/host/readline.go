@@ -1,23 +1,28 @@
 package host
 
+import _ "embed"
+
+// readlineTerminalShim is terminal mode: keypresses and line editing.
+//
+//go:embed readline_terminal.js
+var readlineTerminalShim string
+
 // node:readline and node:readline/promises. Interface follows Node's
 // lib/internal/readline/interface.js for non-terminal input: a
 // StringDecoder over the input, lines split on \r\n, \n or \r (with
 // crlfDelay for a \r\n split across chunks), a final unterminated line
 // emitted at end, question()/prompt()/setPrompt(), pause/resume
 // forwarded to the input, and `for await (const line of rl)`. Terminal
-// line editing (TTY keypress handling) isn't implemented; a terminal
-// Interface reads lines the same way. The cursor helpers write Node's CSI
-// sequences. Both modules live here so readline.promises needs no import
-// cycle.
+// line editing is readline_terminal.js. The cursor helpers write Node's
+// CSI sequences. Both modules live here so readline.promises needs no
+// import cycle.
 const readlineShim = `import { EventEmitter } from "node:events";
 import { callableClass } from "noderati-internal:legacy";
 import { StringDecoder } from "node:string_decoder";
 
 const CSI = "\x1b[";
+import { emitKeypressEvents, terminalMethods } from "noderati-internal:readline-terminal";
 const lineEnding = /\r?\n|\r(?!\n)/g;
-
-function emitKeypressEvents(_stream, _options) {}
 
 function useAfterClose() {
   const err = new Error("readline was closed");
@@ -46,8 +51,11 @@ class Interface extends EventEmitter {
     if (terminal === undefined && !(output === null || output === undefined)) terminal = !!output.isTTY;
     this.input = input;
     this.output = output;
-    this.completer = completer;
+    this.completer = typeof completer === "function" && completer.length < 2
+      ? (line, cb) => cb(null, completer(line)) : completer;
     this.terminal = !!terminal;
+    this.historyIndex = -1;
+    this.removeHistoryDuplicates = !!options.removeHistoryDuplicates;
     this.crlfDelay = options.crlfDelay ? Math.max(100, options.crlfDelay) : 100;
     this.historySize = options.historySize === undefined ? 30 : options.historySize;
     this.history = options.history ? options.history.slice() : [];
@@ -69,12 +77,21 @@ class Interface extends EventEmitter {
       this.close();
     };
     const onError = (err) => this.emit("error", err);
+    const onKeypress = (s, key) => this._ttyWrite(s, key);
     if (input && typeof input.on === "function") {
-      input.on("data", onData);
+      if (this.terminal) {
+        emitKeypressEvents(input);
+        input.on("keypress", onKeypress);
+        if (typeof input.setRawMode === "function") input.setRawMode(true);
+      } else {
+        input.on("data", onData);
+      }
       input.on("end", onEnd);
       input.on("error", onError);
       this.once("close", () => {
         if (typeof input.removeListener === "function") {
+          if (this.terminal && typeof input.setRawMode === "function") input.setRawMode(false);
+          input.removeListener("keypress", onKeypress);
           input.removeListener("data", onData);
           input.removeListener("end", onEnd);
           input.removeListener("error", onError);
@@ -149,9 +166,14 @@ class Interface extends EventEmitter {
     return this._prompt;
   }
 
-  prompt(_preserveCursor) {
+  prompt(preserveCursor) {
     if (this.paused) this.resume();
-    this._writeToOutput(this._prompt);
+    if (this.terminal && this.output) {
+      if (!preserveCursor) this.cursor = 0;
+      this._refreshLine();
+    } else {
+      this._writeToOutput(this._prompt);
+    }
   }
 
   _question(query, cb) {
@@ -190,10 +212,11 @@ class Interface extends EventEmitter {
     if (typeof cb === "function") this._question(query, cb);
   }
 
-  write(d) {
+  write(d, key) {
     if (this.closed) throw useAfterClose();
     if (this.paused) this.resume();
-    this._normalWrite(d);
+    if (this.terminal) this._ttyWrite(d, key);
+    else this._normalWrite(d);
   }
 
   pause() {
@@ -391,6 +414,8 @@ class Readline {
   }
 }
 
+Object.assign(Interface.prototype, terminalMethods);
+
 const promises = { Interface: PromisesInterface, Readline, createInterface: createPromisesInterface };
 // Node's readline.Interface is a function: callable without new.
 Interface = callableClass(Interface);
@@ -407,6 +432,7 @@ export default promises;
 `
 
 func declareReadline() {
+	registerJSShim("noderati-internal:readline-terminal", readlineTerminalShim)
 	registerJSShim("readline", readlineShim)
 	registerJSShim("readline/promises", readlinePromisesShim)
 }

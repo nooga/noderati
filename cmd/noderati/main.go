@@ -43,6 +43,9 @@ func main() {
 		}
 		const src = `import { __cliMain } from "node:test"; await __cliMain(process.argv.slice(1));`
 		os.Exit(runSource(execPath, "[test]", src, false, patterns))
+	case cli.interactive() && cli.script == "":
+		// -i: the REPL even when stdin is not a terminal, after any -e code.
+		os.Exit(runREPL(execPath, true, cli.eval))
 	case cli.hasEval && cli.print:
 		os.Exit(runEval(execPath, cli.eval, true, cli.rest))
 	case cli.hasEval:
@@ -50,8 +53,17 @@ func main() {
 	case cli.script != "":
 		os.Exit(runFile(execPath, cli.script, cli.rest))
 	default:
-		os.Exit(runREPL(execPath))
+		os.Exit(runREPL(execPath, false, ""))
 	}
+}
+
+func (n nodeArgs) interactive() bool {
+	for _, a := range n.execArgv {
+		if a == "-i" || a == "--interactive" {
+			return true
+		}
+	}
+	return false
 }
 
 type nodeArgs struct {
@@ -205,9 +217,9 @@ func runFile(execPath, filename string, extra []string) int {
 }
 
 // runREPL is what a bare "noderati" does: like Node, a piped stdin is read
-// and run as a script, and a terminal gets node:repl's REPL.
-func runREPL(execPath string) int {
-	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
+// and run as a script, and a terminal (or -i) gets node:repl's REPL.
+func runREPL(execPath string, interactive bool, eval string) int {
+	if fi, err := os.Stdin.Stat(); !interactive && err == nil && fi.Mode()&os.ModeCharDevice == 0 {
 		src, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "noderati: %s\n", err)
@@ -221,7 +233,14 @@ func runREPL(execPath string) int {
 		fmt.Fprintf(os.Stderr, "noderati: %s\n", err)
 		return 1
 	}
-	const start = `console.log("Welcome to Node.js " + process.version + ".\nType \".help\" for more information."); require("repl").start();`
+	host.ExposeBuiltinGlobals(p)
+	start := `console.log("Welcome to Node.js " + process.version + ".\nType \".help\" for more information.");
+const repl = require("repl"); repl._standalone = true; repl.repl = repl.start({ useGlobal: true });
+repl.repl.on("exit", () => process.exit());`
+	if eval != "" {
+		start = eval + "\n;" + start
+	}
+	start = "{" + start + "}"
 	if _, errs := p.RunCode(start, driver.RunOptions{Filename: "[repl]", Script: true, ModuleName: "[repl]"}); len(errs) > 0 {
 		errors.DisplayErrors(errs, start)
 		return 1
