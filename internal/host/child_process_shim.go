@@ -203,7 +203,7 @@ export class ChildProcess extends EventEmitter {
     validateString(options.file, "options.file");
     const args = options.args === undefined ? [] : options.args;
     validateArray(args, "options.args");
-    const opts = { cwd: options.cwd, detached: options.detached, stdio: options.stdio, windowsHide: options.windowsHide };
+    const opts = { cwd: options.cwd, detached: options.detached, stdio: options.stdio, windowsHide: options.windowsHide, serialization: options.serialization };
     if (options.envPairs !== undefined) {
       opts.env = {};
       for (const pair of options.envPairs) {

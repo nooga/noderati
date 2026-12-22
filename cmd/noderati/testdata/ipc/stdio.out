@@ -1,0 +1,50 @@
+fourth [
+  true,
+  [ false, false, true, true ],
+  'ready',
+  { echo: { a: 1 }, fd: false },
+  'disconnect',
+  false
+] 0 null
+stdout [
+  true,
+  [ false, true, true ],
+  'ready',
+  { echo: { a: 1 }, fd: false },
+  'disconnect',
+  false
+] 0 null
+sixth [
+  true,
+  [ true, false, true, true, true, true ],
+  'ready',
+  { echo: { a: 1 }, fd: false },
+  'disconnect',
+  false
+] 0 null
+advanced [
+  true,
+  [ true, false, true, true ],
+  'ready',
+  { echo: Map(1) { 1 => 2n }, fd: false },
+  'disconnect',
+  false
+] 0 null
+ChildProcess [
+  true,
+  [ true, false, true, true ],
+  'ready',
+  { echo: Map(1) { 1 => 2n }, fd: false },
+  'disconnect',
+  false
+] 0 null
+breakOnSigint [
+  true,
+  [ true, true, true, true ],
+  'looping',
+  'ERR_SCRIPT_EXECUTION_INTERRUPTED',
+  'disconnect',
+  false
+] 0 null
+false undefined
+undefined

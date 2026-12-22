@@ -3,6 +3,7 @@ package host
 import (
 	"encoding/binary"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -13,8 +14,8 @@ import (
 )
 
 // child_process_ipc.go implements the IPC channel behind
-// child_process.fork(): a Unix socketpair whose child end is fd 3 in the
-// child, announced through NODE_CHANNEL_FD/NODE_CHANNEL_SERIALIZATION_MODE
+// child_process.fork() and of 'ipc' in spawn()'s stdio: a Unix socketpair
+// whose child end is, by default, fd 3 in the child, announced through NODE_CHANNEL_FD/NODE_CHANNEL_SERIALIZATION_MODE
 // exactly as real Node does. The wire formats are Node's own
 // (lib/internal/child_process/serialization.js): "json" is one
 // JSON.stringify'd message per line, "advanced" is a 4-byte big-endian
@@ -51,6 +52,18 @@ type ipcChannel struct {
 	// inflight counts writes queued to or being written by the writer
 	// goroutine; while it is zero send() may write directly.
 	inflight atomic.Int32
+	// gone is set once 'disconnect' was emitted; onGone is what waits for it.
+	gone   bool
+	onGone func()
+}
+
+// whenGone runs fn once 'disconnect' was emitted.
+func (c *ipcChannel) whenGone(fn func()) {
+	if c.gone {
+		fn()
+		return
+	}
+	c.onGone = fn
 }
 
 // tryWrite is libuv's uv_try_write: one non-blocking write attempt on the
@@ -254,6 +267,10 @@ func (c *ipcChannel) shutdown() {
 	c.hold.release()
 	c.vmInst.GetAsyncRuntime().ScheduleNextTick(func() {
 		emitOnObject(c.vmInst, c.target, "disconnect")
+		c.gone = true
+		if c.onGone != nil {
+			c.onGone()
+		}
 	})
 }
 
@@ -456,31 +473,56 @@ func setupChildIPCFromEnv(vmInst *vm.VM, processObj, envObj *vm.PlainObject) {
 	setupIPCChannel(vmInst, processObj, ipcFile(fd, "ipc"), fd, mode, true)
 }
 
-// forkChild is the Go side of child_process.fork(): spawn with a fresh
-// socketpair whose child end becomes fd 3.
-func forkChild(vmInst *vm.VM, execPath string, argv []string, optsVal vm.Value) (vm.Value, error) {
+// ipcSlot is the index of 'ipc' in options.stdio, the descriptor the child
+// finds its channel on, or -1.
+func ipcSlot(optsVal vm.Value) int {
+	stdio, ok := objOption(optsVal, "stdio")
+	if !ok || stdio.Type() != vm.TypeArray {
+		return -1
+	}
+	return slices.IndexFunc(arrayValues(stdio.AsArray()), func(v vm.Value) bool {
+		return v.IsString() && v.ToString() == "ipc"
+	})
+}
+
+// spawnWithIPC starts a child that has a channel to this process: one end of
+// a fresh socketpair becomes the descriptor slot in the child.
+func spawnWithIPC(vmInst *vm.VM, command string, args []string, optsVal vm.Value, slot int, extras spawnExtras) (*vm.PlainObject, error) {
 	mode := "json"
-	if optsVal.Type() == vm.TypeObject {
-		if v, ok := objOption(optsVal, "serialization"); ok && v.IsString() && v.ToString() == "advanced" {
-			mode = "advanced"
-		}
+	if v, ok := objOption(optsVal, "serialization"); ok && v.IsString() && v.ToString() == "advanced" {
+		mode = "advanced"
 	}
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
 	if err != nil {
-		return vm.Undefined, err
+		return nil, err
 	}
 	syscall.CloseOnExec(fds[0])
 	syscall.CloseOnExec(fds[1])
 	parentEnd := ipcFile(fds[0], "ipc-parent")
 	childEnd := os.NewFile(uintptr(fds[1]), "ipc-child")
-	child, started := spawnProcessWith(vmInst, execPath, argv, optsVal, spawnExtras{
-		extraFiles: []*os.File{childEnd},
-		extraEnv:   []string{"NODE_CHANNEL_FD=3", "NODE_CHANNEL_SERIALIZATION_MODE=" + mode},
-	})
+	extras.ipcSlot, extras.ipcFile = slot, childEnd
+	extras.extraEnv = []string{"NODE_CHANNEL_FD=" + strconv.Itoa(slot), "NODE_CHANNEL_SERIALIZATION_MODE=" + mode}
+	var c *ipcChannel
+	extras.beforeClose = func(emitClose func()) { c.whenGone(emitClose) }
+	child, started := spawnProcessWith(vmInst, command, args, optsVal, extras)
 	_ = childEnd.Close()
-	c := setupIPCChannel(vmInst, child, parentEnd, fds[0], mode, false)
+	c = setupIPCChannel(vmInst, child, parentEnd, fds[0], mode, false)
 	if !started {
 		c.shutdown()
+	}
+	return child, nil
+}
+
+// forkChild is the Go side of child_process.fork(), which always has a
+// channel: fd 3 unless options.stdio puts it elsewhere.
+func forkChild(vmInst *vm.VM, execPath string, argv []string, optsVal vm.Value) (vm.Value, error) {
+	slot := ipcSlot(optsVal)
+	if slot < 0 {
+		slot = 3
+	}
+	child, err := spawnWithIPC(vmInst, execPath, argv, optsVal, slot, spawnExtras{})
+	if err != nil {
+		return vm.Undefined, err
 	}
 	return vm.NewValueFromPlainObject(child), nil
 }

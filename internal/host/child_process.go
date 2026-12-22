@@ -83,10 +83,25 @@ func installChildProcessNatives(p *driver.Paserati) {
 		// started), which the shim publishes on child_process.spawn.
 		if t := argAt(args, 3); t.Type() == vm.TypeObject {
 			spawnErr := vm.Undefined
-			spawnProcessWith(vmInst, command, cmdArgs, opts, spawnExtras{target: t.AsPlainObject(), spawnErr: &spawnErr})
+			extras := spawnExtras{target: t.AsPlainObject(), spawnErr: &spawnErr}
+			if slot := ipcSlot(opts); slot >= 0 {
+				if _, err := spawnWithIPC(vmInst, command, cmdArgs, opts, slot, extras); err != nil {
+					return vm.Undefined, err
+				}
+			} else {
+				spawnProcessWith(vmInst, command, cmdArgs, opts, extras)
+			}
 			return spawnErr, nil
 		}
-		return spawnProcess(vmInst, command, cmdArgs, opts), nil
+		if slot := ipcSlot(opts); slot >= 0 {
+			child, err := spawnWithIPC(vmInst, command, cmdArgs, opts, slot, spawnExtras{})
+			if err != nil {
+				return vm.Undefined, err
+			}
+			return vm.NewValueFromPlainObject(child), nil
+		}
+		child, _ := spawnProcessWith(vmInst, command, cmdArgs, opts, spawnExtras{})
+		return vm.NewValueFromPlainObject(child), nil
 	}))
 }
 
@@ -221,21 +236,21 @@ func arrayValues(arr *vm.ArrayObject) []vm.Value {
 	return out
 }
 
-// spawnExtras carries what fork() adds on top of a plain spawn: the IPC
-// socket handed to the child as fd 3, and the env vars announcing it.
+// spawnExtras carries what an IPC channel adds to a plain spawn: the socket
+// handed to the child as descriptor ipcSlot (ipcFile is nil without a
+// channel), and the env vars announcing it.
 type spawnExtras struct {
-	extraFiles []*os.File
-	extraEnv   []string
+	ipcSlot  int
+	ipcFile  *os.File
+	extraEnv []string
+	// beforeClose, when set, is given what emits 'close' and runs it once the
+	// channel is gone: like the output pipes, 'close' waits for it.
+	beforeClose func(emitClose func())
 	// target, when set, becomes the child object (a ChildProcess whose
 	// spawn() was called) instead of a fresh emitter.
 	target *vm.PlainObject
 	// spawnErr, when set, receives the error a failed start emits.
 	spawnErr *vm.Value
-}
-
-func spawnProcess(vmInst *vm.VM, command string, args []string, optsVal vm.Value) vm.Value {
-	child, _ := spawnProcessWith(vmInst, command, args, optsVal, spawnExtras{})
-	return vm.NewValueFromPlainObject(child)
 }
 
 func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.Value, extras spawnExtras) (*vm.PlainObject, bool) {
@@ -257,7 +272,14 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 		}
 		cmd.Env = append(cmd.Env, extras.extraEnv...)
 	}
-	cmd.ExtraFiles = extras.extraFiles
+	if extras.ipcFile != nil {
+		if slot := extras.ipcSlot; slot < len(opts.stdio) {
+			opts.stdio[slot] = stdioSpec{mode: "inherit", file: extras.ipcFile}
+		} else {
+			cmd.ExtraFiles = make([]*os.File, slot-len(opts.stdio)+1)
+			cmd.ExtraFiles[slot-len(opts.stdio)] = extras.ipcFile
+		}
+	}
 	if opts.detached {
 		setDetached(cmd)
 	}
@@ -350,6 +372,11 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 	stdioArr := vm.NewArray()
 	for _, v := range []vm.Value{stdinVal, stdoutVal, stderrVal} {
 		stdioArr.AsArray().Append(v)
+	}
+	if extras.ipcFile != nil {
+		for stdioArr.AsArray().Length() <= extras.ipcSlot {
+			stdioArr.AsArray().Append(vm.Null)
+		}
 	}
 	child.SetOwn("stdio", stdioArr)
 	child.SetOwn("pid", vm.Undefined)
@@ -473,7 +500,7 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 	for _, pmp := range pumps {
 		go pumpSpawnStream(vmInst, pmp.r, pmp.stream, &pumpDone)
 	}
-	go waitSpawnProcess(vmInst, child, cmd, rt, &pumpDone)
+	go waitSpawnProcess(vmInst, child, cmd, rt, &pumpDone, extras.beforeClose)
 
 	return child, true
 }
@@ -523,7 +550,7 @@ func pumpSpawnStream(vmInst *vm.VM, r io.ReadCloser, stream *vm.PlainObject, wg 
 
 func waitSpawnProcess(vmInst *vm.VM, child *vm.PlainObject, cmd *exec.Cmd, rt interface {
 	EndExternalOp()
-}, pumpDone *sync.WaitGroup) {
+}, pumpDone *sync.WaitGroup, beforeClose func(func())) {
 	// Must not call cmd.Wait() until both pipe-reading goroutines have
 	// actually finished draining stdout/stderr - see spawnProcess's own
 	// comment on pumpDone for why racing this (the previous shape) was a
@@ -547,7 +574,12 @@ func waitSpawnProcess(vmInst *vm.VM, child *vm.PlainObject, cmd *exec.Cmd, rt in
 		child.SetOwn("exitCode", codeVal)
 		child.SetOwn("signalCode", sigVal)
 		emitOnObject(vmInst, child, "exit", codeVal, sigVal)
-		emitOnObject(vmInst, child, "close", codeVal, sigVal)
+		emitClose := func() { emitOnObject(vmInst, child, "close", codeVal, sigVal) }
+		if beforeClose != nil {
+			beforeClose(emitClose)
+		} else {
+			emitClose()
+		}
 	})
 	// Only balance the original spawn-time BeginExternalOp() if this
 	// child is still ref'd - an unref() that already ran (see

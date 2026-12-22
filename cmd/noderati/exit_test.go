@@ -12,7 +12,10 @@ import (
 // main() on its arguments, so process.exit and exit statuses are real.
 func init() {
 	if os.Getenv("NODERATI_AS_CLI") == "1" {
-		os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
+		// A child of the program has only the arguments it was given.
+		if len(os.Args) > 1 && os.Args[1] == "-test.run=^$" {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+		}
 		main()
 	}
 }
