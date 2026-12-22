@@ -1025,13 +1025,7 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 	// As Node: an exception thrown by the handler itself is fatal, exit
 	// code 7, rather than going back to the handler.
 	if state.inUncaught {
-		shown := exception.Inspect()
-		if exception.IsObject() {
-			if st, err := vmInst.GetProperty(exception, "stack"); err == nil && st.IsString() {
-				shown = st.ToString()
-			}
-		}
-		fmt.Fprintln(os.Stderr, shown)
+		printFatalException(vmInst, exception)
 		osExit(7)
 		return true
 	}
@@ -1045,7 +1039,17 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 			}
 			res, err := vmInst.Call(cb, vm.Undefined, []vm.Value{exception})
 			if err != nil {
-				return false
+				// As in Node, a handler that throws is fatal: report what
+				// it threw and exit 7 (abort under the flag).
+				if ee, ok := err.(vm.ExceptionError); ok {
+					exception = ee.GetExceptionValue()
+				}
+				printFatalException(vmInst, exception)
+				if abortOnUncaught() {
+					osExit(134)
+				}
+				osExit(7)
+				return true
 			}
 			// An explicit false (node:domain's handler with no active
 			// domain) passes the exception on.
@@ -1057,6 +1061,14 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 			return true
 		}
 	}
+	// --abort-on-uncaught-exception aborts where V8 would, at the throw:
+	// 'uncaughtException' listeners do not prevent it, a capture callback
+	// (or a domain with an 'error' listener, above) does.
+	if abortOnUncaught() && !state.captureCallback.IsCallable() {
+		printFatalException(vmInst, exception)
+		osExit(134)
+		return true
+	}
 	procVal, ok := vmInst.GetGlobal("process")
 	if !ok {
 		return false
@@ -1067,6 +1079,26 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 	}
 	emitOnObject(vmInst, proc, "uncaughtException", exception, vm.NewString(origin))
 	return true
+}
+
+// printFatalException writes an exception that ends the process to stderr.
+func printFatalException(vmInst *vm.VM, exception vm.Value) {
+	shown := exception.Inspect()
+	if exception.IsObject() {
+		if st, err := vmInst.GetProperty(exception, "stack"); err == nil && st.IsString() {
+			shown = st.ToString()
+		}
+	}
+	fmt.Fprintln(os.Stderr, shown)
+}
+
+func abortOnUncaught() bool {
+	for _, a := range ExecArgv {
+		if a == "--abort-on-uncaught-exception" || a == "--abort_on_uncaught_exception" {
+			return true
+		}
+	}
+	return false
 }
 
 // setProcessExitCode is process.exitCode's setter: like Node, an integer

@@ -1,5 +1,7 @@
 package host
 
+import _ "embed"
+
 // Small builtins: node:sys, node:punycode, node:trace_events,
 // node:inspector(/promises), node:sea, node:domain and node:cluster.
 
@@ -274,168 +276,10 @@ export function getAssetKeys() { throw notInSEA(); }
 export default { isSea, getAsset, getAssetAsBlob, getRawAsset, getAssetKeys };
 `
 
-// domainShim is a functional node:domain: run/enter/exit/bind/intercept,
-// errors from callbacks run in a domain (including timers and
-// process.nextTick scheduled while it was active, and unhandled 'error'
-// events of emitters added to it) are routed to its 'error' event.
-const domainShim = `import EventEmitter from "events";
-
-const stack = [];
-const domainModule = { Domain: undefined, active: null, create: undefined, createDomain: undefined, _stack: stack };
-
-function setActive(d) {
-  domainModule.active = d;
-  process.domain = d;
-}
-
-function decorate(err, d, thrown) {
-  if (err !== null && (typeof err === "object" || typeof err === "function")) {
-    try {
-      Object.defineProperty(err, "domain", { value: d, writable: true, configurable: true, enumerable: false });
-      err.domainThrown = thrown;
-    } catch {}
-  }
-}
-
-export class Domain extends EventEmitter {
-  constructor() {
-    super();
-    this.members = [];
-    this.domain = null;
-  }
-  _errorHandler(er) {
-    decorate(er, this, true);
-    let caught = false;
-    if (this.listenerCount("error") > 0) {
-      try {
-        caught = this.emit("error", er);
-      } finally {
-        while (stack.length) stack.pop();
-        setActive(null);
-      }
-    }
-    return caught;
-  }
-  enter() {
-    setActive(this);
-    stack.push(this);
-  }
-  exit() {
-    const index = stack.lastIndexOf(this);
-    if (index === -1) return;
-    stack.splice(index);
-    setActive(stack.length ? stack[stack.length - 1] : null);
-  }
-  add(ee) {
-    if (ee.domain === this) return;
-    if (ee.domain) ee.domain.remove(ee);
-    if (this.domain && ee instanceof Domain) {
-      for (let d = this.domain; d; d = d.domain) if (ee === d) return;
-    }
-    Object.defineProperty(ee, "domain", { value: this, writable: true, configurable: true, enumerable: false });
-    this.members.push(ee);
-  }
-  remove(ee) {
-    ee.domain = null;
-    const index = this.members.indexOf(ee);
-    if (index !== -1) this.members.splice(index, 1);
-  }
-  run(fn, ...args) {
-    this.enter();
-    const ret = fn.apply(this, args);
-    this.exit();
-    return ret;
-  }
-  intercept(cb) {
-    const self = this;
-    return function intercepted(er, ...args) {
-      if (er) {
-        decorate(er, self, false);
-        er.domainBound = cb;
-        self.emit("error", er);
-        return;
-      }
-      self.enter();
-      const ret = cb.apply(this, args);
-      self.exit();
-      return ret;
-    };
-  }
-  bind(cb) {
-    const self = this;
-    const bound = function (...args) {
-      self.enter();
-      const ret = cb.apply(this, args);
-      self.exit();
-      return ret;
-    };
-    Object.defineProperty(bound, "domain", { value: this, configurable: true, writable: true });
-    return bound;
-  }
-}
-
-export function create() { return new Domain(); }
-export const createDomain = create;
-domainModule.Domain = Domain;
-domainModule.create = create;
-domainModule.createDomain = create;
-export { stack as _stack };
-
-// Uncaught exceptions inside an active domain go to its 'error' event.
-process.addUncaughtExceptionCaptureCallback((er) => {
-  const d = domainModule.active;
-  if (!d) return false;
-  return d._errorHandler(er);
-});
-
-// Callbacks scheduled while a domain is active run inside it.
-function wrapScheduler(owner, name, cbIndex) {
-  const original = owner[name];
-  if (typeof original !== "function") return;
-  owner[name] = function (...args) {
-    const d = domainModule.active;
-    if (d && typeof args[cbIndex] === "function") args[cbIndex] = d.bind(args[cbIndex]);
-    return original.apply(this, args);
-  };
-}
-wrapScheduler(globalThis, "setTimeout", 0);
-wrapScheduler(globalThis, "setInterval", 0);
-wrapScheduler(globalThis, "setImmediate", 0);
-wrapScheduler(process, "nextTick", 0);
-
-// Emitters created inside a domain belong to it; an unhandled 'error'
-// on an emitter with a domain goes to the domain.
-const originalEmit = EventEmitter.prototype.emit;
-EventEmitter.prototype.emit = function emit(type, ...args) {
-  const d = this.domain;
-  if (type === "error" && d && d !== this && this.listenerCount("error") === 0) {
-    const er = args[0];
-    decorate(er, d, false);
-    if (er && typeof er === "object") er.domainEmitter = this;
-    d.emit("error", er);
-    return false;
-  }
-  return originalEmit.call(this, type, ...args);
-};
-EventEmitter.usingDomains = true;
-// As in Node's lib/domain.js: every emitter gets a domain slot, set to
-// the active domain when it is created inside one.
-const eventInit = EventEmitter.init;
-EventEmitter.init = function init(opts) {
-  Object.defineProperty(this, "domain", { configurable: true, enumerable: false, value: null, writable: true });
-  if (domainModule.active && !(this instanceof Domain)) this.domain = domainModule.active;
-  return eventInit.call(this, opts);
-};
-
-export default domainModule;
-Object.defineProperty(domainModule, "active", {
-  get() { return process.domain === undefined ? null : process.domain; },
-  set(v) { process.domain = v; },
-  enumerable: true,
-  configurable: true,
-});
-export const active = null;
-`
+// domainShim is node:domain (domain.js).
+//
+//go:embed domain.js
+var domainShim string
 
 // clusterShim: the primary side of node:cluster. Workers are real child
 // processes (child_process.fork with NODE_UNIQUE_ID set), but servers are

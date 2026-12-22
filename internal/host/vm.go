@@ -3,6 +3,8 @@ package host
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/nooga/paserati/pkg/builtins"
@@ -330,6 +332,12 @@ func vmCreateContext(p *driver.Paserati, vmInstance *vm.VM, sandbox vm.Value) (v
 		return vm.Undefined, fmt.Errorf("vm.createContext: contextObject must be an object, undefined, or null")
 	}
 
+	// A realm starts as a copy of the main one's global slot layout, and
+	// code is compiled against the compiler's slots: give each sandbox name
+	// its slot first, or DefineGlobal picks one the compiled code does not
+	// read ("x is not defined" for a name the sandbox has).
+	reserveGlobalSlots(p, sandboxObj.OwnPropertyNames())
+
 	realm := vmInstance.CreateRealm()
 	if err := p.InitializeRealmBuiltins(realm, builtins.GetStandardInitializers()); err != nil {
 		return vm.Undefined, fmt.Errorf("vm.createContext: %w", err)
@@ -346,6 +354,32 @@ func vmCreateContext(p *driver.Paserati, vmInstance *vm.VM, sandbox vm.Value) (v
 	vmContextMu.Unlock()
 
 	return vm.NewValueFromPlainObject(sandboxObj), nil
+}
+
+// reserveGlobalSlots has the compiler assign a global slot to every name
+// that is an identifier, by compiling a reference to each that never runs.
+func reserveGlobalSlots(p *driver.Paserati, names []string) {
+	var src strings.Builder
+	for _, name := range names {
+		if identifierName.MatchString(name) && !reservedWords[name] {
+			src.WriteString(name + ";")
+		}
+	}
+	if src.Len() > 0 {
+		_, _ = p.IndirectEvalCode("if (false) {" + src.String() + "}")
+	}
+}
+
+var identifierName = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{Nd}_$]*$`)
+
+var reservedWords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields("await break case catch class const continue debugger default delete do else " +
+		"enum export extends false finally for function if import in instanceof new null return super switch this " +
+		"throw true try typeof var void while with yield let static implements interface package private protected public") {
+		reservedWords[w] = true
+	}
 }
 
 func vmRunInRealm(p *driver.Paserati, vmInstance *vm.VM, realm *vm.Realm, code string) (vm.Value, error) {
