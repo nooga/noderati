@@ -38,9 +38,10 @@ import (
 // thread. A handle keeps the process alive (one external op) while it is
 // open and ref'd, exactly like a libuv handle; unref() drops that.
 //
-// tls.go reuses this handle wholesale: startTLS swaps the live conn for a
-// *tls.Conn in place (client or server side), which is how both
-// tls.connect() and tls.Server's accepted sockets are built.
+// tls.go layers a second handle of the same type on top of one of these, as
+// Node's TLSWrap sits on a TCPWrap: its conn is a *tls.Conn over the conn it
+// took from the handle below (takeOver). js_stream_conn.go gives a handle to
+// a stream that has none.
 
 const defaultNetHighWaterMark = 64 * 1024
 
@@ -58,21 +59,30 @@ type netHandle struct {
 	mu   sync.Mutex
 	cond *sync.Cond
 
-	conn    net.Conn
-	ready   bool // conn usable (false while dialing or during a TLS handshake)
-	reading bool
-	inRead  bool
-	closed  bool
-	started bool // reader/writer goroutines launched
-	writeQ  []netWriteReq
-	prefix  []byte // bytes read off the raw conn just before a TLS upgrade
+	conn   net.Conn
+	ready  bool // conn usable (false while dialing or during a TLS handshake)
+	failed bool // the TLS handshake failed: only a shutdown makes sense now
+	// failedQuietly: JS is about to close it, so nothing is to be reported
+	failedQuietly bool
+	reading       bool
+	inRead        bool
+	closed        bool
+	started       bool // reader/writer goroutines launched
+	writeQ        []netWriteReq
 	// undelivered holds chunks read but not yet handed to JS onread, in
-	// order; a TLS upgrade claims them (startTLS) so a ClientHello read
-	// just before it is not delivered as plain data afterwards
+	// order. The layer that takes the handle over claims them, so a
+	// ClientHello read just before is not delivered as plain data.
 	undelivered [][]byte
+	readErr     error  // the read error or EOF seen, for takeOver
 	readEnd     func() // tells JS of the EOF or error that follows them
 	deliveries  int    // calls of deliver that are scheduled
-	tlsState    *tlsHandleState
+
+	taken   bool          // a TLS layer reads the conn now (see takeOver)
+	child   *netHandle    // that layer
+	flushed chan struct{} // see flushOnCloseLocked
+	tls     *tlsLayer     // set if this handle is a TLS layer itself
+	js      *jsStreamConn // set if the bytes come from and go to a JS stream
+	gone    chan struct{} // closed by close()
 
 	refed    bool
 	active   bool
@@ -83,19 +93,22 @@ type netHandle struct {
 
 	bytesRead    atomic.Int64
 	bytesWritten atomic.Int64
-	interrupted  atomic.Bool // release() ended a Read
+	queuedBytes  atomic.Int64 // to write
+	interrupted  atomic.Bool  // release() ended a Read
 }
 
-var netHandleRegistry sync.Map // *vm.PlainObject -> *netHandle
+// netHandleRegistry holds the handles that have a socket of the system's, for
+// belongsToHandle: *vm.PlainObject -> *netHandle.
+var netHandleRegistry sync.Map
 
 // netAsyncIDSeq numbers socket handles for handle.getAsyncId().
 var netAsyncIDSeq atomic.Int64
 
 func newNetHandle(vmInst *vm.VM) *netHandle {
-	h := &netHandle{vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), refed: true}
+	h := &netHandle{vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), refed: true, gone: make(chan struct{})}
 	h.cond = sync.NewCond(&h.mu)
 	h.obj = buildNetHandleObject(h)
-	netHandleRegistry.Store(h.obj, h)
+	h.obj.SetInternalSlots(h)
 	atThreadEnd(vmInst, h, func() { h.close(vm.Undefined) })
 	return h
 }
@@ -104,19 +117,25 @@ func netHandleFromValue(v vm.Value) *netHandle {
 	if v.Type() != vm.TypeObject {
 		return nil
 	}
-	if h, ok := netHandleRegistry.Load(v.AsPlainObject()); ok {
-		return h.(*netHandle)
-	}
-	return nil
+	h, _ := v.AsPlainObject().InternalSlots().(*netHandle)
+	return h
 }
 
 // updateOpLocked keeps exactly one external op registered while the
 // handle is ref'd, not closed, and active the way a libuv stream is:
 // connecting (or mid TLS upgrade), reading, or with writes pending. A
-// paused socket with nothing to write does not keep the loop alive.
+// paused socket with nothing to write does not keep the loop alive, and nor
+// does waiting for a JS stream to do something: whatever that stream waits
+// for has to.
 func (h *netHandle) updateOpLocked() {
-	want := h.refed && h.active && !h.closed &&
-		(!h.ready || h.dialing || (h.reading && !h.readDone) || len(h.writeQ) > 0 || h.writing)
+	want := false
+	if h.refed && h.active && !h.closed {
+		readBlocked, writeBlocked := h.js.blocked()
+		want = h.dialing ||
+			(!h.ready && !h.failed && !readBlocked && !writeBlocked) ||
+			(h.reading && !h.readDone && !h.taken && !readBlocked) ||
+			((len(h.writeQ) > 0 || h.writing) && !writeBlocked)
+	}
 	if want == h.opHeld {
 		return
 	}
@@ -129,8 +148,17 @@ func (h *netHandle) updateOpLocked() {
 }
 
 // schedule runs fn on the VM thread in the I/O (macrotask) phase.
-func (h *netHandle) schedule(fn func()) {
-	scheduleIO(h.rt, fn)
+func (h *netHandle) schedule(fn func()) { scheduleNative(h.rt, fn) }
+
+// scheduleNative runs fn in the I/O phase, and then what it left for
+// process.nextTick, as every callback from native code does in Node: the next
+// one may be queued already, and a 'readable' for one chunk has to be out
+// before the next chunk comes.
+func scheduleNative(rt runtime.AsyncRuntime, fn func()) {
+	scheduleIO(rt, func() {
+		fn()
+		runTicks(rt)
+	})
 }
 
 // scheduleIO queues fn, from any goroutine, for the event loop's I/O phase.
@@ -161,12 +189,81 @@ func callJSCallback(vmInst *vm.VM, cb vm.Value, args ...vm.Value) {
 func (h *netHandle) attach(conn net.Conn) {
 	h.mu.Lock()
 	h.conn = conn
+	if !h.closed {
+		netHandleRegistry.Store(h.obj, h)
+	}
 	h.ready = true
 	h.active = true
 	h.updateOpLocked()
 	h.startLoopsLocked()
 	h.mu.Unlock()
 	h.cond.Broadcast()
+}
+
+// takeOver hands the read side of h to a layer above it: from now on h
+// neither reads its conn nor delivers to JS. awaitTaken gets the conn.
+func (h *netHandle) takeOver(child *netHandle) {
+	h.mu.Lock()
+	h.taken = true
+	h.child = child
+	conn, inRead := h.conn, h.inRead
+	h.updateOpLocked()
+	h.mu.Unlock()
+	if inRead {
+		_ = conn.SetReadDeadline(time.Unix(1, 0)) // interrupts the Read
+	}
+	h.cond.Broadcast()
+}
+
+// awaitTaken waits until a handle that was taken over is connected and what
+// it still had to write is out. It returns its conn, which first replays the
+// bytes read but not consumed.
+func (h *netHandle) awaitTaken() (*tlsTransport, error) {
+	h.mu.Lock()
+	for !h.closed && (!h.ready || h.inRead || len(h.writeQ) > 0 || h.writing) {
+		h.cond.Wait()
+	}
+	if h.closed {
+		h.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	t := &tlsTransport{Conn: h.conn, readErr: h.readErr}
+	for _, c := range h.undelivered {
+		t.prefix = append(t.prefix, c...)
+	}
+	h.undelivered, h.readEnd = nil, nil
+	h.mu.Unlock()
+	_ = t.Conn.SetReadDeadline(time.Time{})
+	return t, nil
+}
+
+// setRef refs or unrefs a handle and every layer above and below it.
+func (h *netHandle) setRef(on bool) {
+	if h.tls != nil && h.tls.parent != nil {
+		h.tls.parent.setRef(on)
+		return
+	}
+	h.setRefUp(on)
+}
+
+func (h *netHandle) setRefUp(on bool) {
+	h.mu.Lock()
+	h.refed = on
+	h.updateOpLocked()
+	child := h.child
+	h.mu.Unlock()
+	if child != nil {
+		child.setRefUp(on)
+	}
+}
+
+// socket is the handle at the bottom, the one with the OS socket if there is
+// one.
+func (h *netHandle) socket() *netHandle {
+	for h.tls != nil && h.tls.parent != nil {
+		h = h.tls.parent
+	}
+	return h
 }
 
 func (h *netHandle) startLoopsLocked() {
@@ -197,10 +294,10 @@ func (h *netHandle) readLoop() {
 		// Read ahead of JS only so far (like a kernel receive buffer):
 		// otherwise a peer in this same process that never yields to the
 		// loop gets an unbounded queue instead of back-pressure.
-		for !h.closed && (!h.reading || !h.ready || h.undeliveredBytes() >= netReadAheadLimit) {
+		for !h.closed && !h.taken && !h.failed && (!h.reading || !h.ready || h.undeliveredBytes() >= netReadAheadLimit) {
 			h.cond.Wait()
 		}
-		if h.closed {
+		if h.closed || h.taken || h.failed {
 			h.mu.Unlock()
 			return
 		}
@@ -212,46 +309,60 @@ func (h *netHandle) readLoop() {
 
 		h.mu.Lock()
 		h.inRead = false
-		closed := h.closed
-		upgrading := !h.ready
-		if upgrading && n > 0 {
-			h.prefix = append(h.prefix, buf[:n]...)
-		} else if n > 0 {
-			// before startTLS can see that the Read is over
+		done := h.closed || h.taken
+		if n > 0 {
+			// before awaitTaken can see that the Read is over
 			h.addUndeliveredLocked(buf[:n])
 			h.deliverLaterLocked()
 		}
+		if h.taken && err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+			h.readErr = err
+		}
 		h.mu.Unlock()
 		h.cond.Broadcast()
-		if closed {
+		if done {
 			return
 		}
 		if err != nil && isTimeoutErr(err) && h.interrupted.Swap(false) {
 			continue
 		}
-		if upgrading {
-			// startTLS interrupted this Read (via a past read deadline)
-			// to take the raw conn over; go back to waiting.
-			continue
-		}
 		if err != nil {
-			var info *netErrorInfo
-			if !errors.Is(err, io.EOF) {
-				info = netErrInfo(err, "read")
-			}
 			h.mu.Lock()
-			h.readEnd = func() {
-				if info != nil {
-					h.callJS("onread", vm.Undefined, info.toValue(h.vmInst))
-				} else {
-					h.callJS("onread", vm.Null)
-				}
-			}
+			h.readErr = err
+			h.readEnd = h.endOfRead(err)
 			h.deliverLaterLocked()
+			h.inputEndedLocked()
 			h.mu.Unlock()
 			return
 		}
 	}
+}
+
+// inputEndedLocked tells JS that the stream under a TLS layer has given all
+// it had, and that what came of it has been delivered.
+func (h *netHandle) inputEndedLocked() {
+	if h.js != nil {
+		h.schedule(func() { h.callJS("oninputend") })
+	}
+}
+
+// endOfRead returns the call that tells JS of a read error or EOF. As in
+// Node, a TLS connection that ends without close_notify just ends.
+func (h *netHandle) endOfRead(err error) func() {
+	if errors.Is(err, io.EOF) || (h.tls != nil && errors.Is(err, io.ErrUnexpectedEOF)) {
+		return func() { h.callJS("onread", vm.Null) }
+	}
+	if h.tls != nil {
+		if errors.Is(err, net.ErrClosed) {
+			// The socket below was destroyed; its 'close' says so.
+			return func() {}
+		}
+		if info := tlsProtocolError(err, h.tls.isServer); info != nil {
+			return func() { h.callJS("onerror", info.toValue(h.vmInst)) }
+		}
+	}
+	info := netErrInfo(err, "read")
+	return func() { h.callJS("onread", vm.Undefined, info.toValue(h.vmInst)) }
 }
 
 // netChunkSize is the most JS gets at once, as in libuv.
@@ -263,7 +374,7 @@ const netChunkSize = 64 * 1024
 // pauses after each chunk would take forever otherwise. TLS records stay
 // apart, as in Node.
 func (h *netHandle) addUndeliveredLocked(data []byte) {
-	if i := len(h.undelivered) - 1; i >= 0 && h.tlsState == nil && len(h.undelivered[i])+len(data) <= netChunkSize {
+	if i := len(h.undelivered) - 1; i >= 0 && h.tls == nil && len(h.undelivered[i])+len(data) <= netChunkSize {
 		h.undelivered[i] = append(h.undelivered[i], data...)
 		return
 	}
@@ -275,7 +386,7 @@ func (h *netHandle) addUndeliveredLocked(data []byte) {
 // deliverLaterLocked sees to it that a delivery is scheduled for every chunk,
 // and for the end, if JS is reading. After readStop they wait for readStart.
 func (h *netHandle) deliverLaterLocked() {
-	if h.closed || !h.reading {
+	if h.closed || h.taken || !h.reading {
 		return
 	}
 	n := len(h.undelivered)
@@ -290,7 +401,7 @@ func (h *netHandle) deliverLaterLocked() {
 func (h *netHandle) deliver() {
 	h.mu.Lock()
 	h.deliveries--
-	if h.closed || !h.reading {
+	if h.closed || h.taken || !h.reading {
 		h.mu.Unlock()
 		return
 	}
@@ -303,7 +414,7 @@ func (h *netHandle) deliver() {
 		h.callJS("onread", wrapBuffer(h.vmInst, chunk))
 		return
 	}
-	end := h.readEnd // nil if there is nothing left, see startTLS
+	end := h.readEnd // nil if there is nothing left
 	if end != nil {
 		h.readEnd = nil
 		h.readDone = true
@@ -338,62 +449,151 @@ func (h *netHandle) isClosed() bool {
 func (h *netHandle) writeLoop() {
 	for {
 		h.mu.Lock()
-		for !h.closed && (len(h.writeQ) == 0 || !h.ready) {
+		for !h.closed && (len(h.writeQ) == 0 || (!h.ready && (!h.failed || h.failedQuietly))) {
 			h.cond.Wait()
 		}
 		if h.closed {
 			pending := h.writeQ
 			h.writeQ = nil
+			conn, flushed := h.conn, h.flushed
 			h.mu.Unlock()
+			var err error
 			for _, req := range pending {
-				if req.cb.IsCallable() {
-					cb := req.cb
-					h.schedule(func() { callJSCallback(h.vmInst, cb, vm.Null) })
+				if flushed == nil {
+					err = syscall.ECANCELED
+				} else if err == nil && len(req.data) > 0 {
+					_, err = conn.Write(req.data)
 				}
+				h.writeDone(req, err, nil)
+			}
+			if flushed != nil {
+				close(flushed)
 			}
 			return
 		}
 		req := h.writeQ[0]
 		h.writeQ = h.writeQ[1:]
 		h.writing = true
-		conn := h.conn
+		conn, failed := h.conn, h.failed
 		h.mu.Unlock()
 
 		var err error
-		if len(req.data) > 0 {
+		if len(req.data) > 0 && failed {
+			err = syscall.ECANCELED
+		} else if len(req.data) > 0 {
 			var n int
 			n, err = conn.Write(req.data)
 			h.bytesWritten.Add(int64(n))
 		}
+		var place *netCallback
 		if err == nil && req.shutdown {
-			if cw, ok := conn.(interface{ CloseWrite() error }); ok {
-				err = cw.CloseWrite()
-			}
+			place = h.reserve()
+			err = closeWrite(conn)
 		}
-		if req.cb.IsCallable() {
-			cb := req.cb
-			var info *netErrorInfo
-			if err != nil && !h.isClosed() {
-				syscallName := "write"
-				if req.shutdown && len(req.data) == 0 {
-					syscallName = "shutdown"
-				}
-				info = netErrInfo(err, syscallName)
-			}
-			h.schedule(func() {
-				if info != nil {
-					callJSCallback(h.vmInst, cb, info.toValue(h.vmInst))
-				} else {
-					callJSCallback(h.vmInst, cb, vm.Null)
-				}
-			})
+		if h.isClosed() {
+			err = nil
 		}
+		h.writeDone(req, err, place)
 		// drop the op only after the callback is queued, so the loop
 		// stays alive to run it
 		h.mu.Lock()
 		h.writing = false
 		h.updateOpLocked()
 		h.mu.Unlock()
+	}
+}
+
+// netCallback is a place in the queue of callbacks that is taken before it is
+// known what to call.
+type netCallback struct {
+	h      *netHandle
+	mu     sync.Mutex
+	fn     func()
+	passed bool // its turn came before fn was set
+}
+
+// reserve takes a place for the callback of something that a peer in this
+// same process may react to before we know that it is done.
+func (h *netHandle) reserve() *netCallback {
+	c := &netCallback{h: h}
+	h.schedule(func() {
+		c.mu.Lock()
+		fn := c.fn
+		c.passed = true
+		c.mu.Unlock()
+		if fn != nil {
+			fn()
+		}
+	})
+	return c
+}
+
+func (c *netCallback) set(fn func()) {
+	c.mu.Lock()
+	passed := c.passed
+	c.fn = fn
+	c.mu.Unlock()
+	if passed {
+		c.h.schedule(fn)
+	}
+}
+
+// writeDone queues the callback of a write, in place if that is not nil.
+func (h *netHandle) writeDone(req netWriteReq, err error, place *netCallback) {
+	h.queuedBytes.Add(-int64(len(req.data)))
+	if !req.cb.IsCallable() {
+		return
+	}
+	var info *netErrorInfo
+	if err != nil {
+		name := "write"
+		if req.shutdown && len(req.data) == 0 {
+			name = "shutdown"
+		}
+		info = netErrInfo(err, name)
+	}
+	fn := func() {
+		if info != nil {
+			callJSCallback(h.vmInst, req.cb, info.toValue(h.vmInst))
+		} else {
+			callJSCallback(h.vmInst, req.cb, vm.Null)
+		}
+	}
+	if place != nil {
+		place.set(fn)
+	} else {
+		h.schedule(fn)
+	}
+}
+
+// flushOnCloseLocked lets a TLS layer that is destroyed with writes pending
+// write what the socket takes at once. libuv tries every write when it is
+// made, so in Node these bytes are with the kernel already. The handle below
+// waits for it (awaitFlushed) before it closes.
+func (h *netHandle) flushOnCloseLocked() {
+	if h.tls == nil || h.js != nil || !h.ready || h.failed || (len(h.writeQ) == 0 && !h.writing) {
+		return
+	}
+	h.flushed = make(chan struct{})
+	if c := h.tls.parent.socketConn(); c != nil {
+		_ = c.SetWriteDeadline(time.Now().Add(closeFlushTime))
+	}
+}
+
+const closeFlushTime = 50 * time.Millisecond
+
+func (h *netHandle) awaitFlushed() {
+	h.mu.Lock()
+	c := h.child
+	h.mu.Unlock()
+	for c != nil {
+		c.mu.Lock()
+		flushed, next := c.flushed, c.child
+		c.mu.Unlock()
+		if flushed != nil {
+			<-flushed
+		}
+		c = next
 	}
 }
 
@@ -407,6 +607,7 @@ func (h *netHandle) enqueue(req netWriteReq) {
 		}
 		return
 	}
+	h.queuedBytes.Add(int64(len(req.data)))
 	h.writeQ = append(h.writeQ, req)
 	h.updateOpLocked()
 	h.mu.Unlock()
@@ -422,19 +623,28 @@ func (h *netHandle) close(cb vm.Value) {
 		}
 		return
 	}
+	h.flushOnCloseLocked()
+	if h.tls != nil {
+		h.setHandshakeTimeout(0)
+	}
 	h.closed = true
+	close(h.gone)
 	conn := h.conn
 	h.mu.Unlock()
 	h.cond.Broadcast()
-	if conn != nil {
+	// A TLS layer only stops: tls.Conn.Close would send close_notify, which
+	// destroy() does not in Node, and can block. JS closes the handle below.
+	if conn != nil && h.tls == nil {
+		h.awaitFlushed()
 		_ = conn.Close()
 	}
 	// Like uv_close, closing always completes in the I/O phase, callback
 	// or not, so the loop stays alive for that turn (a 'beforeExit'
-	// listener that closed a handle gets another 'beforeExit').
+	// listener that closed a handle gets another 'beforeExit'). It comes after
+	// the setImmediate callbacks that are due, as libuv's closing phase does.
 	h.schedule(func() {
 		if cb.IsCallable() {
-			callJSCallback(h.vmInst, cb)
+			h.schedule(func() { callJSCallback(h.vmInst, cb) })
 		}
 	})
 	h.mu.Lock()
@@ -499,6 +709,7 @@ type netErrorInfo struct {
 	errno   int
 	syscall string
 	message string
+	reason  string // OpenSSL's words for a TLS error
 }
 
 func (e *netErrorInfo) toValue(vmInst *vm.VM) vm.Value {
@@ -508,6 +719,9 @@ func (e *netErrorInfo) toValue(vmInst *vm.VM) vm.Value {
 	o.SetOwn("syscall", vm.NewString(e.syscall))
 	if e.message != "" {
 		o.SetOwn("message", vm.NewString(e.message))
+	}
+	if e.reason != "" {
+		o.SetOwn("reason", vm.NewString(e.reason))
 	}
 	return vm.NewValueFromPlainObject(o)
 }
@@ -635,10 +849,7 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 	})
 	// reset closes with SO_LINGER 0 so the peer sees ECONNRESET.
 	fn("reset", 1, func(args []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		conn := h.conn
-		h.mu.Unlock()
-		if tc, ok := rawConnOf(conn).(*net.TCPConn); ok {
+		if tc, ok := h.socketConn().(*net.TCPConn); ok {
 			_ = tc.SetLinger(0)
 		}
 		h.close(arg(args, 0))
@@ -652,6 +863,7 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 			o = opts.AsPlainObject()
 		}
 		timeout := time.Duration(getIntOpt(o, "timeout", 0)) * time.Millisecond
+		h := h.socket()
 		if path := getStrOpt(o, "path", ""); path != "" {
 			h.connect("unix", path, "", 0, timeout, cb)
 			return vm.Undefined, nil
@@ -662,19 +874,13 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		return vm.Undefined, nil
 	})
 	fn("setNoDelay", 1, func(args []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		conn := h.conn
-		h.mu.Unlock()
-		if tc, ok := rawConnOf(conn).(*net.TCPConn); ok {
+		if tc, ok := h.socketConn().(*net.TCPConn); ok {
 			_ = tc.SetNoDelay(arg(args, 0).IsTruthy())
 		}
 		return vm.Undefined, nil
 	})
 	fn("setKeepAlive", 2, func(args []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		conn := h.conn
-		h.mu.Unlock()
-		if tc, ok := rawConnOf(conn).(*net.TCPConn); ok {
+		if tc, ok := h.socketConn().(*net.TCPConn); ok {
 			on := arg(args, 0).IsTruthy()
 			_ = tc.SetKeepAlive(on)
 			if d := arg(args, 1); on && d.IsNumber() && d.ToFloat() > 0 {
@@ -684,18 +890,14 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		return vm.Undefined, nil
 	})
 	fn("getsockname", 0, func(_ []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		conn := h.conn
-		h.mu.Unlock()
+		conn := h.socketConn()
 		if conn == nil {
 			return vm.Undefined, nil
 		}
 		return sockAddrValue(vmInst, conn.LocalAddr()), nil
 	})
 	fn("getpeername", 0, func(_ []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		conn := h.conn
-		h.mu.Unlock()
+		conn := h.socketConn()
 		if conn == nil {
 			return vm.Undefined, nil
 		}
@@ -708,21 +910,24 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		return vm.NumberValue(float64(h.bytesWritten.Load())), nil
 	})
 	asyncID := netAsyncIDSeq.Add(1)
+	fn("fileno", 0, func(_ []vm.Value) (vm.Value, error) {
+		fd := -1
+		if sc, ok := h.socketConn().(syscall.Conn); ok {
+			if raw, err := sc.SyscallConn(); err == nil {
+				_ = raw.Control(func(f uintptr) { fd = int(f) })
+			}
+		}
+		return vm.NumberValue(float64(fd)), nil
+	})
 	fn("getAsyncId", 0, func(_ []vm.Value) (vm.Value, error) {
 		return vm.NumberValue(float64(asyncID)), nil
 	})
 	fn("ref", 0, func(_ []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		h.refed = true
-		h.updateOpLocked()
-		h.mu.Unlock()
+		h.setRef(true)
 		return vm.Undefined, nil
 	})
 	fn("unref", 0, func(_ []vm.Value) (vm.Value, error) {
-		h.mu.Lock()
-		h.refed = false
-		h.updateOpLocked()
-		h.mu.Unlock()
+		h.setRef(false)
 		return vm.Undefined, nil
 	})
 	fn("hasRef", 0, func(_ []vm.Value) (vm.Value, error) {
@@ -730,40 +935,31 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		defer h.mu.Unlock()
 		return vm.BooleanValue(h.refed), nil
 	})
-	installTLSHandleMethods(h, obj, fn, arg)
 	return obj
 }
 
-// rawConnOf unwraps a *tls.Conn to the TCP/Unix conn underneath it, so
-// socket options still reach the real OS socket.
-func rawConnOf(conn net.Conn) net.Conn {
+// socketConn is the conn of the handle at the bottom, for socket options and
+// addresses. It is nil before the handle is connected.
+func (h *netHandle) socketConn() net.Conn {
+	b := h.socket()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.conn
+}
+
+// closeWrite ends the write side of a conn and of every conn under it: a TLS
+// layer sends close_notify, then the socket a FIN, as Node's TLSWrap does.
+func closeWrite(conn net.Conn) error {
 	if tc, ok := conn.(*tls.Conn); ok {
-		return tc.NetConn()
+		// As in Node it does not matter if the peer cannot get close_notify
+		// any more, or if there was no handshake to end.
+		_ = tc.CloseWrite()
+		return closeWrite(tc.NetConn())
 	}
-	if pc, ok := conn.(*prefixConn); ok {
-		return rawConnOf(pc.Conn)
+	if t, ok := conn.(*tlsTransport); ok {
+		return closeWrite(t.Conn)
 	}
-	return conn
-}
-
-// prefixConn replays bytes that were already read off the raw conn before
-// a TLS upgrade took it over.
-type prefixConn struct {
-	net.Conn
-	prefix []byte
-}
-
-func (c *prefixConn) Read(p []byte) (int, error) {
-	if len(c.prefix) > 0 {
-		n := copy(p, c.prefix)
-		c.prefix = c.prefix[n:]
-		return n, nil
-	}
-	return c.Conn.Read(p)
-}
-
-func (c *prefixConn) CloseWrite() error {
-	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+	if cw, ok := conn.(interface{ CloseWrite() error }); ok {
 		return cw.CloseWrite()
 	}
 	return nil
@@ -811,7 +1007,7 @@ func (s *netServerHandle) acceptLoop() {
 				continue
 			}
 			info := netErrInfo(err, "accept")
-			scheduleIO(s.rt, func() {
+			scheduleNative(s.rt, func() {
 				if fn, ok := s.obj.Get("onerror"); ok && fn.IsCallable() {
 					callJSCallback(s.vmInst, fn, info.toValue(s.vmInst))
 				}
@@ -819,7 +1015,7 @@ func (s *netServerHandle) acceptLoop() {
 			time.Sleep(10 * time.Millisecond)
 			continue
 		}
-		scheduleIO(s.rt, func() {
+		scheduleNative(s.rt, func() {
 			s.mu.Lock()
 			closed := s.closed
 			s.mu.Unlock()
@@ -918,7 +1114,7 @@ func newNetServerHandle(vmInst *vm.VM, ln net.Listener) vm.Value {
 		// Like uv_close: the close completes in the I/O phase whether or
 		// not there is a callback, keeping the loop alive for that turn.
 		cb := argAt(args, 0)
-		scheduleIO(s.rt, func() {
+		scheduleNative(s.rt, func() {
 			if cb.IsCallable() {
 				callJSCallback(vmInst, cb)
 			}

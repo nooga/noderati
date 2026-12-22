@@ -248,6 +248,8 @@ const kBytesRead = Symbol("kBytesRead");
 const kBytesWritten = Symbol("kBytesWritten");
 const kOwner = Symbol("owner");
 const kAttempt = Symbol("attempt");
+// A TLS socket's own handle stays when another address is tried.
+const kReinitializeHandle = Symbol("kReinitializeHandle");
 
 function armTimer(s) {
   if (s[kTimeout]) clearTimeout(s[kTimeout]);
@@ -318,6 +320,7 @@ class Socket extends DuplexBase {
     options.emitClose = false;
     options.autoDestroy = true;
     options.decodeStrings = false;
+    if (options.signal) validateAbortSignal(options.signal, "options.signal");
     super(options);
     this.connecting = false;
     this._hadError = false;
@@ -358,13 +361,6 @@ class Socket extends DuplexBase {
       } else if (!options.manualStart) {
         this.read(0);
       }
-    }
-    if (options.signal) {
-      validateAbortSignal(options.signal, "options.signal");
-      const signal = options.signal;
-      const onAbort = () => this.destroy(abortError(signal));
-      if (signal.aborted) process.nextTick(onAbort);
-      else signal.addEventListener("abort", onAbort, { once: true });
     }
   }
 
@@ -515,7 +511,7 @@ class Socket extends DuplexBase {
 
   _destroy(exception, cb) {
     this.connecting = false;
-    for (let s = this; s !== null; s = s._parent) {
+    for (let s = this; s; s = s._parent) {
       if (s[kTimeout]) { clearTimeout(s[kTimeout]); s[kTimeout] = null; }
     }
     if (this[kAttempt]) { this[kAttempt].abort(); this[kAttempt] = null; }
@@ -820,7 +816,15 @@ function internalConnectMultiple(context, canceled) {
     self._handle = binding.newHandle();
     initSocketHandle(self);
   }
-  const handle = self._handle;
+  // the handle that connects: a TLS layer's is below its own
+  const layered = self[kReinitializeHandle] !== undefined;
+  if (layered && !self._handle._parent) self[kReinitializeHandle](binding.newHandle());
+  const handle = layered ? self._handle._parent : self._handle;
+  const discard = () => {
+    handle.close();
+    if (layered) self._handle._parent = null;
+    else self._handle = null;
+  };
   let done = false;
   let timer = null;
   const attempt = {
@@ -835,8 +839,7 @@ function internalConnectMultiple(context, canceled) {
       if (done) return;
       done = true;
       self.emit("connectionAttemptTimeout", address, port, family);
-      handle.close();
-      self._handle = null;
+      discard();
       internalConnectMultiple(context, true);
     }, context.timeout);
     if (timer && timer.unref) timer.unref();
@@ -851,8 +854,7 @@ function internalConnectMultiple(context, canceled) {
       const ex = exceptionWithHostPort(err, "connect", address, port);
       context.errors.push(ex);
       self.emit("connectionAttemptFailed", address, port, family, ex);
-      handle.close();
-      self._handle = null;
+      discard();
       internalConnectMultiple(context);
       return;
     }
@@ -1390,7 +1392,7 @@ Server = callableClass(Server);
 globalThis.__noderatiNetInternals = {
   errnoException, exceptionWithHostPort, uvExceptionWithHostPort, makeErr, validatePort, ERR_INVALID_ARG_TYPE,
   ERR_INVALID_ARG_VALUE, validateString, validateFunction, validateBoolean, validateNumber, validateInt32,
-  validateAbortSignal, abortError, kOwner, normalizedArgsSymbol, normalizeArgs, onconnection, describe,
+  validateAbortSignal, abortError, kOwner, kReinitializeHandle, newHandle: () => binding.newHandle(), normalizedArgsSymbol, normalizeArgs, onconnection, describe,
   // wraps a Go-attached handle (an HTTP upgrade's hijacked conn) as a Socket
   wrapHandle: (handle) => new Socket({ handle, readable: true, writable: true }),
 };

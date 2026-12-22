@@ -45,3 +45,6 @@ func tryWriteRaw(conn net.Conn, data []byte) (int, error, bool) {
 	}
 	return n, nil, true
 }
+
+// readFD is read(2).
+func readFD(fd uintptr, buf []byte) (int, error) { return syscall.Read(int(fd), buf) }

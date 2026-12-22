@@ -8,6 +8,7 @@ package host
 
 import (
 	"github.com/nooga/paserati/pkg/driver"
+	"github.com/nooga/paserati/pkg/runtime"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -28,22 +29,29 @@ func installHTTP1Natives(p *driver.Paserati) {
 	// Node does when a native callback (MakeCallback) returns to the
 	// event loop. A consumed parser calls it after each parser callback.
 	o.SetOwn("processTicks", vm.NewNativeFunction(0, false, "processTicks", func(args []vm.Value) (vm.Value, error) {
-		rt := vmInst.GetAsyncRuntime()
-		if rt == nil {
-			return vm.Undefined, nil
-		}
-		for i := 0; i < 10000; i++ {
-			ticks := rt.RunNextTicks()
-			micro := rt.RunUntilIdle()
-			if !ticks && !micro {
-				break
-			}
+		if rt := vmInst.GetAsyncRuntime(); rt != nil {
+			runTicks(rt)
 		}
 		return vm.Undefined, nil
 	}))
 	o.SetOwn("methods", strArray(h1HTTPMethods))
 	o.SetOwn("allMethods", strArray(h1AllMethods))
 	gt.AsPlainObject().SetOwn("__noderatiHttp1Binding", vm.NewValueFromPlainObject(o))
+}
+
+// runTicks empties the process.nextTick queue, with what is added to it on the
+// way, then runs the promise jobs, and so on until nothing is left. The limits
+// are for programs that never stop adding.
+func runTicks(rt runtime.AsyncRuntime) {
+	for i := 0; i < 10000; i++ {
+		ticks := false
+		for n := 0; n < 10000 && rt.RunNextTicks(); n++ {
+			ticks = true
+		}
+		if !rt.RunUntilIdle() && !ticks {
+			return
+		}
+	}
 }
 
 func newH1ParserObject(vmInst *vm.VM) *vm.PlainObject {

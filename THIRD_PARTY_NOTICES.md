@@ -25,6 +25,10 @@ Files derived from Node.js:
 - `internal/host/ipc.js` and `internal/host/cluster.js`: written for noderati,
   but follow the protocol and structure of `lib/internal/child_process.js`,
   `lib/internal/child_process/serialization.js` and `lib/internal/cluster/`.
+- `internal/host/tls.js`: follows `lib/tls.js`, `lib/internal/tls/common.js`,
+  `secure-context.js` and `wrap.js`. The native half under it (`tls*.go`) is
+  noderati's own code.
+- `internal/host/net_shim.go`: follows `lib/net.js`.
 
 Licence text, from Node.js's `LICENSE` file:
 

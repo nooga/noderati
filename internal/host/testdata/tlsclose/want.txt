@@ -1,0 +1,81 @@
+== client end, server idle
+ S: S end, S finish, S close false
+ C: C finish, C end, C close false
+ server closed
+== client end, server flowing
+ S: S end, S finish, S close false
+ C: C finish, C end, C close false
+ server closed
+== server end, client idle
+ S: S finish, S end, S close false
+ C: C end, C finish, C close false
+ server closed
+== server end, client flowing
+ S: S finish, S end, S close false
+ C: C end, C finish, C close false
+ server closed
+== client destroy
+ S: S end, S finish, S close false
+ C: C close false
+ server closed
+== server destroy
+ S: S close false
+ C: C end, C finish, C close false
+ server closed
+== client end with data, server echo
+ S: S end, S finish, S close false
+ C: C finish, C data hi, C end, C close false
+ server closed
+== server allowHalfOpen, answers after end
+ S: S end, S finish, S close false
+ C: C finish, C data late, C end, C close false
+ server closed
+== client allowHalfOpen
+ S: S finish, S end, S close false
+ C: C data bye, C end, C finish, C close false
+ server closed
+== server paused with unread data
+ S: S end, S finish, S close false
+ C: C finish, C end, C close false
+ server closed
+== destroySoon
+ S: S data 3, S end, S finish, S close false
+ C: C finish, C close false
+ server closed
+== raw end without close_notify
+ S: S end, S finish, S close false
+ C: C end, C finish, C close false
+ R: R finish, R close false
+== raw destroy without close_notify
+ S: S end, S finish, S close false
+ C: C close false
+ R: R close false
+== raw resetAndDestroy without close_notify
+ S: S error ECONNRESET, S close true
+ C: C close false
+ R: R close false
+== duplex
+ S: S data over duplex, S end
+ C: C finish
+ A: A end
+ B: B finish
+== https keepAlive false
+ hello /0, hello /1, hello /2
+ 3 opened, 3 closed
+ then 3 closed
+== https keepAlive true
+ hello /0, hello /1, hello /2
+ 1 opened, 0 closed
+ then 1 closed
+== TLSv1.2 unknown issuer
+ C error DEPTH_ZERO_SELF_SIGNED_CERT false, S secure
+== TLSv1.2 wrong name
+ C error ERR_TLS_CERT_ALTNAME_INVALID false, S secure
+== TLSv1.2 checkServerIdentity
+ C error no false, S secure
+== TLSv1.3 unknown issuer
+ C error DEPTH_ZERO_SELF_SIGNED_CERT false, S tlsClientError ECONNRESET
+== TLSv1.3 wrong name
+ C error ERR_TLS_CERT_ALTNAME_INVALID false, S tlsClientError ECONNRESET
+== TLSv1.3 checkServerIdentity
+ C error no false, S tlsClientError ECONNRESET
