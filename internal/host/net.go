@@ -69,12 +69,14 @@ type netHandle struct {
 	// order; a TLS upgrade claims them (startTLS) so a ClientHello read
 	// just before it is not delivered as plain data afterwards
 	undelivered [][]byte
+	readEnd     func() // tells JS of the EOF or error that follows them
+	deliveries  int    // calls of deliver that are scheduled
 	tlsState    *tlsHandleState
 
 	refed    bool
 	active   bool
 	opHeld   bool
-	readDone bool // the read side hit EOF or an error
+	readDone bool // JS was told of the EOF or error
 	dialing  bool // connect() until its callback is queued
 	writing  bool // a write or shutdown is in flight
 
@@ -220,7 +222,7 @@ func (h *netHandle) undeliveredBytes() int {
 }
 
 func (h *netHandle) readLoop() {
-	buf := make([]byte, 64*1024)
+	buf := make([]byte, netChunkSize)
 	for {
 		h.mu.Lock()
 		// Read ahead of JS only so far (like a kernel receive buffer):
@@ -245,6 +247,10 @@ func (h *netHandle) readLoop() {
 		upgrading := !h.ready
 		if upgrading && n > 0 {
 			h.prefix = append(h.prefix, buf[:n]...)
+		} else if n > 0 {
+			// before startTLS can see that the Read is over
+			h.addUndeliveredLocked(buf[:n])
+			h.deliverLaterLocked()
 		}
 		h.mu.Unlock()
 		h.cond.Broadcast()
@@ -256,53 +262,84 @@ func (h *netHandle) readLoop() {
 			// to take the raw conn over; go back to waiting.
 			continue
 		}
-		if n > 0 {
-			h.bytesRead.Add(int64(n))
-			chunk := make([]byte, n)
-			copy(chunk, buf[:n])
-			h.mu.Lock()
-			h.undelivered = append(h.undelivered, chunk)
-			h.mu.Unlock()
-			h.schedule(func() {
-				h.mu.Lock()
-				if len(h.undelivered) == 0 {
-					// claimed by a TLS upgrade in the meantime
-					h.mu.Unlock()
-					return
-				}
-				chunk := h.undelivered[0]
-				h.undelivered = h.undelivered[1:]
-				closed := h.closed
-				h.mu.Unlock()
-				h.cond.Broadcast() // room to read ahead again
-				if closed {
-					return
-				}
-				h.callJS("onread", wrapBuffer(h.vmInst, chunk))
-			})
-		}
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				h.schedule(func() {
-					if !h.isClosed() {
-						h.callJS("onread", vm.Null)
-					}
-				})
-			} else {
-				info := netErrInfo(err, "read")
-				h.schedule(func() {
-					if !h.isClosed() {
-						h.callJS("onread", vm.Undefined, info.toValue(h.vmInst))
-					}
-				})
+			var info *netErrorInfo
+			if !errors.Is(err, io.EOF) {
+				info = netErrInfo(err, "read")
 			}
-			// after the EOF/error is queued, so the loop runs it
 			h.mu.Lock()
-			h.readDone = true
-			h.updateOpLocked()
+			h.readEnd = func() {
+				if info != nil {
+					h.callJS("onread", vm.Undefined, info.toValue(h.vmInst))
+				} else {
+					h.callJS("onread", vm.Null)
+				}
+			}
+			h.deliverLaterLocked()
 			h.mu.Unlock()
 			return
 		}
+	}
+}
+
+// netChunkSize is the most JS gets at once, as in libuv.
+const netChunkSize = 64 * 1024
+
+// addUndeliveredLocked queues data for JS. The reader runs ahead of a busy
+// program and may find the data in many small pieces, which libuv would leave
+// in the kernel and then read at once, so they are joined: a consumer that
+// pauses after each chunk would take forever otherwise. TLS records stay
+// apart, as in Node.
+func (h *netHandle) addUndeliveredLocked(data []byte) {
+	if i := len(h.undelivered) - 1; i >= 0 && h.tlsState == nil && len(h.undelivered[i])+len(data) <= netChunkSize {
+		h.undelivered[i] = append(h.undelivered[i], data...)
+		return
+	}
+	chunk := make([]byte, len(data))
+	copy(chunk, data)
+	h.undelivered = append(h.undelivered, chunk)
+}
+
+// deliverLaterLocked sees to it that a delivery is scheduled for every chunk,
+// and for the end, if JS is reading. After readStop they wait for readStart.
+func (h *netHandle) deliverLaterLocked() {
+	if h.closed || !h.reading {
+		return
+	}
+	n := len(h.undelivered)
+	if h.readEnd != nil {
+		n++
+	}
+	for ; h.deliveries < n; h.deliveries++ {
+		h.schedule(h.deliver)
+	}
+}
+
+func (h *netHandle) deliver() {
+	h.mu.Lock()
+	h.deliveries--
+	if h.closed || !h.reading {
+		h.mu.Unlock()
+		return
+	}
+	if len(h.undelivered) > 0 {
+		chunk := h.undelivered[0]
+		h.undelivered = h.undelivered[1:]
+		h.mu.Unlock()
+		h.cond.Broadcast() // room to read ahead again
+		h.bytesRead.Add(int64(len(chunk)))
+		h.callJS("onread", wrapBuffer(h.vmInst, chunk))
+		return
+	}
+	end := h.readEnd // nil if there is nothing left, see startTLS
+	if end != nil {
+		h.readEnd = nil
+		h.readDone = true
+		h.updateOpLocked()
+	}
+	h.mu.Unlock()
+	if end != nil {
+		end()
 	}
 }
 
@@ -562,6 +599,7 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		h.mu.Lock()
 		h.reading = true
 		h.updateOpLocked()
+		h.deliverLaterLocked()
 		h.mu.Unlock()
 		h.cond.Broadcast()
 		return vm.Undefined, nil
