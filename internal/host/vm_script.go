@@ -283,8 +283,8 @@ func (s *compiledScript) run(c *vmContext, opts runOptions) (result vm.Value, er
 			result, errs = s.p.GetVM().Interpret(chunk)
 			if len(errs) > 0 {
 				err = thrownError(s.p.GetVM(), errs[0])
-			} else if c.afterEvaluate {
-				s.p.GetVM().DrainMicrotasks()
+			} else {
+				c.drainOwnJobs()
 			}
 		})
 		if stopped != nil {

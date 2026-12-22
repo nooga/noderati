@@ -23,12 +23,13 @@ const vmModulesSpec = "noderati-internal:vm-modules"
 
 // vmHost is what the contexts of one engine share.
 type vmHost struct {
-	p     *driver.Paserati
-	main  *vmContext // the program's own, for runInThisContext
-	guard *runGuard  // of the innermost run with a limit
+	p    *driver.Paserati
+	main *vmContext // the program's own, for runInThisContext
 
 	// used says that there is code for vmResolver to answer for.
-	used    bool
+	used bool
+	// homed says that homeNatives has been called for the main realm.
+	homed   bool
 	modules map[string]*vmDefinition
 }
 

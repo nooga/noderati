@@ -7,6 +7,7 @@ import (
 
 	"github.com/nooga/paserati/pkg/builtins"
 	"github.com/nooga/paserati/pkg/driver"
+	prt "github.com/nooga/paserati/pkg/runtime"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -40,10 +41,6 @@ type vmContext struct {
 	// const and class, and with var and function.
 	lexical  map[string]bool
 	declared map[string]bool
-
-	// afterEvaluate says that the context has its own microtask queue, which
-	// is emptied at the end of each run.
-	afterEvaluate bool
 }
 
 const vmContextSlot = "[[NodeVMContext]]"
@@ -133,7 +130,7 @@ func contextInitializers() []builtins.BuiltinInitializer {
 
 // contextOptions are the options of createContext that change how code runs.
 type contextOptions struct {
-	afterEvaluate     bool
+	afterEvaluate     bool // jobs in a queue of its own, drained at the end of each run
 	noStrings, noWasm bool // forbid eval and Function, or compiling WebAssembly
 }
 
@@ -143,7 +140,7 @@ type contextOptions struct {
 func newVMContext(h *vmHost, sandbox vm.Value, opts contextOptions) (*vmContext, error) {
 	p := h.p
 	vmInst := p.GetVM()
-	c := &vmContext{host: h, p: p, sandbox: sandbox, afterEvaluate: opts.afterEvaluate,
+	c := &vmContext{host: h, p: p, sandbox: sandbox,
 		noStrings: opts.noStrings, lexical: map[string]bool{}, declared: map[string]bool{}}
 	// The new realm copies the slot layout of the main one, which has to be
 	// complete: code is compiled against the compiler's. WebAssembly is only a
@@ -182,6 +179,14 @@ func newVMContext(h *vmHost, sandbox vm.Value, opts contextOptions) (*vmContext,
 		}
 	}
 
+	if opts.afterEvaluate {
+		if !h.homed {
+			h.homed = true
+			homeNatives(vmInst.DefaultRealm())
+		}
+		// While the realm has nothing but its own functions.
+		homeNatives(c.realm)
+	}
 	switch {
 	case sandbox.IsUndefined():
 		c.global = own
@@ -196,7 +201,67 @@ func newVMContext(h *vmHost, sandbox vm.Value, opts contextOptions) (*vmContext,
 	c.realm.SetGlobal("globalThis", c.sandbox)
 	c.realm.FollowGlobalObject(c.global)
 	c.attach(c.sandbox)
+	if opts.afterEvaluate {
+		c.realm.Microtasks = &contextMicrotasks{prt.NewMicrotaskQueue(), vmInst.GetAsyncRuntime()}
+	}
 	return c, nil
+}
+
+// drainOwnJobs runs the jobs in the context's own queue, if it has one.
+func (c *vmContext) drainOwnJobs() {
+	if c.realm != nil && c.realm.Microtasks != nil {
+		c.p.GetVM().DrainMicrotasksOf(c.realm)
+	}
+}
+
+// homeNatives gives the native functions among realm's globals, and those that
+// are static members or methods of its classes, their realm. The engine only
+// needs it to tell which queue a job that calls one goes to, and otherwise
+// takes them for the current realm's.
+func homeNatives(realm *vm.Realm) {
+	members := func(o *vm.PlainObject) {
+		if o == nil {
+			return
+		}
+		for _, name := range o.OwnPropertyNames() {
+			if value, ok := o.GetOwn(name); ok {
+				setHomeRealm(value, realm)
+			}
+		}
+	}
+	for name := range realm.Heap.GetNameToIndex() {
+		value, ok := realm.GetGlobal(name)
+		if !ok {
+			continue
+		}
+		setHomeRealm(value, realm)
+		if value.Type() != vm.TypeNativeFunctionWithProps {
+			continue
+		}
+		statics := value.AsNativeFunctionWithProps().Properties
+		members(statics)
+		if statics == nil {
+			continue
+		}
+		if proto, ok := statics.GetOwn("prototype"); ok && proto.Type() == vm.TypeObject {
+			members(proto.AsPlainObject())
+		}
+	}
+	members(realm.GlobalObject)
+}
+
+// setHomeRealm sets the realm of a native function that has none.
+func setHomeRealm(fn vm.Value, realm *vm.Realm) {
+	switch fn.Type() {
+	case vm.TypeNativeFunction:
+		if f := fn.AsNativeFunction(); f.HomeRealm == nil {
+			f.HomeRealm = realm
+		}
+	case vm.TypeNativeFunctionWithProps:
+		if f := fn.AsNativeFunctionWithProps(); f.HomeRealm == nil {
+			f.HomeRealm = realm
+		}
+	}
 }
 
 // ownBuiltins makes the builtins properties of the global object, with the

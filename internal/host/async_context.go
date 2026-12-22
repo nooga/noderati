@@ -142,6 +142,17 @@ func (r *asyncContextRuntime) ScheduleMicrotask(cb func()) {
 	r.AsyncRuntime.ScheduleMicrotask(r.wrap("PROMISE", cb))
 }
 
+// contextMicrotasks is the job queue of one realm (vm.Realm.Microtasks), whose
+// jobs run in the async context they were queued in.
+type contextMicrotasks struct {
+	*prt.MicrotaskQueue
+	rt prt.AsyncRuntime
+}
+
+func (q *contextMicrotasks) ScheduleMicrotask(cb func()) {
+	q.MicrotaskQueue.ScheduleMicrotask(bindAsyncContext(q.rt, "PROMISE", cb))
+}
+
 // RunUntilIdle drains the microtask queue to empty, including microtasks
 // queued while it runs. paserati's runtime runs one snapshot per call and
 // its loop runs process.nextTick callbacks between calls, so a tick queued

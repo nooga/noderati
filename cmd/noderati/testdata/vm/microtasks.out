@@ -1,0 +1,19 @@
+drained before the program goes on: script,job,job 2
+job of the program: program
+without a queue: 
+later: job
+handler from outside: 
+handler from outside, later: outer
+settled after the run: 
+drained by the next run: late job
+queueMicrotask from outside: 
+queueMicrotask from outside, later: queued directly,queued
+waiting for a promise of the context: false,true
+async function: 1,2,3
+for await: 1,2
+combinators: 2,3,f,4
+async context: store
+timeouts: ERR_SCRIPT_EXECUTION_TIMEOUT,ERR_SCRIPT_EXECUTION_TIMEOUT,ERR_SCRIPT_EXECUTION_TIMEOUT,dropped?,1
+module: module,job
+evaluated: evaluated again,evaluated,1
+module with await: after await,evaluated,2

@@ -303,9 +303,7 @@ func (h *vmHost) evaluate(key string, c *vmContext, guard *runGuard) (promise vm
 		h.p.SyncGlobalNamesFromCompiler()
 		err = guard.run(func() {
 			promise = vmInst.ImportModule(key, key)
-			if c.afterEvaluate {
-				vmInst.DrainMicrotasks()
-			}
+			c.drainOwnJobs()
 		})
 		if serr := c.settle(); err == nil {
 			err = serr
@@ -437,6 +435,14 @@ func declareVMModules(m *driver.ModuleBuilder, h *vmHost, contextOf func(vm.Valu
 		}
 		mod.define(args[1].ToString(), stringItems(args[2]), importer, argAt(args, 4))
 		return vm.Undefined, nil
+	})
+	// drainJobs(context) runs the jobs in the context's own queue
+	native("drainJobs", func(args []vm.Value) (vm.Value, error) {
+		c, err := contextOf(args[0])
+		if err == nil {
+			c.in(c.drainOwnJobs)
+		}
+		return vm.Undefined, err
 	})
 	// defineSynthetic(key, identifier, exportNames, evaluate)
 	native("defineSynthetic", func(args []vm.Value) (vm.Value, error) {

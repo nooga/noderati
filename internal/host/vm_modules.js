@@ -240,6 +240,7 @@ function evaluate(state, options) {
     case "linked":
       break;
     case "evaluated":
+      native.drainJobs(state.context);
       return state.promise ?? Promise.resolve();
     case "errored":
       return Promise.reject(state.error);
