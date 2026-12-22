@@ -151,7 +151,11 @@ combined run and passed three times out of three alone. Asynchronous `fs` calls
 that no longer block the program brought three more, to 2552 with three leak
 tests that had only been recorded as failing under load. Paserati 4d80ea48
 brought three and joining small socket reads one (`test-net-bytes-read.js`), to
-2556.
+2556. The engine's interrupts, followed globals and job queues under `node:vm`,
+`'ipc'` in `spawn`'s stdio and V8's syntax errors brought 19, and
+`test-stdin-child-proc.js` passes since the last `process.stdin` work, to 2576.
+The full run itself had 2565: five tests outside `flaky.txt` failed in it that
+fail no more often than on `main` when run alone.
 
 `process.stdin` is now a `Readable` over fd 0, so piped input arrives and ends
 ([#22](https://github.com/nooga/noderati/issues/22)). `fs` went from 205 to 257
@@ -161,27 +165,28 @@ of 317 (Buffer and `file:` URL paths everywhere, `cp`, one `readFile` and
 still fails in `fs` is mostly the `ignore` option of `fs.watch`, `ReadStream`
 and `WriteStream` option handling, and `stream/iter`.
 
-`vm` went from 21 to 90 of 107 and the `es-module` directory from 144 to 153 of
-208, both measured against the previous `main` on the same engine. A context's
-global object is now the sandbox itself. What still fails in `vm`: promise jobs
-that escape a timeout (paserati #803 and #804), SIGINT tests that need
-`process.send`, contexts over a Proxy, V8's wording and stack frame names, and
-`queryObjects()`. `test-vm-synthetic-module-leak.js` passes, but takes about as
-long as the 10 s limit.
+`vm` went from 21 to 99 of 107 and the `es-module` directory from 144 to 158 of
+208. A context's global object is the sandbox itself, `timeout` and
+`breakOnSigint` stop loops outside functions, native loops and jobs, and
+`microtaskMode: 'afterEvaluate'` has its own job queue. What still fails in
+`vm`: promises that do not belong to the realm that made them (paserati #812),
+`import()` in evaluated code (paserati #813), one stack position, V8's wording
+in a setter error, property descriptors along the sandbox's prototype chain,
+and `queryObjects()`. `test-vm-synthetic-module-leak.js` takes 10 to 13 s here,
+so whether it makes the 10 s limit depends on the machine.
 
 The loader took the `es-module` directory from 64 to 133 of 208. Two tests that
 passed only by accident now fail: `test-aborted-util.js` (the run used to stop
 after four of its five subtests, with exit code 0; `util.aborted` does not notice
 that its resource was collected) and `test-permission-fs-read-entrypoint.js`
 (`-r` used to be ignored; its preload expects the permission model). What still
-fails in `es-module`, by cause: WebAssembly modules (about 26 tests), `vm`'s
-`importModuleDynamically`, engine limits (paserati #790 to #793), and single
+fails in `es-module`, by cause: WebAssembly modules (about 26 tests), engine limits (paserati #790 to #793), and single
 tests.
 
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2556 / 3792 Node tests pass (67.4%)**, 111 time out; 984
+- **Tier 1: 2576 / 3792 Node tests pass (67.9%)**, 111 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -212,21 +217,21 @@ suite no longer fails the run. The ES module cache is now keyed by full URL, but
 `test-esm-json.mjs` passes since every `fs` and `fs/promises` function takes a
 file URL.
 
-Tests seen to flip between runs on an unchanged tree (34 so far, under 1%)
+Tests seen to flip between runs on an unchanged tree (36 so far, under 1%)
 are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 380 / 395 (96%) | | child-process | 66 / 100 (66%) |
-| fs | 258 / 317 (81%) | | repl | 64 / 84 (76%) |
+| http | 380 / 395 (96%) | | child-process | 69 / 100 (69%) |
+| fs | 258 / 317 (81%) | | repl | 65 / 84 (77%) |
 | http2 | 231 / 248 (93%) | | process | 48 / 82 (59%) |
-| stream | 157 / 209 (75%) | | cluster | 43 / 80 (54%) |
+| stream | 157 / 209 (75%) | | cluster | 44 / 80 (55%) |
 | tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
-| net | 118 / 153 (77%) | | buffer | 50 / 62 (81%) |
-| esm | 99 / 142 (70%) | | zlib | 43 / 62 (69%) |
+| net | 119 / 153 (78%) | | buffer | 50 / 62 (81%) |
+| esm | 103 / 142 (73%) | | zlib | 43 / 62 (69%) |
 | worker | 52 / 137 (38%) | | https | 50 / 63 (79%) |
 | crypto | 62 / 121 (51%) | | webcrypto | 8 / 44 (18%) |
-| vm | 91 / 107 (85%) | | timers | 41 / 48 (85%) |
+| vm | 99 / 107 (93%) | | timers | 41 / 48 (85%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected

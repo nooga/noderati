@@ -11,7 +11,7 @@
 +node/es-module/test-esm-child-process-fork-main.mjs
 +node/es-module/test-esm-cjs-builtins.js
 +node/es-module/test-esm-cjs-exports.js
--node/es-module/test-esm-cjs-load-error-note.mjs
++node/es-module/test-esm-cjs-load-error-note.mjs
 +node/es-module/test-esm-cjs-main.js
 +node/es-module/test-esm-cjs-named-error.mjs
 +node/es-module/test-esm-custom-exports.mjs
@@ -119,9 +119,9 @@
 +node/es-module/test-esm-symlink-main.js
 +node/es-module/test-esm-symlink-type.js
 +node/es-module/test-esm-symlink.js
--node/es-module/test-esm-syntax-error.mjs
++node/es-module/test-esm-syntax-error.mjs
 +node/es-module/test-esm-throw-undefined.mjs
--node/es-module/test-esm-tla-syntax-errors-not-recognized-as-tla-error.mjs
++node/es-module/test-esm-tla-syntax-errors-not-recognized-as-tla-error.mjs
 +node/es-module/test-esm-tla-unfinished.mjs
 +node/es-module/test-esm-tla.mjs
 +node/es-module/test-esm-type-field-errors-2.js
@@ -388,8 +388,8 @@
 +node/parallel/test-buffer-zero-fill.js
 -node/parallel/test-c-ares.js
 -node/parallel/test-child-process-advanced-serialization-largebuffer.js
--node/parallel/test-child-process-advanced-serialization-splitted-length-field.js
--node/parallel/test-child-process-advanced-serialization.js
++node/parallel/test-child-process-advanced-serialization-splitted-length-field.js
++node/parallel/test-child-process-advanced-serialization.js
 ~node/parallel/test-child-process-bad-stdio.js	needs --expose-internals
 +node/parallel/test-child-process-can-write-to-stdout.js
 +node/parallel/test-child-process-constructor.js
@@ -494,7 +494,7 @@
 +node/parallel/test-child-process-stdio.js
 +node/parallel/test-child-process-stdout-flush-exit.js
 +node/parallel/test-child-process-stdout-flush.js
--node/parallel/test-child-process-stdout-ipc.js
++node/parallel/test-child-process-stdout-ipc.js
 -node/parallel/test-child-process-uid-gid.js
 ~node/parallel/test-child-process-validate-stdio.js	needs --expose-internals
 ~node/parallel/test-child-process-windows-hide.js	needs --expose-internals
@@ -514,7 +514,7 @@
 -node/parallel/test-cli-permission-multiple-allow.js
 -node/parallel/test-cli-print-promise.mjs
 -node/parallel/test-cli-syntax-eval.js
--node/parallel/test-cli-syntax-piped-bad.js
++node/parallel/test-cli-syntax-piped-bad.js
 -node/parallel/test-cli-syntax-piped-good.js
 +node/parallel/test-client-request-destroy.js
 ~node/parallel/test-cluster-accept-fail.js	needs --expose-internals
@@ -546,7 +546,7 @@
 -node/parallel/test-cluster-eaddrinuse.js
 +node/parallel/test-cluster-fork-env.js
 -node/parallel/test-cluster-fork-stdio.js
--node/parallel/test-cluster-fork-windowsHide.js
++node/parallel/test-cluster-fork-windowsHide.js
 +node/parallel/test-cluster-http-pipe.js
 +node/parallel/test-cluster-invalid-message.js
 +node/parallel/test-cluster-ipc-throw.js
@@ -2531,7 +2531,7 @@
 -node/parallel/test-net-bytes-stats.js
 +node/parallel/test-net-bytes-written-large.js
 +node/parallel/test-net-can-reset-timeout.js
--node/parallel/test-net-child-process-connect-reset.js
++node/parallel/test-net-child-process-connect-reset.js
 +node/parallel/test-net-client-bind-twice.js
 -node/parallel/test-net-connect-abort-controller.js
 +node/parallel/test-net-connect-after-destroy.js
@@ -2945,8 +2945,8 @@
 +node/parallel/test-querystring-maxKeys-non-finite.js
 +node/parallel/test-querystring-multichar-separator.js
 -node/parallel/test-querystring.js
--node/parallel/test-queue-microtask-uncaught-asynchooks.js
--node/parallel/test-queue-microtask.js
++node/parallel/test-queue-microtask-uncaught-asynchooks.js
++node/parallel/test-queue-microtask.js
 ~node/parallel/test-quic-address-validation.mjs	node: self-skipped: QUIC is not enabled
 ~node/parallel/test-quic-alpn-h3.mjs	node: self-skipped: QUIC is not enabled
 ~node/parallel/test-quic-alpn-mismatch.mjs	node: self-skipped: QUIC is not enabled
@@ -3287,7 +3287,7 @@
 +node/parallel/test-repl-save-load-save-without-name.js
 +node/parallel/test-repl-save-load.js
 +node/parallel/test-repl-setprompt.js
--node/parallel/test-repl-sigint-nested-eval.js
++node/parallel/test-repl-sigint-nested-eval.js
 -node/parallel/test-repl-sigint.js
 ~node/parallel/test-repl-stdin-push-null.js	node: self-skipped: does not apply on non-TTY stdin
 ~node/parallel/test-repl-strict-mode-previews.js	needs the inspector
@@ -3506,7 +3506,7 @@
 ~node/parallel/test-startup-empty-regexp-statics.js	needs --expose-internals
 +node/parallel/test-startup-empty-regexp-statics.mjs
 -node/parallel/test-startup-large-pages.js
--node/parallel/test-stdin-child-proc.js
++node/parallel/test-stdin-child-proc.js
 +node/parallel/test-stdin-from-file-spawn.js
 +node/parallel/test-stdin-from-file.js
 +node/parallel/test-stdin-hang.js
@@ -4282,18 +4282,18 @@
 +node/parallel/test-vm-script-throw-in-tostring.js
 +node/parallel/test-vm-set-property-proxy.js
 +node/parallel/test-vm-set-proto-null-on-globalthis.js
--node/parallel/test-vm-sigint-existing-handler.js
--node/parallel/test-vm-sigint.js
++node/parallel/test-vm-sigint-existing-handler.js
++node/parallel/test-vm-sigint.js
 +node/parallel/test-vm-source-map-url.js
 +node/parallel/test-vm-static-this.js
 +node/parallel/test-vm-strict-assign.js
 +node/parallel/test-vm-strict-mode.js
 +node/parallel/test-vm-symbols.js
 +node/parallel/test-vm-syntax-error-message.js
--node/parallel/test-vm-syntax-error-stderr.js
--node/parallel/test-vm-timeout-escape-promise-2.js
--node/parallel/test-vm-timeout-escape-promise-module.js
--node/parallel/test-vm-timeout-escape-promise.js
++node/parallel/test-vm-syntax-error-stderr.js
++node/parallel/test-vm-timeout-escape-promise-2.js
++node/parallel/test-vm-timeout-escape-promise-module.js
++node/parallel/test-vm-timeout-escape-promise.js
 +node/parallel/test-vm-timeout.js
 ~node/parallel/test-vm-util-lazy-properties.js	requires internal/ modules
 ~node/parallel/test-warn-sigprof.js	needs the inspector
@@ -4760,7 +4760,7 @@
 ~node/sequential/test-tls-session-timeout.js	self-skipped: node compiled without OpenSSL CLI.
 -node/sequential/test-util-debug.js
 +node/sequential/test-vm-break-on-sigint.js
--node/sequential/test-vm-timeout-escape-promise-module-2.js
++node/sequential/test-vm-timeout-escape-promise-module-2.js
 +node/sequential/test-vm-timeout-rethrow.js
 ~node/sequential/test-watch-mode-inspect.mjs	needs the inspector
 -node/sequential/test-watch-mode-restart-esm-loading-error.mjs
