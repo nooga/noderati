@@ -57,20 +57,21 @@ export function upgradeStdin(obj, binding, kind) {
     return this;
   };
 
-  // A paused terminal stops taking input, so that it does not keep the
-  // process alive and a child sharing the terminal gets the keystrokes. A
-  // pipe goes on filling the stream's buffer up to its high water mark, as
-  // in Node, which is all the backpressure it needs.
-  if (isTTY) {
-    // The read the stream asked for stays asked for while it is paused.
-    stdin.on("pause", () => {
-      process.nextTick(() => {
-        if (!stdin.readableFlowing && stdin.listenerCount("readable") === 0) binding.stop();
-      });
+  // A paused stdin stops taking input, terminal or pipe, as Node's does
+  // (getStdin in lib/internal/bootstrap/switches/is_main_thread.js), so
+  // that it does not keep the process alive and a child sharing the
+  // terminal or the pipe gets what comes next. As there, the stream is no
+  // longer marked as reading, so the next read() starts the reader again.
+  stdin.on("pause", () => {
+    process.nextTick(() => {
+      if (!stdin.readableFlowing && stdin.listenerCount("readable") === 0) {
+        stdin._readableState.reading = false;
+        binding.stop();
+      }
     });
-    stdin.on("resume", () => binding.start());
-    stdin.on("newListener", (event) => {
-      if (event === "readable") binding.start();
-    });
-  }
+  });
+  stdin.on("resume", () => binding.start());
+  stdin.on("newListener", (event) => {
+    if (event === "readable") binding.start();
+  });
 }

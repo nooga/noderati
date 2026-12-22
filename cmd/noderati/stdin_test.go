@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -155,6 +156,70 @@ process.stdin.on("end", () => console.log(n, views));`, "17 true\n"},
 		defer w.Close()
 		if got := run(t, r, `process.stdin.setEncoding("utf8"); console.log("done");`); got != "done\n" {
 			t.Errorf("got %q", got)
+		}
+	})
+
+	// A paused stdin does not keep the process alive on a pipe that stays
+	// open, as in Node, whether the pause comes in the same turn as resume()
+	// or once the reader is waiting for input.
+	for _, c := range []struct{ name, script string }{
+		{"pausedSameTurn", `process.stdin.resume(); process.stdin.pause(); console.log("done");`},
+		{"pausedWhileWaiting", `process.stdin.resume();
+setTimeout(() => { process.stdin.pause(); console.log("done"); }, 50);`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			defer w.Close()
+			if got := run(t, r, c.script); got != "done\n" {
+				t.Errorf("got %q", got)
+			}
+		})
+	}
+
+	// read() after a pause starts the reader again, as in Node, for input
+	// that arrives only after the pause.
+	t.Run("readAfterPause", func(t *testing.T) {
+		path := filepath.Join(dir, "readAfterPause.mjs")
+		script := `process.stdin.resume();
+await new Promise((r) => setTimeout(r, 50));
+process.stdin.pause();
+await new Promise((r) => setTimeout(r, 20));
+console.log("paused");
+let c;
+while ((c = process.stdin.read()) === null) await new Promise((r) => setTimeout(r, 10));
+console.log(String(c));`
+		if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bin, path)
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		out := bufio.NewReader(stdout)
+		if line, err := out.ReadString('\n'); line != "paused\n" {
+			t.Fatalf("got %q, %v\n%s", line, err, stderr.String())
+		}
+		_, _ = io.WriteString(stdin, "hi")
+		_ = stdin.Close()
+		rest, _ := io.ReadAll(out)
+		if err := cmd.Wait(); err != nil || string(rest) != "hi\n" {
+			t.Errorf("got %q, %v (timed out: %v)\n%s", rest, err, ctx.Err() != nil, stderr.String())
 		}
 	})
 

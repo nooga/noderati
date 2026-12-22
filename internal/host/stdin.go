@@ -148,9 +148,6 @@ func (s *stdinSource) binding() vm.Value {
 	}
 	method("read", func(args []vm.Value) {
 		s.callback = argAt(args, 0)
-		if s.stopped {
-			return
-		}
 		s.start()
 	})
 	method("start", func([]vm.Value) { s.start() })
