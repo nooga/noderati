@@ -301,9 +301,6 @@ func (h *vmHost) evaluate(key string, c *vmContext, guard *runGuard) (promise vm
 	vmInst := h.p.GetVM()
 	c.in(func() {
 		h.p.SyncGlobalNamesFromCompiler()
-		if err = c.settle(); err != nil {
-			return
-		}
 		err = guard.run(func() {
 			promise = vmInst.ImportModule(key, key)
 			if c.afterEvaluate {

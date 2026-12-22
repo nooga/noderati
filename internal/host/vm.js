@@ -4,7 +4,7 @@ import * as native from "noderati-internal-vm";
 import { codes } from "noderati-internal:errors";
 import {
   validateArray, validateBoolean, validateFunction, validateInt32, validateObject, validateOneOf, validateString,
-  validateStringArray, validateUint32, kValidateObjectAllowObjects,
+  validateStringArray, validateUint32, kValidateObjectAllowArray, kValidateObjectAllowObjects,
 } from "noderati-internal:validators";
 
 import { Module, SourceTextModule, SyntheticModule, makeImporter } from "noderati-internal:vm-modules";
@@ -25,7 +25,7 @@ const optional = (validate, value, name) => {
 const withFilename = (options) => (typeof options === "string" ? { filename: options } : options);
 
 export function isContext(object) {
-  validateObject(object, "object", kValidateObjectAllowObjects);
+  validateObject(object, "object", kValidateObjectAllowArray);
   return native.isContext(object);
 }
 

@@ -12,27 +12,14 @@ import (
 
 // vm_context.go is the realm behind a node:vm context.
 //
-// The contextified object (the sandbox) is the realm's global object: there
-// is one set of properties, not two to be kept equal, so a change on either
-// side, an accessor, a deletion or an attribute is seen on the other at once,
-// also when code calls across the boundary in the middle of a run.
+// The contextified object (the sandbox) is the realm's global object, and the
+// engine keeps the realm's global variables nowhere else
+// (Realm.FollowGlobalObject): a change on either side, an accessor, a deletion
+// or an attribute is seen on the other at once. The builtins are globals that
+// are not properties of it, and neither are top-level let, const and class.
 //
-// What needs care is that the engine keeps global variables in numbered heap
-// slots, which identifiers in compiled code refer to. An identifier whose slot
-// is empty is looked up on the global object; one whose slot holds a value is
-// not. So the slots of a context hold only what is not a property of the
-// sandbox:
-//
-//   - the ECMAScript builtins, which are globals inside but, as in Node, do
-//     not show up on the sandbox;
-//   - top-level let, const and class bindings.
-//
-// The variables and functions a script declares are made properties before it
-// runs (prepare), and so never get a slot value. The engine does fill a slot
-// when code creates a global by assigning to an undeclared name, and when it
-// assigns to an existing one as this.name; settle empties those again before
-// and after every run. In between, such a name can miss a change made from
-// outside (nooga/paserati#801).
+// Only an ordinary object can be followed. A Proxy or an array as sandbox gets a
+// stand-in, see exotic.
 
 // vmContext is the state of one context.
 type vmContext struct {
@@ -42,16 +29,11 @@ type vmContext struct {
 	// code in the engine's main realm.
 	realm *vm.Realm
 	// global is the realm's global object: the sandbox, or for one that is
-	// not an ordinary object (a Proxy, an array, a function), an object that
+	// not an ordinary object (a Proxy, an array), an object that
 	// inherits from it, whose own properties are moved to it after each run.
 	global  *vm.PlainObject
 	sandbox vm.Value
-	// builtins are the globals that are not properties of the sandbox.
-	builtins     []vmBuiltin
-	builtinSlots map[int]bool
-	// fixedNames are the names of the global object's properties once it has
-	// become non-extensible.
-	fixedNames map[string]bool
+	vanilla bool // made without a sandbox (vm.constants.DONT_CONTEXTIFY)
 	// noStrings says that code generation from strings is forbidden.
 	noStrings bool
 	// lexical and declared are the names earlier scripts declared with let,
@@ -62,15 +44,6 @@ type vmContext struct {
 	// afterEvaluate says that the context has its own microtask queue, which
 	// is emptied at the end of each run.
 	afterEvaluate bool
-}
-
-type vmBuiltin struct {
-	name string
-	slot int
-	// value is the builtin. It is in its slot unless hidden, which it is
-	// while the sandbox has a property of the same name.
-	value  vm.Value
-	hidden bool
 }
 
 const vmContextSlot = "[[NodeVMContext]]"
@@ -89,12 +62,6 @@ func vmIdentity(v vm.Value) any {
 		return v.AsArray()
 	case vm.TypeDictObject:
 		return v.AsDictObject()
-	case vm.TypeClosure:
-		return v.AsClosure()
-	case vm.TypeFunction:
-		return v.AsFunction()
-	case vm.TypeNativeFunctionWithProps:
-		return v.AsNativeFunctionWithProps()
 	case vm.TypeMap:
 		return v.AsMap()
 	case vm.TypeSet:
@@ -177,8 +144,7 @@ func newVMContext(h *vmHost, sandbox vm.Value, opts contextOptions) (*vmContext,
 	p := h.p
 	vmInst := p.GetVM()
 	c := &vmContext{host: h, p: p, sandbox: sandbox, afterEvaluate: opts.afterEvaluate,
-		noStrings: opts.noStrings, builtinSlots: map[int]bool{},
-		lexical: map[string]bool{}, declared: map[string]bool{}}
+		noStrings: opts.noStrings, lexical: map[string]bool{}, declared: map[string]bool{}}
 	// The new realm copies the slot layout of the main one, which has to be
 	// complete: code is compiled against the compiler's. WebAssembly is only a
 	// property in the main realm; referring to it gives it a slot.
@@ -216,40 +182,43 @@ func newVMContext(h *vmHost, sandbox vm.Value, opts contextOptions) (*vmContext,
 		}
 	}
 
-	vanilla := sandbox.IsUndefined()
 	switch {
-	case vanilla:
+	case sandbox.IsUndefined():
 		c.global = own
 		c.sandbox = vm.NewValueFromPlainObject(own)
+		c.vanilla = true
+		c.ownBuiltins()
 	case sandbox.Type() == vm.TypeObject:
 		c.global = sandbox.AsPlainObject()
 	default:
 		c.global = vm.NewObject(sandbox).AsPlainObject()
 	}
-	c.realm.GlobalObject = c.global
 	c.realm.SetGlobal("globalThis", c.sandbox)
+	c.realm.FollowGlobalObject(c.global)
+	c.attach(c.sandbox)
+	return c, nil
+}
+
+// ownBuiltins makes the builtins properties of the global object, with the
+// attributes they have in an ordinary program.
+func (c *vmContext) ownBuiltins() {
 	yes, no := true, false
-	for name, slot := range names {
+	for name, slot := range c.realm.Heap.GetNameToIndex() {
 		value, ok := c.realm.Heap.Get(slot)
 		if !ok || value.Type() == vm.TypeUninitialized {
 			continue
 		}
-		if !vanilla {
-			c.builtins = append(c.builtins, vmBuiltin{name: name, slot: slot, value: value})
-			c.builtinSlots[slot] = true
-			continue
+		if name == "globalThis" {
+			value = c.sandbox
 		}
 		// NaN, Infinity and undefined are constants.
 		variable := &yes
 		if name == "NaN" || name == "Infinity" || name == "undefined" {
 			variable = &no
 		}
-		own.DeleteOwn(name)
-		own.DefineOwnProperty(name, value, variable, &no, variable)
+		c.global.DeleteOwn(name)
+		c.global.DefineOwnProperty(name, value, variable, &no, variable)
 	}
-	c.attach(c.sandbox)
-	c.in(func() { err = c.settle() })
-	return c, err
 }
 
 // contextConsole is the console V8 gives every context: it only talks to an
@@ -337,102 +306,18 @@ func (c *vmContext) in(fn func()) {
 	c.p.GetVM().WithRealm(c.realm, fn)
 }
 
-// settle empties the heap slots of all names that are properties of the
-// global object, so that identifiers are looked up there, and puts back the
-// builtins that no property hides any more. The realm must be current.
-func (c *vmContext) settle() error {
-	if c.realm == nil {
-		return nil
-	}
-	heap := c.realm.Heap
-	slots := heap.GetNameToIndex()
-	for i := range c.builtins {
-		b := &c.builtins[i]
-		if b.hidden || c.lexical[b.name] {
-			continue
-		}
-		// Code in the context replaced a builtin: that makes a property.
-		if now, ok := heap.Get(b.slot); ok && !now.Is(b.value) && !c.global.HasOwn(b.name) {
-			c.global.SetOwn(b.name, now)
-		}
-	}
-	names := c.global.OwnPropertyNames()
-	if !c.global.IsExtensible() {
-		names = c.keepFixed(names)
-	}
-	for _, name := range names {
-		if slot, ok := slots[name]; ok && !c.lexical[name] {
-			c.release(name, slot)
-		}
-	}
-	for i := range c.builtins {
-		b := &c.builtins[i]
-		has := c.global.HasOwn(b.name)
-		if b.hidden && !has && !c.lexical[b.name] {
-			_ = heap.Set(b.slot, b.value)
-		}
-		b.hidden = has
-	}
-	// What is left are variables whose property has been deleted, or never
-	// came to be because the global object is frozen.
-	for slot := range heap.Size() {
-		if value, ok := heap.Get(slot); !ok || c.builtinSlots[slot] || value.Type() == vm.TypeUninitialized {
-			continue
-		}
-		name := heap.GetNameByIndex(slot)
-		if name != "" && !strings.Contains(name, "\x00") && !c.lexical[name] && !c.global.HasOwn(name) {
-			_ = heap.SetConfigurable(slot, true)
-			heap.Delete(slot)
-		}
-	}
-	if c.exotic() {
-		return c.moveToSandbox()
-	}
-	return nil
-}
-
-// keepFixed removes the properties that assignments to undeclared names added
-// to a global object that is not extensible, which the engine does not check.
-func (c *vmContext) keepFixed(names []string) []string {
-	if c.fixedNames == nil {
-		c.fixedNames = map[string]bool{}
-		for _, name := range names {
-			c.fixedNames[name] = true
-		}
-	}
-	return slices.DeleteFunc(names, func(name string) bool {
-		if !c.fixedNames[name] {
-			c.global.DeleteOwn(name)
-		}
-		return !c.fixedNames[name]
-	})
-}
-
-// exotic says whether the sandbox cannot be the global object itself.
+// exotic says whether the sandbox cannot be the global object itself. The
+// stand-in inherits from it, so reading works by itself. Writing does not: the
+// names in a script that the sandbox has get accessors before the script runs
+// (linkNames), and new globals are moved to the sandbox after it (settle).
 func (c *vmContext) exotic() bool { return c.realm != nil && c.sandbox.Type() != vm.TypeObject }
 
-// release empties the slot of the property name. It leaves the slot tied to
-// the property, which is what makes "delete name" delete it.
-func (c *vmContext) release(name string, slot int) {
-	heap := c.realm.Heap
-	if slot >= heap.Size() {
-		heap.Resize(slot + 1)
+// settle moves what code created on the stand-in for an exotic sandbox to the
+// sandbox itself, leaving links to it. The realm must be current.
+func (c *vmContext) settle() error {
+	if !c.exotic() {
+		return nil
 	}
-	slotsBefore := c.global.InternalSlots()
-	c.global.SetInternalSlots(c.realm)
-	vm.SyncGlobalProperty(c.global, name, true)
-	c.global.SetInternalSlots(slotsBefore)
-	_, fixed := c.global.IsOwnPropertyNonConfigurable(name)
-	_ = heap.SetConfigurable(slot, true)
-	heap.Delete(slot)
-	_ = heap.SetConfigurable(slot, !fixed)
-	// Whether the property can be written is its own business.
-	_ = heap.SetWritable(slot, true)
-}
-
-// moveToSandbox moves what code created on the stand-in for an exotic
-// sandbox to the sandbox itself, leaving links to it.
-func (c *vmContext) moveToSandbox() error {
 	for _, name := range c.global.OwnPropertyNames() {
 		if _, _, _, _, linked := c.global.GetOwnAccessor(name); linked {
 			continue
@@ -460,9 +345,6 @@ func (c *vmContext) link(name string) {
 		return vm.Undefined, err
 	})
 	c.global.DefineAccessorProperty(name, get, true, set, true, &yes, &yes)
-	if slot, ok := c.realm.Heap.GetNameToIndex()[name]; ok {
-		c.release(name, slot)
-	}
 }
 
 // linkNames links the names in the source of a script that an exotic sandbox
@@ -525,46 +407,26 @@ func (c *vmContext) prepare(s *compiledScript) error {
 			return vmInst.NewSyntaxError("Identifier '" + name + "' has already been declared")
 		}
 	}
-	if c.realm == nil {
-		for _, name := range s.lexNames {
-			c.lexical[name] = true
-		}
-		for _, name := range s.varNames {
-			c.declared[name] = true
-		}
-		return nil
-	}
-	slots := c.realm.Heap.GetNameToIndex()
 	for _, name := range s.lexNames {
 		c.lexical[name] = true
-		if slot, ok := slots[name]; ok && c.global.HasOwn(name) {
-			c.untie(name, slot)
-		}
+	}
+	for _, name := range s.varNames {
+		c.declared[name] = true
+	}
+	if c.realm == nil {
+		return nil
 	}
 	if c.exotic() {
 		if err := c.linkNames(s.source); err != nil {
 			return err
 		}
 	}
-	yes := true
+	// As in Node, variables can be deleted from a sandbox.
+	yes, deletable := true, !c.vanilla
 	for _, name := range s.varNames {
-		c.declared[name] = true
-		if !c.global.HasOwn(name) {
-			c.global.DefineOwnProperty(name, vm.Undefined, &yes, &yes, &yes)
+		if !c.global.HasOwn(name) && c.global.IsExtensible() {
+			c.global.DefineOwnProperty(name, vm.Undefined, &yes, &yes, &deletable)
 		}
 	}
 	return nil
-}
-
-// untie frees slot for a lexical binding that shadows the property name.
-func (c *vmContext) untie(name string, slot int) {
-	if get, set, enumerable, configurable, ok := c.global.GetOwnAccessor(name); ok {
-		c.p.GetVM().UnmirrorGlobalVar(slot)
-		c.global.DefineAccessorProperty(name, get, true, set, true, &enumerable, &configurable)
-		return
-	}
-	if value, writable, enumerable, configurable, ok := c.global.GetOwnDescriptor(name); ok {
-		c.p.GetVM().UnmirrorGlobalVar(slot)
-		c.global.DefineOwnProperty(name, value, &writable, &enumerable, &configurable)
-	}
 }

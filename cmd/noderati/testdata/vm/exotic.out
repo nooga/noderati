@@ -1,0 +1,25 @@
+proxy: [ true, true, 1, 'undefined' ]
+proxy written: [ 3, 2, 3, 4, 2 ]
+proxy changed outside: [ 5, 6, 5, 5 ]
+proxy deleted outside: [ 'undefined', false ]
+proxy lexical: [ 1, false ]
+proxy written after the run: [ 9, 9 ]
+proxy compileFunction: 11
+array: [ true, true, 1, 'undefined' ]
+array written: [ 3, 2, 3, 4, 2 ]
+array changed outside: [ 5, 6, 5, 5 ]
+array deleted outside: [ 'undefined', false ]
+array lexical: [ 1, false ]
+array written after the run: [ 9, 9 ]
+array compileFunction: 11
+map: [ true, true, 1, 'undefined' ]
+map written: [ 3, 2, 3, 4, 2 ]
+map changed outside: [ 5, 6, 5, 5 ]
+map deleted outside: [ 'undefined', false ]
+map lexical: [ 1, false ]
+map written after the run: [ 9, 9 ]
+map compileFunction: 11
+function: 'threw TypeError: The "object" argument must be of type object. Received function '
+function is context: 'threw TypeError: The "object" argument must be of type object. Received function '
+traps: [ 'DYNAMIC', 1 ]
+set trap: true

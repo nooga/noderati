@@ -1,0 +1,44 @@
+after the run: [ 11, 11, 11 ]
+implicit after the run: [ 6, 6, 6 ]
+defined later: [ 'undefined', 'number', 'undefined' ]
+redefined function: 'outside'
+var: [ { value: 11, writable: true, enumerable: true, configurable: true } ]
+var again: 7
+function over a property: [ 'function', true ]
+delete outside: 'undefined,false,undefined'
+unknown name: 'threw ReferenceError: nowhere is not defined'
+delete inside: [ true, false, true, false ]
+keys: 'inc,read,count,bump,kept,fn'
+lexical: [ '', 'undefined,false,1,2,function' ]
+property under a lexical: [ 1, 9, 2, 9 ]
+lexical twice: "threw SyntaxError: Identifier 'l' has already been declared"
+var over lexical: "threw SyntaxError: Identifier 'l' has already been declared"
+delete lexical: [ false, 2 ]
+before it is set: "threw ReferenceError: Cannot access 'early' before initialization"
+builtins: [ '', false, 'function,function,true' ]
+builtin replaced inside: [ '1,1', 1 ]
+builtin replaced outside: [ '2,2', 'function' ]
+builtin as a variable: [ 3, 3, 'function' ]
+constants: [ 'NaN,', 'Map,Promise' ]
+literals: 'true,true,true'
+accessor: [ 4, 4, 'set,get' ]
+accessor kept by var: [ 'function', '' ]
+getter only: [ 1 ]
+read only: [ 1, 1, 'TypeError' ]
+fixed: [ 1, false ]
+accessor defined inside: [ 8, 10, 10 ]
+freeze: [
+  1,   1,     false,
+  3,   false, 1,
+  'x'
+]
+seal: [
+  2,   2,     false,
+  3,   false, 2,
+  'x'
+]
+preventExtensions: [ 2, 2, false, 3, true, undefined, '' ]
+inherited: [ 'base 1', 'function', 1, true ]
+vanilla: [ 1, 1, 2, true, true, { value: 1, writable: true, enumerable: true, configurable: false }, 'a,b' ]
+vanilla from outside: '5,undefined'
+vanilla frozen: [ 5, false, 1 ]

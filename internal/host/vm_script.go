@@ -182,8 +182,8 @@ func declaredNames(prog *parser.Program) (lex, vars []string) {
 	at := map[string]int{}
 	for name, decl := range prog.HoistedDeclarations {
 		vars = append(vars, name)
-		if fn, ok := decl.(*parser.FunctionLiteral); ok {
-			at[name] = fn.SourceStart
+		if fn, ok := decl.(*parser.FunctionLiteral); ok && fn.Token != nil {
+			at[name] = fn.Token.StartPos
 		}
 	}
 	slices.SortFunc(vars, func(a, b string) int { return at[a] - at[b] })
@@ -193,32 +193,6 @@ func declaredNames(prog *parser.Program) (lex, vars []string) {
 		}
 	}
 	return lex, vars
-}
-
-// skipVarInit removes the instructions that set the var bindings of a script,
-// except the ones keep says to, to undefined before its code runs. They would
-// do so to a variable that exists already as well, where a declaration
-// changes nothing (nooga/paserati#794). chunk has to be a private copy.
-func skipVarInit(chunk *vm.Chunk, keep func(slot int) bool) {
-	code := slices.Clone(chunk.Code)
-	kept := []uint16{}
-	for _, idx := range chunk.VarGlobalIndices {
-		if keep(int(idx)) {
-			kept = append(kept, idx)
-			continue
-		}
-		for i := 0; i+6 <= len(code); i++ {
-			if vm.OpCode(code[i]) == vm.OpLoadUndefined && vm.OpCode(code[i+2]) == vm.OpSetGlobalInit &&
-				code[i+3] == byte(idx>>8) && code[i+4] == byte(idx) && code[i+5] == code[i+1] {
-				// Two more loads of undefined into the same register take up
-				// the space of the store.
-				code[i+2], code[i+3] = byte(vm.OpLoadUndefined), code[i+1]
-				code[i+4], code[i+5] = byte(vm.OpLoadUndefined), code[i+1]
-				break
-			}
-		}
-	}
-	chunk.Code, chunk.VarGlobalIndices = code, kept
 }
 
 // relocateChunk moves the positions in chunk, and in the functions inside it,
@@ -301,28 +275,9 @@ func (s *compiledScript) run(c *vmContext, opts runOptions) (result vm.Value, er
 	}
 	c.in(func() {
 		s.p.SyncGlobalNamesFromCompiler()
-		if err = c.settle(); err != nil {
-			return
-		}
 		if err = c.prepare(s); err != nil {
 			return
 		}
-		realm := s.p.GetVM().CurrentRealm()
-		existing := map[int]bool{}
-		for _, name := range s.varNames {
-			if slot, ok := realm.Heap.GetNameToIndex()[name]; ok && realm.GlobalObject.HasOwn(name) {
-				existing[slot] = true
-			}
-		}
-		skipVarInit(chunk, func(slot int) bool {
-			// Only the main realm's new variables are left for the engine to
-			// make: prepare has made those of the others.
-			if c.realm != nil {
-				return false
-			}
-			value, ok := realm.Heap.Get(slot)
-			return (!ok || value.Type() == vm.TypeUninitialized) && !existing[slot]
-		})
 		stopped := opts.guard.run(func() {
 			var errs []perrors.PaseratiError
 			result, errs = s.p.GetVM().Interpret(chunk)
@@ -545,8 +500,10 @@ func compileVMFunction(p *driver.Paserati, body string, params []string, origin 
 	vmInst := p.GetVM()
 	c.in(func() {
 		p.SyncGlobalNamesFromCompiler()
-		if err = c.settle(); err != nil {
-			return
+		if c.exotic() {
+			if err = c.linkNames(body); err != nil {
+				return
+			}
 		}
 		var errs []perrors.PaseratiError
 		if fn, errs = vmInst.Interpret(chunk); len(errs) > 0 {
