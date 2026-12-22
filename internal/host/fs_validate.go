@@ -37,7 +37,24 @@ func installFSValidation(p *driver.Paserati) {
 	if d, ok := exports["default"]; ok && d.Type() == vm.TypeObject {
 		def = d.AsPlainObject()
 	}
-	wrap := jv.wrap
+	paths := newFSPaths(p)
+	paths.install(p, "fs/promises", true, nil)
+	validated := map[string]bool{}
+	for _, entry := range fsValidated {
+		validated[entry.name] = true
+	}
+	paths.install(p, "fs", false, validated)
+	// The validators see the arguments as given; the body gets its paths as
+	// strings.
+	wrap := func(name string, length int, real func() (vm.Value, error)) vm.Value {
+		return jv.wrap(name, length, func() (vm.Value, error) {
+			fn, err := real()
+			if err != nil {
+				return vm.Undefined, err
+			}
+			return paths.around(name, fn, false), nil
+		})
+	}
 	// keepNative carries realpath's .native over to its wrapper.
 	keepNative := func(w, orig vm.Value) vm.Value {
 		nat, err := vmInst.GetProperty(orig, "native")

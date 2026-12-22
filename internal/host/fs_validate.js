@@ -311,6 +311,8 @@ export const fs = {
         process.emitWarning("Passing invalid argument types to fs.existsSync is deprecated",
           "DeprecationWarning", "DEP0187");
       }
+      // No file has such a path.
+      return [""];
     }
   },
   readFile(path, options, callback) {
