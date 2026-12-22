@@ -34,6 +34,18 @@ ca=undefined: ok
 ca=false: ok
 ca=0: ok
 ca="": ok
+crl=true: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+crl=1: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+crl={}: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+crl=[]: ok
+crl=sym: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+crl=1n: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+crl="x": Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
+crl=null: ok
+crl=undefined: ok
+crl=false: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (false)
+crl=0: TypeError ERR_INVALID_ARG_TYPE The "options.crl" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (0)
+crl="": Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 dhparam=true: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
 dhparam=1: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
 dhparam={}: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
@@ -285,26 +297,32 @@ cert server-cert.pem: ok
 agent1 key, cert server-cert.pem: ok
 ec key, cert server-cert.pem: ok
 ca server-cert.pem: ok
+crl server-cert.pem: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 cert ec-cert.pem: ok
 agent1 key, cert ec-cert.pem: ok
 ec key, cert ec-cert.pem: ok
 ca ec-cert.pem: ok
+crl ec-cert.pem: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 cert good-cert.pem: ok
 agent1 key, cert good-cert.pem: Error ERR_OSSL_X509_KEY_VALUES_MISMATCH error:05800074:x509 certificate routines::key values mismatch | x509 certificate routines | key values mismatch
 ec key, cert good-cert.pem: ok
 ca good-cert.pem: ok
+crl good-cert.pem: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 cert weak-cert.pem: Error ERR_SSL_EE_KEY_TOO_SMALL error:0A00018F:SSL routines::ee key too small | SSL routines | ee key too small
 agent1 key, cert weak-cert.pem: Error ERR_SSL_EE_KEY_TOO_SMALL error:0A00018F:SSL routines::ee key too small | SSL routines | ee key too small
 ec key, cert weak-cert.pem: Error ERR_SSL_EE_KEY_TOO_SMALL error:0A00018F:SSL routines::ee key too small | SSL routines | ee key too small
 ca weak-cert.pem: ok
+crl weak-cert.pem: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 cert ca-key.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 agent1 key, cert ca-key.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 ec key, cert ca-key.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 ca ca-key.pem: ok
+crl ca-key.pem: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 cert ca2-crl.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 agent1 key, cert ca2-crl.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 ec key, cert ca2-crl.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 ca ca2-crl.pem: ok
+crl ca2-crl.pem: ok
 ca der: ok
 ca broken body: ok
 ca truncated: ok
@@ -315,6 +333,11 @@ cert broken body: Error ERR_OSSL_ASN1_WRONG_TAG error:068000A8:asn1 encoding rou
 cert truncated: Error ERR_OSSL_PEM_BAD_END_LINE error:04800066:PEM routines::bad end line | PEM routines | bad end line
 cert array: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
 cert good then broken: Error ERR_OSSL_ASN1_WRONG_TAG error:068000A8:asn1 encoding routines::wrong tag | asn1 encoding routines | wrong tag
+crl der: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
+crl broken body: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
+crl truncated: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
+crl array: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
+crl good then broken: Error ERR_CRYPTO_OPERATION_FAILED Failed to parse CRL
 keys and certs of two kinds: ok
 keys and certs of two kinds, crossed: ok
 two rsa: Error ERR_OSSL_X509_KEY_VALUES_MISMATCH error:05800074:x509 certificate routines::key values mismatch | x509 certificate routines | key values mismatch

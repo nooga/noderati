@@ -15,6 +15,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,6 +32,7 @@ import (
 //	client   a client's certificate under ca
 //	other    a server's certificate under ca2
 //	ec, ed   as server, with other kinds of keys
+//	self     as server, but issued by itself
 //	weak     as server, with an RSA key of 1024 bits
 func writeTestPKI(t *testing.T) string {
 	t.Helper()
@@ -111,6 +113,7 @@ func writeTestPKI(t *testing.T) string {
 	_, edKey, err := ed25519.GenerateKey(rand.Reader)
 	check(err)
 	issue("ed", edKey, ca, isServer)
+	issue("self", rsaKey(2048), nil, isServer)
 	issue("weak", rsaKey(1024), ca, isServer)
 
 	crl := func(name string, issuer *entity, next time.Time, revoked ...*entity) {
@@ -148,4 +151,19 @@ func writeTestPKI(t *testing.T) string {
 func TestTLSArgumentsMatchNode(t *testing.T) {
 	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
 	compareWithNodeOutput(t, "testdata/tlsargs")
+}
+
+// TestTLSVerifyMatchesNode: which certificates are refused, on both sides.
+func TestTLSVerifyMatchesNode(t *testing.T) {
+	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
+	t.Setenv("NODE_EXTRA_CA_CERTS", "")
+	compareWithNodeOutput(t, "testdata/tlsverify")
+}
+
+// TestBundledCertsParse: crypto/x509 is stricter than OpenSSL, and an
+// authority it cannot read would be missing without a word.
+func TestBundledCertsParse(t *testing.T) {
+	if got, want := len(bundledCerts.get().certs), strings.Count(string(cacertsPEM), "BEGIN CERTIFICATE"); got != want {
+		t.Errorf("read %d of %d certificates", got, want)
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	_ "embed"
 
@@ -44,9 +45,8 @@ type secureCtx struct {
 	curves   []tls.CurveID   // nil = crypto/tls's
 	slots    []*identitySlot // in the order they were first filled
 
-	cas          []*x509.Certificate
-	defaultRoots bool // the default store holds as well
-	pool         *x509.CertPool
+	cas   []*x509.Certificate // the context's own authorities
+	store *certStore          // those, and the default ones if they hold too
 }
 
 // identitySlot is one of OpenSSL's slots for a key and its certificate:
@@ -240,31 +240,41 @@ func (c *secureCtx) addCAs(certs []*x509.Certificate) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cas = append(c.cas, certs...)
-	c.pool = nil
+	c.store = c.store.with(certs)
 }
 
-// roots returns the certificate authorities to verify with; nil is the
-// default store.
-func (c *secureCtx) roots() *x509.CertPool {
+// trust returns what to verify peers against.
+func (c *secureCtx) trust() (store *certStore, secLevel int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.defaultRoots && len(c.cas) == 0 {
-		return currentDefaultRoots()
-	}
-	if c.pool == nil {
-		c.pool = x509.NewCertPool()
-		if c.defaultRoots {
-			if def := currentDefaultRoots(); def != nil {
-				c.pool = def.Clone()
-			} else if sys, err := x509.SystemCertPool(); err == nil {
-				c.pool = sys
-			}
+	return c.store, c.secLevel
+}
+
+// addCRLs makes the context check for revoked certificates.
+func (c *secureCtx) addCRLs(data []byte) error {
+	var lists []*revocationList
+	for {
+		var blk *pem.Block
+		if blk, data = pem.Decode(data); blk == nil {
+			break
 		}
-		for _, ca := range c.cas {
-			c.pool.AddCert(ca)
+		if blk.Type != "X509 CRL" {
+			continue
+		}
+		if l, err := parseCRL(blk.Bytes); err == nil {
+			lists = append(lists, l)
+			break // OpenSSL reads one
 		}
 	}
-	return c.pool
+	if lists == nil {
+		return &cryptoError{vmInst: c.vmInst, code: "ERR_CRYPTO_OPERATION_FAILED", msg: "Failed to parse CRL"}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.store = c.store.with(nil)
+	c.store.crls = append(c.store.crls[:len(c.store.crls):len(c.store.crls)], lists...)
+	c.store.checkCRLs = true
+	return nil
 }
 
 // certificates returns what the slots hold, for crypto/tls.
@@ -281,7 +291,14 @@ func (c *secureCtx) certificates() []tls.Certificate {
 			continue
 		}
 		pair := tls.Certificate{Certificate: append([][]byte{s.leaf.Raw}, s.chain...), PrivateKey: signer, Leaf: s.leaf}
-		completeChain(&pair, c.cas)
+		if len(s.chain) == 0 {
+			// OpenSSL adds what the store has of the chain, root and all.
+			v := &chainVerifier{store: c.store, now: time.Now()}
+			v.build([]*x509.Certificate{s.leaf})
+			for _, issuer := range v.chain[1:] {
+				pair.Certificate = append(pair.Certificate, issuer.Raw)
+			}
+		}
 		out = append(out, pair)
 	}
 	return out
@@ -431,10 +448,31 @@ func (c *secureCtx) configure(conf *tls.Config) {
 
 // identify puts who the context is, and whom it trusts, into a config.
 func (c *secureCtx) identify(conf *tls.Config) {
-	conf.Certificates = c.certificates()
+	certs := c.certificates()
+	conf.Certificates = certs
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.cas) > 0 { // a server names them when it asks for a certificate
+		conf.ClientCAs = x509.NewCertPool()
+		for _, ca := range c.cas {
+			conf.ClientCAs.AddCert(ca)
+		}
+	}
+	// A client sends its certificate whether or not the server named the
+	// issuer; crypto/tls on its own would hold it back.
+	conf.GetClientCertificate = func(asked *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		any := *asked
+		any.AcceptableCAs = nil
+		for i := range certs {
+			if any.SupportsCertificate(&certs[i]) == nil {
+				return &certs[i], nil
+			}
+		}
+		return &tls.Certificate{}, nil
+	}
 }
 
-func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject) {
+func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject, roots *defaultRoots) {
 	b.SetOwn("newSecureContext", vm.NewNativeFunction(2, false, "newSecureContext", func(args []vm.Value) (vm.Value, error) {
 		o := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
 		o.SetInternalSlots(&secureCtx{
@@ -442,6 +480,7 @@ func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject) {
 			minVersion: uint16(argAt(args, 0).ToFloat()),
 			maxVersion: uint16(argAt(args, 1).ToFloat()),
 			secLevel:   defaultSecLevel,
+			store:      newCertStore(nil),
 		})
 		return vm.NewValueFromPlainObject(o), nil
 	}))
@@ -474,8 +513,16 @@ func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject) {
 	})
 	set("contextAddRoots", func(c *secureCtx, _ []vm.Value) error {
 		c.mu.Lock()
-		c.defaultRoots = true
+		c.store = roots.get()
 		c.mu.Unlock()
+		return nil
+	})
+	set("contextAddCRL", func(c *secureCtx, args []vm.Value) error { return c.addCRLs(bytesOf(args, 0)) })
+	set("contextAllowPartialChain", func(c *secureCtx, _ []vm.Value) error {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.store = c.store.with(nil)
+		c.store.partialChain = true
 		return nil
 	})
 	set("contextSetCiphers", func(c *secureCtx, args []vm.Value) error { return c.setCiphers(argAt(args, 0).ToString()) })

@@ -13,12 +13,9 @@ import (
 	"encoding/asn1"
 	"encoding/hex"
 	"encoding/pem"
-	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nooga/paserati/pkg/driver"
@@ -34,18 +31,6 @@ import (
 //   - the TLS layer itself, a handle on top of another one (tls_layer.go),
 //   - the errors, in OpenSSL's words (tls_errors.go).
 
-var (
-	defaultCAMu   sync.Mutex
-	defaultCAPEMs [][]byte // nil = system store
-	defaultCAPool *x509.CertPool
-)
-
-func currentDefaultRoots() *x509.CertPool {
-	defaultCAMu.Lock()
-	defer defaultCAMu.Unlock()
-	return defaultCAPool
-}
-
 // parseCACerts reads the certificates in a PEM file. Like OpenSSL's reading of
 // a CA file it stops at what it cannot read, without an error.
 func parseCACerts(data []byte) []*x509.Certificate {
@@ -57,29 +42,6 @@ func parseCACerts(data []byte) []*x509.Certificate {
 		}
 		if c, err := x509.ParseCertificate(blk.Bytes); err == nil {
 			out = append(out, c)
-		}
-	}
-}
-
-// completeChain adds the issuers of a certificate that comes alone, up to
-// the root, from the context's certificate authorities, as OpenSSL does.
-func completeChain(pair *tls.Certificate, cas []*x509.Certificate) {
-	if len(pair.Certificate) != 1 {
-		return
-	}
-	c, err := x509.ParseCertificate(pair.Certificate[0])
-	for n := 0; err == nil && c != nil && n < 10; n++ {
-		if string(c.RawIssuer) == string(c.RawSubject) {
-			return
-		}
-		child := c
-		c = nil
-		for _, ca := range cas {
-			if string(ca.RawSubject) == string(child.RawIssuer) && child.CheckSignatureFrom(ca) == nil {
-				pair.Certificate = append(pair.Certificate, ca.Raw)
-				c = ca
-				break
-			}
 		}
 	}
 }
@@ -126,56 +88,6 @@ func tlsVersionName(v uint16) string {
 		return "TLSv1.3"
 	}
 	return "unknown"
-}
-
-// verifyChain reproduces OpenSSL's verify result for a peer chain.
-func verifyChain(chain []*x509.Certificate, roots *x509.CertPool, server bool) (code, msg string) {
-	if len(chain) == 0 {
-		if server {
-			return "", ""
-		}
-		return "UNABLE_TO_GET_ISSUER_CERT", "unable to get issuer certificate"
-	}
-	inter := x509.NewCertPool()
-	for _, c := range chain[1:] {
-		inter.AddCert(c)
-	}
-	usage := x509.ExtKeyUsageServerAuth
-	if server {
-		usage = x509.ExtKeyUsageClientAuth
-	}
-	if roots == nil {
-		roots = currentDefaultRoots()
-	}
-	_, err := chain[0].Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{usage}})
-	if err == nil {
-		return "", ""
-	}
-	var cie x509.CertificateInvalidError
-	if errors.As(err, &cie) {
-		switch cie.Reason {
-		case x509.Expired:
-			if time.Now().Before(cie.Cert.NotBefore) {
-				return "CERT_NOT_YET_VALID", "certificate is not yet valid"
-			}
-			return "CERT_HAS_EXPIRED", "certificate has expired"
-		case x509.IncompatibleUsage:
-			return "UNSUPPORTED_CERTIFICATE_PURPOSE", "unsupported certificate purpose"
-		}
-	}
-	selfSigned := func(c *x509.Certificate) bool {
-		return c.CheckSignatureFrom(c) == nil && strings.EqualFold(string(c.RawIssuer), string(c.RawSubject))
-	}
-	if len(chain) == 1 && selfSigned(chain[0]) {
-		return "DEPTH_ZERO_SELF_SIGNED_CERT", "self-signed certificate"
-	}
-	if len(chain) > 1 && selfSigned(chain[len(chain)-1]) {
-		return "SELF_SIGNED_CERT_IN_CHAIN", "self-signed certificate in certificate chain"
-	}
-	if len(chain) == 1 {
-		return "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "unable to verify the first certificate"
-	}
-	return "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "unable to get local issuer certificate"
 }
 
 // ---- certificate objects ----
@@ -324,42 +236,6 @@ func certChainToValue(vmInst *vm.VM, chain []*x509.Certificate, detailed bool) v
 	return first
 }
 
-// ---- root certificates ----
-
-var (
-	rootPEMOnce sync.Once
-	rootPEMs    []string
-)
-
-func loadRootPEMs() []string {
-	rootPEMOnce.Do(func() {
-		for _, f := range []string{
-			"/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
-			"/etc/ssl/ca-bundle.pem", "/etc/pki/tls/cacert.pem", "/usr/local/etc/openssl/cert.pem",
-		} {
-			data, err := os.ReadFile(f)
-			if err != nil {
-				continue
-			}
-			for {
-				var blk *pem.Block
-				blk, data = pem.Decode(data)
-				if blk == nil {
-					break
-				}
-				if blk.Type != "CERTIFICATE" {
-					continue
-				}
-				rootPEMs = append(rootPEMs, strings.TrimRight(string(pem.EncodeToMemory(blk)), "\n"))
-			}
-			if len(rootPEMs) > 0 {
-				break
-			}
-		}
-	})
-	return rootPEMs
-}
-
 func stringArrayOpt(opts *vm.PlainObject, key string) []string {
 	if opts == nil {
 		return nil
@@ -395,31 +271,6 @@ func installTLSNatives(p *driver.Paserati) {
 		return
 	}
 	b := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-	b.SetOwn("rootCertificates", vm.NewNativeFunction(0, false, "rootCertificates", func(_ []vm.Value) (vm.Value, error) {
-		arr := vm.NewArray()
-		for _, s := range loadRootPEMs() {
-			arr.AsArray().Append(vm.NewString(s))
-		}
-		return arr, nil
-	}))
-	b.SetOwn("setDefaultCA", vm.NewNativeFunction(1, false, "setDefaultCA", func(args []vm.Value) (vm.Value, error) {
-		if len(args) == 0 || !args[0].IsArray() {
-			return vm.Undefined, nil
-		}
-		arr := args[0].AsArray()
-		pool := x509.NewCertPool()
-		pems := make([][]byte, 0, arr.Length())
-		for i := 0; i < arr.Length(); i++ {
-			b := []byte(arr.Get(i).ToString())
-			pems = append(pems, b)
-			pool.AppendCertsFromPEM(b)
-		}
-		defaultCAMu.Lock()
-		defaultCAPEMs = pems
-		defaultCAPool = pool
-		defaultCAMu.Unlock()
-		return vm.Undefined, nil
-	}))
 	b.SetOwn("getCiphers", vm.NewNativeFunction(0, false, "getCiphers", func(_ []vm.Value) (vm.Value, error) {
 		seen := map[string]bool{}
 		var names []string
@@ -443,7 +294,7 @@ func installTLSNatives(p *driver.Paserati) {
 	b.SetOwn("newStreamHandle", vm.NewNativeFunction(0, false, "newStreamHandle", func(_ []vm.Value) (vm.Value, error) {
 		return vm.NewValueFromPlainObject(newJSStreamHandle(vmInst).obj), nil
 	}))
-	installSecureContextNatives(vmInst, b)
+	installSecureContextNatives(vmInst, b, installRootNatives(b, vmInst))
 	g.SetOwn("__noderatiTLSBinding", vm.NewValueFromPlainObject(b))
 }
 

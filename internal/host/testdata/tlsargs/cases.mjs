@@ -26,7 +26,7 @@ const key = f("server-key.pem"), cert = f("server-cert.pem"), ca = f("ca-cert.pe
 const bad = [true, 1, {}, [], Symbol("x"), 1n, "x", null, undefined, false, 0, ""];
 const badTrace = bad.filter((v) => v !== true);
 const show = (v) => typeof v === "symbol" ? "sym" : typeof v === "bigint" ? "1n" : typeof v === "string" ? JSON.stringify(v) : v === undefined ? "undefined" : JSON.stringify(v);
-for (const name of ["key", "cert", "ca", "dhparam", "ciphers", "ecdhCurve", "sigalgs", "sessionIdContext", "sessionTimeout", "ticketKeys", "passphrase", "minVersion", "maxVersion", "secureProtocol", "secureOptions", "clientCertEngine", "privateKeyIdentifier", "privateKeyEngine", "honorCipherOrder", "allowPartialTrustChain"]) {
+for (const name of ["key", "cert", "ca", "crl", "dhparam", "ciphers", "ecdhCurve", "sigalgs", "sessionIdContext", "sessionTimeout", "ticketKeys", "passphrase", "minVersion", "maxVersion", "secureProtocol", "secureOptions", "clientCertEngine", "privateKeyIdentifier", "privateKeyEngine", "honorCipherOrder", "allowPartialTrustChain"]) {
   for (const v of bad) t(name + "=" + show(v), ctx({ [name]: v }));
 }
 for (const v of bad) t("key with passphrase=" + show(v), ctx({ key, passphrase: v }));
@@ -42,10 +42,11 @@ for (const n of ["server-cert.pem", "ec-cert.pem", "good-cert.pem", "weak-cert.p
   t("agent1 key, cert " + n, ctx({ key, cert: f(n) }));
   t("ec key, cert " + n, ctx({ key: f("ec-key.pem"), cert: f(n) }));
   t("ca " + n, ctx({ ca: f(n) }));
+  t("crl " + n, ctx({ crl: f(n) }));
 }
 const der = Buffer.from(ca.toString().replace(/-----.*-----|\s/g, ""), "base64");
 const brokenPEM = ca.toString().replace(/MII../, "AAAAA");
-for (const n of ["ca", "cert"]) {
+for (const n of ["ca", "cert", "crl"]) {
   t(n + " der", ctx({ [n]: der }));
   t(n + " broken body", ctx({ [n]: brokenPEM }));
   t(n + " truncated", ctx({ [n]: ca.toString().slice(0, 300) }));

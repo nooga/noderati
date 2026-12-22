@@ -324,7 +324,8 @@ func (h *netHandle) handshakeOver(err error) {
 func (l *tlsLayer) record(cs tls.ConnectionState, requestCert bool) {
 	var code, msg string
 	if !l.isServer || len(cs.PeerCertificates) > 0 {
-		code, msg = verifyChain(cs.PeerCertificates, l.ctx.roots(), l.isServer)
+		store, level := l.ctx.trust()
+		code, msg = verifyChain(cs.PeerCertificates, store, l.isServer, level)
 	} else if requestCert {
 		code, msg = "UNABLE_TO_GET_ISSUER_CERT", "unable to get issuer certificate"
 	}
@@ -486,7 +487,7 @@ func (h *netHandle) tlsConfig(o *vm.PlainObject) *tlsStart {
 		l.ctx = secureCtxFromValue(v)
 	}
 	if l.ctx == nil {
-		l.ctx = &secureCtx{defaultRoots: true, secLevel: defaultSecLevel}
+		l.ctx = &secureCtx{store: newCertStore(nil), secLevel: defaultSecLevel}
 	}
 	s := &tlsStart{
 		conf:         &tls.Config{},

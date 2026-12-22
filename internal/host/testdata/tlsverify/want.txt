@@ -1,0 +1,165 @@
+issued by the CA, TLSv1.2: authorized=true null
+issued by the CA, TLSv1.2, not enforced: authorized=true null
+issued by the CA, TLSv1.3: authorized=true null
+issued by the CA, TLSv1.3, not enforced: authorized=true null
+no CA given, TLSv1.2: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+no CA given, TLSv1.2, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+no CA given, TLSv1.3: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+no CA given, TLSv1.3, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+another CA, TLSv1.2: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+another CA, TLSv1.2, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+another CA, TLSv1.3: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+another CA, TLSv1.3, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+one of two CAs, TLSv1.2: authorized=true null
+one of two CAs, TLSv1.2, not enforced: authorized=true null
+one of two CAs, TLSv1.3: authorized=true null
+one of two CAs, TLSv1.3, not enforced: authorized=true null
+wrong name, TLSv1.2: error ERR_TLS_CERT_ALTNAME_INVALID: Hostname/IP does not match certificate's altnames: Host: elsewhere.test. is not in the cert's altnames: DNS:localhost, DNS:server.test, IP Address:127.0.0.1
+wrong name, TLSv1.2, not enforced: authorized=false ERR_TLS_CERT_ALTNAME_INVALID
+wrong name, TLSv1.3: error ERR_TLS_CERT_ALTNAME_INVALID: Hostname/IP does not match certificate's altnames: Host: elsewhere.test. is not in the cert's altnames: DNS:localhost, DNS:server.test, IP Address:127.0.0.1
+wrong name, TLSv1.3, not enforced: authorized=false ERR_TLS_CERT_ALTNAME_INVALID
+expired, TLSv1.2: error CERT_HAS_EXPIRED: certificate has expired
+expired, TLSv1.2, not enforced: authorized=false CERT_HAS_EXPIRED
+expired, TLSv1.3: error CERT_HAS_EXPIRED: certificate has expired
+expired, TLSv1.3, not enforced: authorized=false CERT_HAS_EXPIRED
+expired, another CA, TLSv1.2: error CERT_HAS_EXPIRED: certificate has expired
+expired, another CA, TLSv1.2, not enforced: authorized=false CERT_HAS_EXPIRED
+expired, another CA, TLSv1.3: error CERT_HAS_EXPIRED: certificate has expired
+expired, another CA, TLSv1.3, not enforced: authorized=false CERT_HAS_EXPIRED
+self-signed, TLSv1.2: error DEPTH_ZERO_SELF_SIGNED_CERT: self-signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+self-signed, TLSv1.2, not enforced: authorized=false DEPTH_ZERO_SELF_SIGNED_CERT
+self-signed, TLSv1.3: error DEPTH_ZERO_SELF_SIGNED_CERT: self-signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+self-signed, TLSv1.3, not enforced: authorized=false DEPTH_ZERO_SELF_SIGNED_CERT
+self-signed, trusted, TLSv1.2: authorized=true null
+self-signed, trusted, TLSv1.2, not enforced: authorized=true null
+self-signed, trusted, TLSv1.3: authorized=true null
+self-signed, trusted, TLSv1.3, not enforced: authorized=true null
+self-signed authority, TLSv1.2: error INVALID_PURPOSE: unsuitable certificate purpose
+self-signed authority, TLSv1.2, not enforced: authorized=false INVALID_PURPOSE
+self-signed authority, TLSv1.3: error INVALID_PURPOSE: unsuitable certificate purpose
+self-signed authority, TLSv1.3, not enforced: authorized=false INVALID_PURPOSE
+self-signed authority, trusted, TLSv1.2: error INVALID_PURPOSE: unsuitable certificate purpose
+self-signed authority, trusted, TLSv1.2, not enforced: authorized=false INVALID_PURPOSE
+self-signed authority, trusted, TLSv1.3: error INVALID_PURPOSE: unsuitable certificate purpose
+self-signed authority, trusted, TLSv1.3, not enforced: authorized=false INVALID_PURPOSE
+a client's certificate, TLSv1.2: error INVALID_PURPOSE: unsuitable certificate purpose
+a client's certificate, TLSv1.2, not enforced: authorized=false INVALID_PURPOSE
+a client's certificate, TLSv1.3: error INVALID_PURPOSE: unsuitable certificate purpose
+a client's certificate, TLSv1.3, not enforced: authorized=false INVALID_PURPOSE
+intermediate sent, TLSv1.2: authorized=true null
+intermediate sent, TLSv1.2, not enforced: authorized=true null
+intermediate sent, TLSv1.3: authorized=true null
+intermediate sent, TLSv1.3, not enforced: authorized=true null
+intermediate missing, TLSv1.2: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+intermediate missing, TLSv1.2, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+intermediate missing, TLSv1.3: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+intermediate missing, TLSv1.3, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+whole chain sent, CA unknown, TLSv1.2: error SELF_SIGNED_CERT_IN_CHAIN: self-signed certificate in certificate chain
+whole chain sent, CA unknown, TLSv1.2, not enforced: authorized=false SELF_SIGNED_CERT_IN_CHAIN
+whole chain sent, CA unknown, TLSv1.3: error SELF_SIGNED_CERT_IN_CHAIN: self-signed certificate in certificate chain
+whole chain sent, CA unknown, TLSv1.3, not enforced: authorized=false SELF_SIGNED_CERT_IN_CHAIN
+intermediate sent, CA unknown, TLSv1.2: error UNABLE_TO_GET_ISSUER_CERT_LOCALLY: unable to get local issuer certificate
+intermediate sent, CA unknown, TLSv1.2, not enforced: authorized=false UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+intermediate sent, CA unknown, TLSv1.3: error UNABLE_TO_GET_ISSUER_CERT_LOCALLY: unable to get local issuer certificate
+intermediate sent, CA unknown, TLSv1.3, not enforced: authorized=false UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+intermediate as CA, TLSv1.2: error UNABLE_TO_GET_ISSUER_CERT: unable to get issuer certificate
+intermediate as CA, TLSv1.2, not enforced: authorized=false UNABLE_TO_GET_ISSUER_CERT
+intermediate as CA, TLSv1.3: error UNABLE_TO_GET_ISSUER_CERT: unable to get issuer certificate
+intermediate as CA, TLSv1.3, not enforced: authorized=false UNABLE_TO_GET_ISSUER_CERT
+intermediate as CA, partial chains, TLSv1.2: authorized=true null
+intermediate as CA, partial chains, TLSv1.2, not enforced: authorized=true null
+intermediate as CA, partial chains, TLSv1.3: authorized=true null
+intermediate as CA, partial chains, TLSv1.3, not enforced: authorized=true null
+leaf as CA, TLSv1.2: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+leaf as CA, TLSv1.2, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+leaf as CA, TLSv1.3: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+leaf as CA, TLSv1.3, not enforced: authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+leaf as CA, partial chains, TLSv1.2: authorized=true null
+leaf as CA, partial chains, TLSv1.2, not enforced: authorized=true null
+leaf as CA, partial chains, TLSv1.3: authorized=true null
+leaf as CA, partial chains, TLSv1.3, not enforced: authorized=true null
+another CA, partial chains, TLSv1.2: error UNABLE_TO_GET_ISSUER_CERT_LOCALLY: unable to get local issuer certificate
+another CA, partial chains, TLSv1.2, not enforced: authorized=false UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+another CA, partial chains, TLSv1.3: error UNABLE_TO_GET_ISSUER_CERT_LOCALLY: unable to get local issuer certificate
+another CA, partial chains, TLSv1.3, not enforced: authorized=false UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+not revoked, TLSv1.2: authorized=true null
+not revoked, TLSv1.2, not enforced: authorized=true null
+not revoked, TLSv1.3: authorized=true null
+not revoked, TLSv1.3, not enforced: authorized=true null
+revoked, TLSv1.2: error CERT_REVOKED: certificate revoked
+revoked, TLSv1.2, not enforced: authorized=false CERT_REVOKED
+revoked, TLSv1.3: error CERT_REVOKED: certificate revoked
+revoked, TLSv1.3, not enforced: authorized=false CERT_REVOKED
+revoked, no CRL, TLSv1.2: authorized=true null
+revoked, no CRL, TLSv1.2, not enforced: authorized=true null
+revoked, no CRL, TLSv1.3: authorized=true null
+revoked, no CRL, TLSv1.3, not enforced: authorized=true null
+CRL of another CA, TLSv1.2: error UNABLE_TO_GET_CRL: unable to get certificate CRL
+CRL of another CA, TLSv1.2, not enforced: authorized=false UNABLE_TO_GET_CRL
+CRL of another CA, TLSv1.3: error UNABLE_TO_GET_CRL: unable to get certificate CRL
+CRL of another CA, TLSv1.3, not enforced: authorized=false UNABLE_TO_GET_CRL
+CRL too old, TLSv1.2: error CRL_HAS_EXPIRED: CRL has expired
+CRL too old, TLSv1.2, not enforced: authorized=false CRL_HAS_EXPIRED
+CRL too old, TLSv1.3: error CRL_HAS_EXPIRED: CRL has expired
+CRL too old, TLSv1.3, not enforced: authorized=false CRL_HAS_EXPIRED
+both CRLs, TLSv1.2: authorized=true null
+both CRLs, TLSv1.2, not enforced: authorized=true null
+both CRLs, TLSv1.3: authorized=true null
+both CRLs, TLSv1.3, not enforced: authorized=true null
+short key, TLSv1.2: error UNSPECIFIED: EE certificate key too weak
+short key, TLSv1.2, not enforced: authorized=false UNSPECIFIED
+short key, TLSv1.3: error UNSPECIFIED: EE certificate key too weak
+short key, TLSv1.3, not enforced: authorized=false UNSPECIFIED
+short key, level 0, TLSv1.2: authorized=true null
+short key, level 0, TLSv1.2, not enforced: authorized=true null
+short key, level 0, TLSv1.3: authorized=true null
+short key, level 0, TLSv1.3, not enforced: authorized=true null
+EC, TLSv1.2: authorized=true null
+EC, TLSv1.2, not enforced: authorized=true null
+EC, TLSv1.3: authorized=true null
+EC, TLSv1.3, not enforced: authorized=true null
+Ed25519, TLSv1.2: authorized=true null
+Ed25519, TLSv1.2, not enforced: authorized=true null
+Ed25519, TLSv1.3: authorized=true null
+Ed25519, TLSv1.3, not enforced: authorized=true null
+client, TLSv1.2, enforced=true: authorized=true null | authorized=true null
+client, TLSv1.2, enforced=false: authorized=true null | authorized=true null
+client, TLSv1.3, enforced=true: authorized=true null | authorized=true null
+client, TLSv1.3, enforced=false: authorized=true null | authorized=true null
+no certificate, TLSv1.2, enforced=true: error ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE | refused ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE
+no certificate, TLSv1.2, enforced=false: authorized=true null | authorized=false UNABLE_TO_GET_ISSUER_CERT
+no certificate, TLSv1.3, enforced=true: authorized=true null | refused ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE
+no certificate, TLSv1.3, enforced=false: authorized=true null | authorized=false UNABLE_TO_GET_ISSUER_CERT
+client of another CA, TLSv1.2, enforced=true: error ECONNRESET: Client network socket disconnected before secure TLS connection was established | refused ECONNRESET
+client of another CA, TLSv1.2, enforced=false: authorized=true null | authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+client of another CA, TLSv1.3, enforced=true: authorized=true null | refused ECONNRESET
+client of another CA, TLSv1.3, enforced=false: authorized=true null | authorized=false UNABLE_TO_VERIFY_LEAF_SIGNATURE
+a server's certificate, TLSv1.2, enforced=true: error ECONNRESET: Client network socket disconnected before secure TLS connection was established | refused ECONNRESET
+a server's certificate, TLSv1.2, enforced=false: authorized=true null | authorized=false INVALID_PURPOSE
+a server's certificate, TLSv1.3, enforced=true: authorized=true null | refused ECONNRESET
+a server's certificate, TLSv1.3, enforced=false: authorized=true null | authorized=false INVALID_PURPOSE
+expired client, TLSv1.2, enforced=true: error ECONNRESET: Client network socket disconnected before secure TLS connection was established | refused ECONNRESET
+expired client, TLSv1.2, enforced=false: authorized=true null | authorized=false CERT_HAS_EXPIRED
+expired client, TLSv1.3, enforced=true: authorized=true null | refused ECONNRESET
+expired client, TLSv1.3, enforced=false: authorized=true null | authorized=false CERT_HAS_EXPIRED
+default list has the CA: authorized=true null
+default list, expired: error CERT_HAS_EXPIRED: certificate has expired
+default list, wrong name: error ERR_TLS_CERT_ALTNAME_INVALID: Hostname/IP does not match certificate's altnames: Host: elsewhere.test. is not in the cert's altnames: DNS:localhost, DNS:server.test, IP Address:127.0.0.1
+context made before: error SELF_SIGNED_CERT_IN_CHAIN: self-signed certificate in certificate chain
+ca option replaces the list: error SELF_SIGNED_CERT_IN_CHAIN: self-signed certificate in certificate chain
+addCACert adds: new CA: authorized=true null
+addCACert adds: old CA: authorized=true null
+addCACert leaves the default list: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+https, in the list: 200
+https, empty list: SELF_SIGNED_CERT_IN_CHAIN
+empty list: error UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca
+empty: []
+duplicates: true
+two in one: 2
+Error ERR_CRYPTO_OPERATION_FAILED No valid certificates found in the provided array
+Error ERR_OSSL_PEM_ASN1_LIB error:0488000D:PEM routines::ASN1 lib
+Error ERR_CRYPTO_OPERATION_FAILED No valid certificates found in the provided array
+TypeError ERR_INVALID_ARG_TYPE The "certs[0]" argument must be of type string or an instance of ArrayBufferView. Received type number (1)
+TypeError ERR_INVALID_ARG_TYPE The "certs" argument must be an instance of Array. Received type string ('x')
+after errors: 2
+true,true,true,true,0

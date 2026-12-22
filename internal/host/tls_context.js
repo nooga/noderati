@@ -11,6 +11,19 @@ const {
   ERR_TLS_INVALID_PROTOCOL_METHOD, ERR_TLS_INVALID_PROTOCOL_VERSION, ERR_TLS_PROTOCOL_VERSION_CONFLICT,
 } = codes;
 
+// cliOption reads one of node's command line options; NODE_OPTIONS count as if
+// they came first. A worker has a process.execArgv of its own.
+export function cliOption(name) {
+  const no = "--no-" + name.slice(2);
+  let value;
+  for (const a of [...tb.nodeOptions(), ...process.execArgv]) {
+    if (a === name) value = true;
+    else if (a === no) value = false;
+    else if (a.startsWith(name + "=")) value = a.slice(name.length + 1);
+  }
+  return value;
+}
+
 // tls's defaults can be assigned to, so they are looked up when needed.
 export const tlsDefaults = {
   DEFAULT_CIPHERS: "",
@@ -59,6 +72,8 @@ class NativeContext {
   setCert(cert) { tb.contextSetCert(this, bytes(cert)); }
   addCACert(ca) { tb.contextAddCA(this, bytes(ca)); }
   addRootCerts() { tb.contextAddRoots(this); }
+  addCRL(crl) { tb.contextAddCRL(this, bytes(crl)); }
+  setAllowPartialTrustChain() { tb.contextAllowPartialChain(this); }
   setCiphers(list) { tb.contextSetCiphers(this, list); }
   setCipherSuites(list) { tb.contextSetCipherSuites(this, list); }
   setECDHCurve(list) { tb.contextSetCurves(this, list); }
@@ -118,7 +133,7 @@ function setEngineKey(context, options, name) {
 // do, and a key has to match the certificate set before it.
 function configure(context, options, name) {
   validateObject(options, name);
-  const { ca, cert, key, passphrase, sigalgs, dhparam, sessionIdContext, clientCertEngine, ticketKeys, sessionTimeout } = options;
+  const { ca, cert, key, passphrase, sigalgs, dhparam, sessionIdContext, clientCertEngine, crl, ticketKeys, sessionTimeout } = options;
   const { ciphers = tlsDefaults.DEFAULT_CIPHERS, ecdhCurve = tlsDefaults.DEFAULT_ECDH_CURVE || "auto" } = options;
   setCiphers(context, ciphers, `${name}.ciphers`);
 
@@ -130,6 +145,7 @@ function configure(context, options, name) {
   } else {
     context.addRootCerts();
   }
+  if (options.allowPartialTrustChain) context.setAllowPartialTrustChain();
   if (cert) {
     each(cert, (v) => {
       validateKeyOrCert(`${name}.cert`, v);
@@ -155,6 +171,12 @@ function configure(context, options, name) {
     validateKeyOrCert(`${name}.dhparam`, dhparam);
     const warning = context.setDHParam(dhparam === "auto" || dhparam);
     if (warning) process.emitWarning(warning, "SecurityWarning");
+  }
+  if (crl != null) {
+    each(crl, (v) => {
+      validateKeyOrCert(`${name}.crl`, v);
+      context.addCRL(v);
+    });
   }
   if (sessionIdContext != null) validateString(sessionIdContext, `${name}.sessionIdContext`);
   if (typeof clientCertEngine === "string") throw new ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED();

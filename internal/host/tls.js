@@ -8,7 +8,7 @@ import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import { codes } from "noderati-internal:errors";
 import { validateBoolean, validateBuffer, validateFunction, validateInt32, validateNumber, validateObject, validateString, validateUint32 } from "noderati-internal:validators";
-import { SecureContext, createSecureContext, tlsDefaults } from "noderati-internal:tls-context";
+import { SecureContext, cliOption, createSecureContext, tlsDefaults } from "noderati-internal:tls-context";
 
 const I = globalThis.__noderatiNetInternals;
 const tb = globalThis.__noderatiTLSBinding;
@@ -25,32 +25,38 @@ const CLIENT_RENEG_WINDOW = 600;
 
 function getCiphers() { return tb.getCiphers(); }
 
-let rootCertificatesCache = null;
-function getRootCertificates() {
-  if (!rootCertificatesCache) rootCertificatesCache = Object.freeze(tb.rootCertificates());
-  return rootCertificatesCache;
-}
+const useOpenSSLCA = !!cliOption("--use-openssl-ca");
+const useSystemCA = cliOption("--use-system-ca") ?? process.env.NODE_USE_SYSTEM_CA === "1";
+tb.setRootSources(useSystemCA, useOpenSSLCA);
 
-let defaultCACertificates = null;
+// The lists are frozen and always the same objects.
+const lists = { __proto__: null };
+const caLists = {
+  __proto__: null,
+  bundled: () => lists.bundled ??= Object.freeze(tb.bundledCerts()),
+  extra: () => lists.extra ??= Object.freeze(tb.extraCerts()),
+  system: () => lists.system ??= Object.freeze(tb.systemCerts()),
+  default: () => lists.default ??= Object.freeze([
+    ...(useOpenSSLCA ? [] : caLists.bundled()),
+    ...(useSystemCA && !useOpenSSLCA ? caLists.system() : []),
+    ...caLists.extra(),
+  ]),
+};
 function getCACertificates(type = "default") {
   validateString(type, "type");
-  switch (type) {
-    case "default": return defaultCACertificates ? defaultCACertificates.slice() : getRootCertificates().slice();
-    case "system": return getRootCertificates().slice();
-    case "bundled": return getRootCertificates().slice();
-    case "extra": return [];
-  }
-  throw new ERR_INVALID_ARG_VALUE("type", type);
+  if (!caLists[type]) throw new ERR_INVALID_ARG_VALUE("type", type);
+  return caLists[type]();
 }
 function setDefaultCACertificates(certs) {
   if (!Array.isArray(certs)) throw new ERR_INVALID_ARG_TYPE("certs", "Array", certs);
   const list = certs.map((c, i) => {
     if (typeof c === "string") return c;
-    if (c instanceof Uint8Array) return Buffer.from(c).toString("latin1");
-    throw new ERR_INVALID_ARG_TYPE("certs[" + i + "]", ["string", "ArrayBufferView"], c);
+    if (ArrayBuffer.isView(c)) return Buffer.from(c.buffer, c.byteOffset, c.byteLength);
+    throw new ERR_INVALID_ARG_TYPE(`certs[${i}]`, ["string", "ArrayBufferView"], c);
   });
-  defaultCACertificates = list;
-  tb.setDefaultCA(list);
+  tb.setUserCerts(list);
+  lists.default = undefined;
+  caLists.default = () => lists.default ??= Object.freeze(tb.userCerts());
 }
 
 function convertALPNProtocols(protocols, out) {
@@ -206,7 +212,7 @@ const kSNICallback = Symbol("snicallback");
 const kStarted = Symbol("started");
 const kVerified = Symbol("verified");
 const kWrap = Symbol("wrap");
-const caHintCodes = new Set(["DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"]);
+const caHintCodes = new Set(["DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"]);
 const noop = () => {};
 
 function verifyErrorFromInfo(info) {
@@ -884,7 +890,7 @@ for (const k of Object.keys(tlsDefaults)) {
     set(v) { tlsDefaults[k] = v; },
   });
 }
-Object.defineProperty(tlsModule, "rootCertificates", { enumerable: true, configurable: true, get: getRootCertificates });
+Object.defineProperty(tlsModule, "rootCertificates", { enumerable: true, configurable: false, get: caLists.bundled });
 globalThis.__noderatiTLSInternals = { TLSSocket, createSecureContext, checkServerIdentity };
 Object.defineProperty(globalThis, "__noderatiTLSInternals", { enumerable: false });
 
@@ -896,5 +902,5 @@ export const DEFAULT_CIPHERS = tlsDefaults.DEFAULT_CIPHERS;
 export const DEFAULT_ECDH_CURVE = tlsDefaults.DEFAULT_ECDH_CURVE;
 export const DEFAULT_MIN_VERSION = tlsDefaults.DEFAULT_MIN_VERSION;
 export const DEFAULT_MAX_VERSION = tlsDefaults.DEFAULT_MAX_VERSION;
-export const rootCertificates = getRootCertificates();
+export const rootCertificates = caLists.bundled();
 export default tlsModule;
