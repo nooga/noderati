@@ -340,31 +340,37 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 		// replaced; it is then compiled as given.
 		m.Const("compile", fn("compile", 3, func(args []vm.Value) (vm.Value, error) {
 			filename := str(args, 1)
-			var wrapped string
+			var wrapped, source string
 			if len(args) > 2 && args[2].IsString() {
 				wrapped = args[2].ToString()
 			} else {
-				source := patchCJSSource(StripShebang(str(args, 0)), filename)
+				source = patchCJSSource(StripShebang(str(args, 0)), filename)
 				if looksLikeESMSource(source) {
-					// Inside the wrapper function the engine reports these
-					// in its own words, or not at all.
-					switch keyword, _ := esmDeclaration(source); keyword {
-					case "import":
-						return vm.Undefined, simpleSyntaxError(vmInst, "Cannot use import statement outside a module")
-					case "export":
-						return vm.Undefined, simpleSyntaxError(vmInst, "Unexpected token 'export'")
+					// Inside the wrapper function the engine reports these in
+					// its own words, or not at all.
+					if token, _ := esmToken(source); token != nil {
+						emitWarningSync(vmInst, "Failed to load the ES module: "+filename+`. Make sure to set "type": "module" in `+
+							"the nearest package.json file or use the .mjs extension.")
+						message := "Unexpected token 'export'"
+						if token.Literal == "import" {
+							message = "Cannot use import statement outside a module"
+						}
+						return vm.Undefined, locatedSyntaxError(vmInst, &errors.SyntaxError{Msg: message, Position: errors.Position{
+							Line: token.Line, Column: token.Column, StartPos: token.StartPos, EndPos: token.EndPos}},
+							source, scriptOrigin{filename: filename}, 0)
 					}
 				}
-				// No newline between the wrapper's opening brace and the
-				// source, so reported line numbers stay the file's own.
-				wrapped = "(function (exports, require, module, __filename, __dirname) {" + source + "\n})"
+				wrapped = cjsWrapper + source + cjsWrapperEnd
 			}
 			fnVal, errs := l.p.RunScript(wrapped, filename)
 			if len(errs) > 0 {
 				if mt, ok := errs[0].(vm.ExceptionError); ok {
 					return vm.Undefined, mt
 				}
-				return vm.Undefined, simpleSyntaxError(vmInst, errs[0].Error())
+				if source == "" {
+					return vm.Undefined, locatedSyntaxError(vmInst, errs[0], wrapped, scriptOrigin{filename: filename}, 0)
+				}
+				return vm.Undefined, cjsSyntaxError(vmInst, errs[0], source, filename)
 			}
 			stampModulePath(fnVal, filename)
 			return fnVal, nil
@@ -593,19 +599,32 @@ func hasESMSyntax(source string) bool {
 // top-level import or export declaration, "" when it has none, and whether
 // source parses without errors.
 func esmDeclaration(source string) (keyword string, valid bool) {
+	token, valid := esmToken(source)
+	if token == nil {
+		return "", valid
+	}
+	return token.Literal, valid
+}
+
+// esmToken is the token of that keyword.
+func esmToken(source string) (token *lexer.Token, valid bool) {
 	prog, errs := parser.NewParser(lexer.NewLexer(source)).ParseProgram()
 	if prog == nil {
-		return "", false
+		return nil, false
 	}
 	for _, stmt := range prog.Statements {
-		switch stmt.(type) {
+		switch stmt := stmt.(type) {
 		case *parser.ImportDeclaration:
-			return "import", len(errs) == 0
-		case *parser.ExportNamedDeclaration, *parser.ExportDefaultDeclaration, *parser.ExportAllDeclaration:
-			return "export", len(errs) == 0
+			return stmt.Token, len(errs) == 0
+		case *parser.ExportNamedDeclaration:
+			return stmt.Token, len(errs) == 0
+		case *parser.ExportDefaultDeclaration:
+			return stmt.Token, len(errs) == 0
+		case *parser.ExportAllDeclaration:
+			return stmt.Token, len(errs) == 0
 		}
 	}
-	return "", len(errs) == 0
+	return nil, len(errs) == 0
 }
 
 var importMetaRe = regexp.MustCompile(`\bimport\s*\.\s*meta\b`)

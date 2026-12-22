@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/nooga/paserati/pkg/compiler"
 	"github.com/nooga/paserati/pkg/driver"
@@ -391,69 +390,14 @@ func (s *compiledScript) line(number int) (text string, offset int) {
 // and with a marker below it.
 func (s *compiledScript) excerpt(line, column, width int) string {
 	text, offset := s.line(line)
-	column -= offset
-	marker := strings.Repeat(" ", max(column-1, 0)) + strings.Repeat("^", max(width, 1))
-	return fmt.Sprintf("%s:%d\n%s\n%s\n", s.origin.filename, line, text, marker)
+	return excerptOf(s.origin.filename, text, line, column-offset, width)
 }
 
 // syntaxError is the SyntaxError for code that does not compile. source is
 // the text it was found in, which starts linesBefore lines into the script.
 func (s *compiledScript) syntaxError(err perrors.PaseratiError, source string, linesBefore int) error {
-	exc := simpleSyntaxError(s.p.GetVM(), v8SyntaxMessage(err, source))
-	value := exc.(*simpleException).exception
-	_, state := s.p.GetVM().ErrorStackHolder(value)
-	if state == nil {
-		return exc
-	}
-	pos := err.Pos()
-	line, column := pos.Line-linesBefore+s.origin.lineOffset, pos.Column
-	if pos.Line-linesBefore == 1 {
-		column += s.origin.columnOffset
-	}
-	width := 1
-	if pos.EndPos > pos.StartPos && pos.EndPos <= len(source) && !strings.Contains(source[pos.StartPos:pos.EndPos], "\n") {
-		width = pos.EndPos - pos.StartPos
-	}
-	if stack, gerr := s.p.GetVM().GetProperty(value, "stack"); gerr == nil && stack.IsString() {
-		state.SetValue(vm.NewString(s.excerpt(line, column, width) + "\n" + stack.ToString()))
-	}
-	return exc
+	return locatedSyntaxError(s.p.GetVM(), err, source, s.origin, linesBefore)
 }
-
-// v8SyntaxMessage words the parser's "x expected" errors as V8 does, which
-// names what it found instead.
-func v8SyntaxMessage(err perrors.PaseratiError, source string) string {
-	message, at := err.Message(), err.Pos().StartPos
-	if !strings.Contains(message, "expected") && !strings.Contains(message, "nexpected") || at < 0 || at > len(source) {
-		return message
-	}
-	rest := strings.TrimLeftFunc(source[at:], unicode.IsSpace)
-	if rest == "" {
-		return "Unexpected end of input"
-	}
-	switch c := rest[0]; {
-	case c == '"' || c == '\'':
-		return "Unexpected string"
-	case c == '`':
-		return "Unexpected template string"
-	case c >= '0' && c <= '9':
-		return "Unexpected number"
-	}
-	if word := identifierStart.FindString(rest); word != "" {
-		if slices.Contains(reservedWords, word) {
-			return "Unexpected token '" + word + "'"
-		}
-		return "Unexpected identifier '" + word + "'"
-	}
-	return "Unexpected token '" + punctuator.FindString(rest) + "'"
-}
-
-var (
-	identifierStart = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{Nd}_$]*`)
-	punctuator      = regexp.MustCompile(`^(?:>>>=|\.\.\.|===|!==|\*\*=|<<=|>>=|>>>|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.|\+\+|--|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<|>>|\*\*|.)`)
-	reservedWords   = strings.Fields("break case catch class const continue debugger default delete do else enum export extends " +
-		"false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with")
-)
 
 // compileVMFunction is vm.compileFunction: a function with the given
 // parameters and body, in whose scope are the members of each of extensions.

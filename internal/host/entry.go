@@ -149,6 +149,9 @@ func RunEntryURL(p *driver.Paserati, url string) []perrors.PaseratiError {
 		thrown.Position = l.importPosition(exc)
 		return []perrors.PaseratiError{thrown}
 	}
+	if exc, ok := asSyntaxError(p, err, ""); ok {
+		return []perrors.PaseratiError{exc}
+	}
 	_, compileErrs, runErrs := p.RunModuleWithValue(url)
 	return append(compileErrs, runErrs...)
 }
@@ -231,6 +234,11 @@ func ReportFatal(p *driver.Paserati, errs []perrors.PaseratiError, source string
 	if strings.HasPrefix(err.Message(), "Top-level await: promise remains pending") {
 		return false, exitUnsettled(p, err, source)
 	}
+	exc, notCompiled := asSyntaxError(p, err, source)
+	if notCompiled {
+		err = exc
+		errs = []perrors.PaseratiError{err}
+	}
 	if HandleTopLevelErrors(p, errs) {
 		return true, 0
 	}
@@ -250,7 +258,15 @@ func ReportFatal(p *driver.Paserati, errs []perrors.PaseratiError, source string
 	if frame := sourceFrame(err, source); frame != "" {
 		fmt.Fprintln(os.Stderr, frame)
 	}
-	fmt.Fprintf(os.Stderr, "%s\n\nNode.js %s\n", describeThrown(vmInst, thrown), nodeVersion(vmInst))
+	description := describeThrown(vmInst, thrown)
+	if notCompiled {
+		// Its stack has the place but no frames, which inspect() puts
+		// brackets around.
+		if stack, err := vmInst.GetProperty(thrown, "stack"); err == nil && stack.IsString() {
+			description = stack.ToString()
+		}
+	}
+	fmt.Fprintf(os.Stderr, "%s\n\nNode.js %s\n", description, nodeVersion(vmInst))
 	return false, ExitAfterUncaught(p)
 }
 
@@ -321,7 +337,7 @@ func CheckSyntax(p *driver.Paserati, file string, stderr io.Writer) int {
 	}
 	source := StripShebang(string(data))
 	if !IsESMEntry(found, source) {
-		source = "(function (exports, require, module, __filename, __dirname) {" + source + "\n})"
+		source = cjsWrapper + source + cjsWrapperEnd
 	}
 	if msg, _, ok := syntaxCheck(source); !ok {
 		fmt.Fprintf(stderr, "%s\n\nSyntaxError: %s\n", found, msg)

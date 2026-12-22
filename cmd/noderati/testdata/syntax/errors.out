@@ -1,0 +1,114 @@
+SyntaxError | Unexpected identifier 'bar' | true
+DIRDIR/m0.cjs:2
+foo bar;
+    ^^^
+
+SyntaxError: Unexpected identifier 'bar'
+SyntaxError | Unexpected identifier 'b' | true
+DIRDIR/m1.cjs:2
+if (a b) {}
+      ^
+
+SyntaxError: Unexpected identifier 'b'
+SyntaxError | Unexpected identifier 'b' | true
+DIRDIR/m2.cjs:2
+({ key: a b })
+          ^
+
+SyntaxError: Unexpected identifier 'b'
+SyntaxError | Unexpected identifier 'b' | true
+DIRDIR/m3.cjs:2
+[a b]
+   ^
+
+SyntaxError: Unexpected identifier 'b'
+SyntaxError | Missing initializer in const declaration | true
+DIRDIR/m4.cjs:2
+const x;
+      ^
+
+SyntaxError: Missing initializer in const declaration
+SyntaxError | Unexpected token ';' | true
+DIRDIR/m5.cjs:2
+a = ;
+    ^
+
+SyntaxError: Unexpected token ';'
+SyntaxError | Unexpected identifier 'y' | true
+DIRDIR/m6.cjs:2
+class A { x y }
+            ^
+
+SyntaxError: Unexpected identifier 'y'
+SyntaxError | Unexpected token ')' | true
+DIRDIR/m7.cjs:2
+x => { ) }
+       ^
+
+SyntaxError: Unexpected token ')'
+SyntaxError | Unexpected end of input | true
+DIRDIR/m8.cjs:3
+
+
+
+SyntaxError: Unexpected end of input
+SyntaxError | Unexpected end of input | true
+DIRDIR/m9.cjs:3
+
+
+
+SyntaxError: Unexpected end of input
+SyntaxError | Unexpected end of input | true
+DIRDIR/m10.cjs:3
+
+
+
+SyntaxError: Unexpected end of input
+SyntaxError | Identifier 'q' has already been declared | true
+DIRDIR/m11.cjs:2
+let q = 2;
+    ^
+
+SyntaxError: Identifier 'q' has already been declared
+SyntaxError | Unexpected token 'export' | true
+DIRDIR/m12.cjs:2
+export const a = 1;
+^^^^^^
+
+SyntaxError: Unexpected token 'export'
+SyntaxError | Cannot use import statement outside a module | true
+DIRDIR/m13.cjs:2
+import a from "fs";
+^^^^^^
+
+SyntaxError: Cannot use import statement outside a module
+missing ) after argument list | DIRDIR/m14.cjs:2|f(a b);
+missing ) after argument list | DIRDIR/m15.cjs:2|console.log('PI: ' Math.PI);
+Missing initializer in const declaration | DIRDIR/m16.cjs:2|const a b = 1;
+Invalid left-hand side expression in prefix operation | DIRDIR/m17.cjs:2|--1;
+Invalid left-hand side expression in postfix operation | DIRDIR/m18.cjs:2|1++;
+Invalid left-hand side in assignment | DIRDIR/m19.cjs:2|1 = 2;
+1 URLDIR/broken.mjs:2
+foo bar;
+    ^^^
+
+SyntaxError: Unexpected identifier 'bar'
+1 URLDIR/broken.mjs:2
+foo bar;
+    ^^^
+
+SyntaxError: Unexpected identifier 'bar'
+1 DIRDIR/m0.cjs:2
+foo bar;
+    ^^^
+
+SyntaxError: Unexpected identifier 'bar'
+1 [eval]:2
+foo bar
+    ^^^
+
+SyntaxError: Unexpected identifier 'bar'
+[
+  'Warning: Failed to load the ES module',
+  '. Make sure to set "type": "module" in the nearest package.json file or use the .mjs extension.'
+]

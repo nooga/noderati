@@ -24,9 +24,10 @@ import (
 // processState is the per-VM bookkeeping behind the process members
 // installProcessExtras adds.
 type processState struct {
-	captureCallback vm.Value   // setUncaughtExceptionCaptureCallback
-	inUncaught      bool       // an uncaughtException handler is running
-	captureExtra    []vm.Value // addUncaughtExceptionCaptureCallback
+	emitWarning     func(warning vm.Value) // now, not on the next tick
+	captureCallback vm.Value               // setUncaughtExceptionCaptureCallback
+	inUncaught      bool                   // an uncaughtException handler is running
+	captureExtra    []vm.Value             // addUncaughtExceptionCaptureCallback
 	exitEmitted     bool
 	sourceMaps      [3]bool // enabled, nodeModules, generatedCode
 	moduleLoadList  *vm.ArrayObject
@@ -536,6 +537,19 @@ func emitProcessWarning(vmInst *vm.VM, message, typ string, code ...string) {
 	_, _ = vmInst.Call(fn, proc, args)
 }
 
+// emitWarningSync is Node's: the warning is out before a fatal error can end
+// the program.
+func emitWarningSync(vmInst *vm.VM, message string) {
+	ctor, _ := vmInst.GetGlobal("Error")
+	w, err := vmInst.Construct(ctor, []vm.Value{vm.NewString(message)})
+	if emit := processStateFor(vmInst).emitWarning; err == nil && emit != nil {
+		if obj := w.AsPlainObject(); obj != nil {
+			obj.SetOwn("name", vm.NewString("Warning"))
+		}
+		emit(w)
+	}
+}
+
 func hasExecArg(flag string) bool {
 	return slices.Contains(ExecArgv, flag) || slices.Contains(NodeOptions, flag)
 }
@@ -546,6 +560,45 @@ func hasExecArg(flag string) bool {
 func installEmitWarning(vmInst *vm.VM, proc *vm.PlainObject) {
 	rt := vmInst.GetAsyncRuntime()
 	hinted := false
+	emit := func(w vm.Value) {
+		if !hasExecArg("--no-warnings") {
+			msg, _ := vmInst.GetProperty(w, "message")
+			n, _ := vmInst.GetProperty(w, "name")
+			c, _ := vmInst.GetProperty(w, "code")
+			d, _ := vmInst.GetProperty(w, "detail")
+			line := fmt.Sprintf("(node:%d) ", os.Getpid())
+			if c.IsString() {
+				line += "[" + c.ToString() + "] "
+			}
+			line += n.ToString() + ": " + msg.ToString()
+			if hasExecArg("--trace-warnings") {
+				if st, err := vmInst.GetProperty(w, "stack"); err == nil && st.IsString() {
+					line = fmt.Sprintf("(node:%d) %s", os.Getpid(), st.ToString())
+				}
+			}
+			if d.IsString() {
+				line += "\n" + d.ToString()
+			}
+			line += "\n"
+			// One hint per process, naming the flag for the first
+			// warning shown (Node's traceWarningHelperShown).
+			if !hinted {
+				flag := "--trace-warnings"
+				if n.ToString() == "DeprecationWarning" {
+					flag = "--trace-deprecation"
+				}
+				if !hasExecArg(flag) {
+					hinted = true
+					line += "(Use `node " + flag + " ...` to show where the warning was created)\n"
+				}
+			}
+			// Node prints through console.error, so one
+			// process.stderr.write call that a program may replace.
+			writeProcessStderr(vmInst, proc, line)
+		}
+		emitOnObject(vmInst, proc, "warning", w)
+	}
+	processStateFor(vmInst).emitWarning = emit
 	proc.SetOwn("emitWarning", vm.NewNativeFunction(4, false, "emitWarning", func(args []vm.Value) (vm.Value, error) {
 		warning := argAt(args, 0)
 		typ, code, detail := "Warning", vm.Undefined, vm.Undefined
@@ -592,45 +645,7 @@ func installEmitWarning(vmInst *vm.VM, proc *vm.PlainObject) {
 				return vm.Undefined, &simpleException{exception: warning, message: name.ToString()}
 			}
 		}
-		w := warning
-		rt.ScheduleNextTick(func() {
-			if !hasExecArg("--no-warnings") {
-				msg, _ := vmInst.GetProperty(w, "message")
-				n, _ := vmInst.GetProperty(w, "name")
-				c, _ := vmInst.GetProperty(w, "code")
-				d, _ := vmInst.GetProperty(w, "detail")
-				line := fmt.Sprintf("(node:%d) ", os.Getpid())
-				if c.IsString() {
-					line += "[" + c.ToString() + "] "
-				}
-				line += n.ToString() + ": " + msg.ToString()
-				if hasExecArg("--trace-warnings") {
-					if st, err := vmInst.GetProperty(w, "stack"); err == nil && st.IsString() {
-						line = fmt.Sprintf("(node:%d) %s", os.Getpid(), st.ToString())
-					}
-				}
-				if d.IsString() {
-					line += "\n" + d.ToString()
-				}
-				line += "\n"
-				// One hint per process, naming the flag for the first
-				// warning shown (Node's traceWarningHelperShown).
-				if !hinted {
-					flag := "--trace-warnings"
-					if n.ToString() == "DeprecationWarning" {
-						flag = "--trace-deprecation"
-					}
-					if !hasExecArg(flag) {
-						hinted = true
-						line += "(Use `node " + flag + " ...` to show where the warning was created)\n"
-					}
-				}
-				// Node prints through console.error, so one
-				// process.stderr.write call that a program may replace.
-				writeProcessStderr(vmInst, proc, line)
-			}
-			emitOnObject(vmInst, proc, "warning", w)
-		})
+		rt.ScheduleNextTick(func() { emit(warning) })
 		return vm.Undefined, nil
 	}))
 }
