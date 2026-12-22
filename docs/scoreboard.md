@@ -138,16 +138,22 @@ packages are in `examples/package.json`. A probe must:
 A probe that fails under real Node is reported as `inconclusive` and is
 not counted.
 
-## Results (baseline of 2026-12-20)
+## Results (baseline of 2026-12-22)
 
-noderati `main` plus HTTP/1 on noderati's own `net`/`tls` sockets (an own
-Go HTTP/1 parser behind Node's `_http_*` modules, replacing Go's
-`net/http`), paserati `main` 43a13deb, Node v26.3.0 (refreshed 2026-12-20;
-the baseline lines of ids in `flaky.txt` are kept from the earlier one).
-That change took `http` from 140 to 373 of 395, `https` from 16 to 49 of
-63, and tier 1 from 1874 to 2149.
+noderati `main` plus the `domain` and `repl` work, paserati `main`, Node
+v26.3.0 (the baseline lines of ids in `flaky.txt` are kept from the earlier
+one, as are three that failed under load and pass alone:
+`test-double-tls-client.js`, `test-worker-http2-stream-terminate.js` and the
+`chokidar` probe). `domain` went from 0 to 47 of 49 and `repl` from 8 to 64 of
+84; tier 1 went from 2149 to 2279.
 
-- **Tier 1: 2149 / 3792 Node tests pass (56.7%)**, 128 time out; 984
+`domain` follows the async context instead of replacing the timer globals.
+`node:repl` is our own server over `readline`, which gained terminal-mode line
+editing. Engine gaps found on the way: paserati #784 to #789. What still fails
+in `repl` is mostly tab completion, stack frame names in printed errors,
+history files and SIGINT.
+
+- **Tier 1: 2279 / 3792 Node tests pass (60.1%)**, 120 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -182,16 +188,16 @@ are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 373 / 395 (94%) | | child-process | 61 / 100 (61%) |
-| fs | 204 / 317 (64%) | | repl | 8 / 84 (10%) |
-| http2 | 227 / 248 (92%) | | process | 42 / 82 (51%) |
-| stream | 156 / 209 (75%) | | cluster | 41 / 80 (51%) |
-| tls | 57 / 193 (30%) | | dgram | 58 / 67 (87%) |
-| net | 115 / 153 (75%) | | buffer | 28 / 62 (45%) |
+| http | 378 / 395 (96%) | | child-process | 62 / 100 (62%) |
+| fs | 204 / 317 (64%) | | repl | 64 / 84 (76%) |
+| http2 | 228 / 248 (92%) | | process | 43 / 82 (52%) |
+| stream | 156 / 209 (75%) | | cluster | 42 / 80 (53%) |
+| tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
+| net | 116 / 153 (76%) | | buffer | 28 / 62 (45%) |
 | esm | 38 / 142 (27%) | | zlib | 43 / 62 (69%) |
-| worker | 52 / 137 (38%) | | https | 49 / 63 (78%) |
-| crypto | 60 / 121 (50%) | | webcrypto | 8 / 44 (18%) |
-| vm | 19 / 107 (18%) | | timers | 39 / 48 (81%) |
+| worker | 52 / 137 (38%) | | https | 50 / 63 (79%) |
+| crypto | 62 / 121 (51%) | | webcrypto | 8 / 44 (18%) |
+| vm | 19 / 107 (18%) | | timers | 41 / 48 (85%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected
