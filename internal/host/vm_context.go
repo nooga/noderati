@@ -191,6 +191,9 @@ func newVMContext(h *vmHost, sandbox vm.Value, opts contextOptions) (*vmContext,
 	if err != nil {
 		return nil, err
 	}
+	if ctor, ok := c.realm.GetGlobal("ReferenceError"); ok {
+		cleanTDZMessages(ctor)
+	}
 	own := c.realm.GlobalObject
 	c.realm.SetGlobal("console", contextConsole(c.realm))
 	c.in(func() {

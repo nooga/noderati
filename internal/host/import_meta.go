@@ -16,6 +16,9 @@ import (
 func installImportMeta(p *driver.Paserati) {
 	l := loaderFor(p)
 	p.GetVM().SetImportMetaHook(func(modulePath string, meta *vm.DictObject) {
+		if l.vm != nil && l.vm.importMeta(modulePath, meta) {
+			return
+		}
 		url := moduleURL(modulePath)
 		meta.SetPrototype(vm.Null)
 		meta.DeleteOwn("url")

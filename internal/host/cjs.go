@@ -133,6 +133,7 @@ type cjsLoader struct {
 	importer  vm.Value // (specifier) => import(specifier)
 
 	flags loaderFlags
+	vm    *vmHost
 	// refused are the static imports that failed while the entry point was
 	// linking.
 	refused []refusedImport

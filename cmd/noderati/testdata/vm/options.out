@@ -1,0 +1,12 @@
+filename "TypeError"
+decorated ["a.js:11","  throw new Error(\"boom\")","  ^","","Error: boom","    at a.js:11:9"]
+timeout "ERR_SCRIPT_EXECUTION_TIMEOUT"
+timeout, caught inside "ERR_SCRIPT_EXECUTION_TIMEOUT"
+still runs 2
+arguments ["ERR_INVALID_ARG_TYPE","ERR_OUT_OF_RANGE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_VALUE"]
+no strings "EvalError"
+own microtasks ["job"]
+compileFunction [[1,2,1],2]
+one script, two contexts [1,2,6]
+cachedData [false,true]
+import() "ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING"

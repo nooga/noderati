@@ -1,0 +1,17 @@
+requests [{"specifier":"dep","attributes":{"type":"x"},"phase":"evaluation"}]
+status "unlinked"
+link ["dep",true,{"type":"x"}]
+status ["linked","linked"]
+import() ["later",true,{}]
+evaluate [null,"evaluated",11,"main.mjs","d"]
+live [12,12,true]
+setExport later 2
+cycle [7,7,"evaluated"]
+throws ["RangeError","errored",true]
+timeout "ERR_SCRIPT_EXECUTION_TIMEOUT"
+await 3
+missing name "SyntaxError"
+syntax "SyntaxError"
+link twice "ERR_VM_MODULE_STATUS"
+script import() ["x",true]
+from script true

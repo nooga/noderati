@@ -27,6 +27,8 @@ type scriptOrigin struct {
 	lineOffset   int
 	columnOffset int
 	referrer     string
+	// importer is the function import() calls instead of importing itself.
+	importer vm.Value
 }
 
 // compiledScript is a script compiled once (vm.Script), to be run any number
@@ -56,11 +58,33 @@ func compileScript(p *driver.Paserati, source string, origin scriptOrigin) (*com
 	return s, err
 }
 
+// parse parses text, the script's source or something built from it, with
+// its import() calls replaced if there is an importer.
+func (s *compiledScript) parse(text string) (*parser.Program, []perrors.PaseratiError) {
+	parse := func(text string) (*parser.Program, []perrors.PaseratiError) {
+		file := psource.NewSourceFile(filepath.Base(s.origin.filename), s.origin.filename, text)
+		ps := parser.NewParser(lexer.NewLexerWithSource(file))
+		ps.SetDisallowModuleSyntax(true)
+		return ps.ParseProgram()
+	}
+	prog, errs := parse(text)
+	if len(errs) == 0 && s.origin.importer.IsCallable() {
+		if edits := importCalls(prog, text); len(edits) > 0 {
+			return parse(editSource(text, edits))
+		}
+	}
+	return prog, errs
+}
+
+// setImporter puts the importer into chunk.
+func (s *compiledScript) setImporter(chunk *vm.Chunk) {
+	if s.origin.importer.IsCallable() {
+		setConstants(chunk, map[string]vm.Value{importerMark: importerFunction(s.p.GetVM(), s.origin.importer)})
+	}
+}
+
 func (s *compiledScript) compile(form scriptForm) (*vm.Chunk, error) {
-	file := psource.NewSourceFile(filepath.Base(s.origin.filename), s.origin.filename, s.source)
-	ps := parser.NewParser(lexer.NewLexerWithSource(file))
-	ps.SetDisallowModuleSyntax(true)
-	prog, errs := ps.ParseProgram()
+	prog, errs := s.parse(s.source)
 	if len(errs) > 0 {
 		return nil, s.syntaxError(errs[0], s.source, 0)
 	}
@@ -218,10 +242,15 @@ func (s *compiledScript) instance(form scriptForm) (*vm.Chunk, error) {
 		}
 		s.chunks[form] = pristine
 	}
-	if chunk, ok := vm.InstantiateChunk(pristine); ok {
-		return chunk, nil
+	chunk, ok := vm.InstantiateChunk(pristine)
+	if !ok {
+		var err error
+		if chunk, err = s.compile(form); err != nil {
+			return nil, err
+		}
 	}
-	return s.compile(form)
+	s.setImporter(chunk)
+	return chunk, nil
 }
 
 // runOptions are the options of the runIn*Context functions.
@@ -282,7 +311,7 @@ func (s *compiledScript) run(c *vmContext, opts runOptions) (result vm.Value, er
 	})
 	if err != nil {
 		if opts.displayErrors {
-			s.decorate(err)
+			s.decorate(err, true)
 		}
 		return vm.Undefined, err
 	}
@@ -311,7 +340,8 @@ func thrownError(vmInst *vm.VM, err error) error {
 
 // decorate puts the place an error comes from in front of its stack, when
 // that is in the script, as Node does for errors that leave a vm script.
-func (s *compiledScript) decorate(err error) {
+// Without withSource it only words the stack trace as Node does.
+func (s *compiledScript) decorate(err error, withSource bool) {
 	exc, ok := err.(vm.ExceptionError)
 	if !ok {
 		return
@@ -348,12 +378,15 @@ func (s *compiledScript) decorate(err error) {
 	}
 	// Code outside functions has no name in Node's stack traces.
 	stack = scriptFrame.ReplaceAllString(stack, "    at $1")
-	state.SetValue(vm.NewString(s.excerpt(at.Line, markAt, 1) + "\n" + stack))
+	if withSource {
+		stack = s.excerpt(at.Line, markAt, 1) + "\n" + stack
+	}
+	state.SetValue(vm.NewString(stack))
 }
 
 var (
 	throwNew    = regexp.MustCompile(`^throw\s+new\b`)
-	scriptFrame = regexp.MustCompile(`(?m)^    at <script> \((.*)\)$`)
+	scriptFrame = regexp.MustCompile(`(?m)^    at (?:<script>|module:noderati-vm-module:\d+!?) \((.*)\)$`)
 )
 
 // line is the text of the source line at a reported line number, and what
@@ -468,10 +501,7 @@ func compileVMFunction(p *driver.Paserati, body string, params []string, origin 
 		}
 		text = "(function (" + scope + ") { " + with.String() + "return " + text + "})"
 	}
-	file = psource.NewSourceFile(filepath.Base(origin.filename), origin.filename, text)
-	ps = parser.NewParser(lexer.NewLexerWithSource(file))
-	ps.SetDisallowModuleSyntax(true)
-	prog, errs := ps.ParseProgram()
+	prog, errs := s.parse(text)
 	if len(errs) > 0 {
 		return vm.Undefined, s.syntaxError(errs[0], text, 1)
 	}
@@ -480,6 +510,7 @@ func compileVMFunction(p *driver.Paserati, body string, params []string, origin 
 		return vm.Undefined, s.syntaxError(errs[0], text, 1)
 	}
 	relocateChunk(chunk, origin, 2)
+	s.setImporter(chunk)
 
 	vmInst := p.GetVM()
 	c.in(func() {

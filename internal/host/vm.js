@@ -7,6 +7,8 @@ import {
   validateStringArray, validateUint32, kValidateObjectAllowObjects,
 } from "noderati-internal:validators";
 
+import { Module, SourceTextModule, SyntheticModule, makeImporter } from "noderati-internal:vm-modules";
+
 const { ERR_INVALID_ARG_TYPE } = codes;
 
 export const constants = Object.freeze({
@@ -59,6 +61,31 @@ function checkImporter(importer) {
   if (importer !== undefined && importer !== constants.USE_MAIN_CONTEXT_DEFAULT_LOADER) {
     validateFunction(importer, "options.importModuleDynamically");
   }
+}
+
+const modulesEnabled = native.modulesEnabled();
+let warnedDefaultLoader = false;
+
+// importing is what import() does in code compiled with an
+// importModuleDynamically option: the module it is resolved against, or what
+// is wrong with it, and the function it calls if there is one. referrer() is
+// the option's second argument.
+function importing(importer, filename, referrer) {
+  if (importer === undefined) return ["noderati-vm:no-importer"];
+  if (importer === constants.USE_MAIN_CONTEXT_DEFAULT_LOADER) {
+    if (!warnedDefaultLoader) {
+      warnedDefaultLoader = true;
+      process.emitWarning("vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time",
+        "ExperimentalWarning");
+    }
+    const base = filename !== undefined && /^(\/|file:)/.test(filename) ? filename : process.cwd() + "/";
+    // The main context's modules are to be had, so it has to do the import.
+    const load = native.compileFunction("return import(specifier, options)", ["specifier", "options"], undefined, [],
+      "node:vm", 0, 0, base);
+    return [base, (specifier, options, resolve, reject) => { load(specifier, options).then(resolve, reject); }];
+  }
+  if (!modulesEnabled) return ["noderati-vm:no-flag"];
+  return ["noderati-vm:no-importer", makeImporter(importer, referrer)];
 }
 
 function checkOrigin(options) {
@@ -127,7 +154,8 @@ export class Script {
     const checked = checkOrigin(options);
     const { filename = "evalmachine.<anonymous>", lineOffset, columnOffset } = checked;
     this.#source = source;
-    this.#handle = native.compileScript(source, filename, lineOffset, columnOffset, "");
+    this.#handle = native.compileScript(source, filename, lineOffset, columnOffset,
+      ...importing(checked.importModuleDynamically, checked.filename, () => this));
     addCacheProperties(this, source, checked);
     this.sourceMapURL = sourceMapURL(source);
   }
@@ -187,7 +215,8 @@ export function compileFunction(code, params = [], options = {}) {
   contextExtensions.forEach((extension, i) => {
     validateObject(extension, `options.contextExtensions[${i}]`, kValidateObjectAllowObjects);
   });
-  const fn = native.compileFunction(code, params, parsingContext, contextExtensions, filename, lineOffset, columnOffset, "");
+  const fn = native.compileFunction(code, params, parsingContext, contextExtensions, filename, lineOffset, columnOffset,
+    ...importing(checked.importModuleDynamically, checked.filename, () => fn));
   addCacheProperties(fn, code, checked);
   const url = sourceMapURL(code);
   if (url !== undefined) fn.sourceMapURL = url;
@@ -221,7 +250,10 @@ export function measureMemory(options = {}) {
   return Promise.resolve(result);
 }
 
+// The module classes are only there with --experimental-vm-modules.
+const moduleClasses = modulesEnabled ? { Module, SourceTextModule, SyntheticModule } : {};
+
 export default {
-  Script, compileFunction, constants, createContext, createScript, isContext, measureMemory, runInContext, runInNewContext,
+  ...moduleClasses, Script, compileFunction, constants, createContext, createScript, isContext, measureMemory, runInContext, runInNewContext,
   runInThisContext,
 };

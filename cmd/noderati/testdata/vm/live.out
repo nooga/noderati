@@ -1,0 +1,11 @@
+changed outside "9,2"
+deleted outside "undefined"
+made inside [["y","f","v","implicit","own"],1,1,3,null,5]
+var changed outside [10,10]
+deleted inside false
+accessor [5,4]
+read only [1,"TypeError",false]
+mid run "1,2,2,undefined"
+seen by callback "1,2,3"
+define inside [7,false]
+two contexts [1,2,"undefined"]

@@ -349,6 +349,17 @@ E("ERR_SOCKET_BAD_PORT", (name, port, allowZero = true) => {
 E("ERR_UNKNOWN_SIGNAL", "Unknown signal: %s", TypeError);
 E("ERR_UNKNOWN_ENCODING", "Unknown encoding: %s", TypeError);
 E("ERR_INVALID_THIS", 'Value of "this" must be of type %s', TypeError);
+E("ERR_VM_MODULE_STATUS", "Module status %s", Error);
+E("ERR_VM_MODULE_ALREADY_LINKED", "Module has already been linked", Error);
+E("ERR_VM_MODULE_NOT_MODULE", "Provided module is not an instance of Module", Error);
+E("ERR_VM_MODULE_DIFFERENT_CONTEXT", "Linked modules must use the same context", Error);
+E("ERR_VM_MODULE_LINK_FAILURE", function(message, cause) {
+  if (cause !== undefined) this.cause = cause;
+  return message;
+}, Error);
+E("ERR_VM_MODULE_CACHED_DATA_REJECTED", "cachedData buffer was rejected", Error);
+E("ERR_VM_MODULE_CANNOT_CREATE_CACHED_DATA", "Cached data cannot be created for a module which has been evaluated", Error);
+E("ERR_MODULE_LINK_MISMATCH", "%s", TypeError);
 E("ERR_METHOD_NOT_IMPLEMENTED", "The %s method is not implemented", Error);
 E("ERR_INVALID_STATE", "Invalid state: %s", Error, TypeError, RangeError);
 E("ERR_ILLEGAL_CONSTRUCTOR", "Illegal constructor", TypeError);

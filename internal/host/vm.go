@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"errors"
-	"time"
 
 	"github.com/nooga/paserati/pkg/driver"
 	"github.com/nooga/paserati/pkg/vm"
@@ -17,19 +16,39 @@ import (
 //go:embed vm.js
 var vmShim string
 
+//go:embed vm_modules.js
+var vmModulesShim string
+
+const vmModulesSpec = "noderati-internal:vm-modules"
+
 // vmHost is what the contexts of one engine share.
 type vmHost struct {
 	p     *driver.Paserati
 	main  *vmContext // the program's own, for runInThisContext
 	guard *runGuard  // of the innermost run with a limit
+
+	// used says that there is code for vmResolver to answer for.
+	used    bool
+	modules map[string]*vmDefinition
 }
 
 func declareVM(p *driver.Paserati) {
-	h := &vmHost{p: p}
+	h := &vmHost{p: p, modules: map[string]*vmDefinition{}}
+	p.AddResolver(&vmResolver{h})
+	loaderFor(p).vm = h
+	if ctor, ok := p.GetVM().GetGlobal("ReferenceError"); ok {
+		cleanTDZMessages(ctor)
+	}
 	h.main = &vmContext{host: h, p: p, lexical: map[string]bool{}, declared: map[string]bool{}}
 	vmInst := p.GetVM()
 
-	registerJSShim("vm", vmShim)
+	shim := vmShim
+	modules := hasExecArg("--experimental-vm-modules")
+	if modules {
+		shim += "export { Module, SourceTextModule, SyntheticModule };\n"
+	}
+	registerJSShim("vm", shim)
+	registerJSShim(vmModulesSpec, vmModulesShim)
 	registerBuiltinName("vm")
 	p.DeclareModule("noderati-internal-vm", func(m *driver.ModuleBuilder) {
 		native := func(name string, fn func(args []vm.Value) (vm.Value, error)) {
@@ -46,6 +65,9 @@ func declareVM(p *driver.Paserati) {
 			return nil, errors.New("not a vm.Context")
 		}
 
+		native("modulesEnabled", func([]vm.Value) (vm.Value, error) { return vm.BooleanValue(modules), nil })
+		declareVMModules(m, h, contextOf)
+
 		// makeContext(sandbox | undefined, afterEvaluate, strings, wasm)
 		native("makeContext", func(args []vm.Value) (vm.Value, error) {
 			c, err := newVMContext(h, argAt(args, 0), contextOptions{
@@ -61,8 +83,9 @@ func declareVM(p *driver.Paserati) {
 		native("isContext", func(args []vm.Value) (vm.Value, error) {
 			return vm.BooleanValue(vmContextOf(argAt(args, 0)) != nil), nil
 		})
-		// compileScript(source, filename, line, column, referrer)
+		// compileScript(source, filename, line, column, referrer, importer)
 		native("compileScript", func(args []vm.Value) (vm.Value, error) {
+			h.used = true
 			s, err := compileScript(p, argAt(args, 0).ToString(), scriptOriginOf(args[1:]))
 			if err != nil {
 				return vm.Undefined, err
@@ -81,19 +104,11 @@ func declareVM(p *driver.Paserati) {
 			if err != nil {
 				return vm.Undefined, err
 			}
-			opts := runOptions{displayErrors: argAt(args, 2).IsTruthy()}
-			timeout, sigint := argAt(args, 3), argAt(args, 4).IsTruthy()
-			if !timeout.IsUndefined() || sigint {
-				limit := time.Duration(0)
-				if !timeout.IsUndefined() {
-					limit = time.Duration(timeout.ToFloat()) * time.Millisecond
-				}
-				opts.guard = newRunGuard(h, limit, sigint)
-			}
-			return s.run(c, opts)
+			return s.run(c, runOptions{displayErrors: argAt(args, 2).IsTruthy(), guard: guardOf(h, argAt(args, 3), argAt(args, 4))})
 		})
-		// compileFunction(source, params, context, extensions, filename, line, column, referrer)
+		// compileFunction(source, params, context, extensions, filename, line, column, referrer, importer)
 		native("compileFunction", func(args []vm.Value) (vm.Value, error) {
+			h.used = true
 			c, err := contextOf(argAt(args, 2))
 			if err != nil {
 				return vm.Undefined, err
@@ -113,12 +128,13 @@ func declareVM(p *driver.Paserati) {
 	})
 }
 
-// scriptOriginOf reads the arguments filename, line, column, referrer.
+// scriptOriginOf reads the arguments filename, line, column, referrer, importer.
 func scriptOriginOf(args []vm.Value) scriptOrigin {
 	return scriptOrigin{
 		filename:     argAt(args, 0).ToString(),
 		lineOffset:   int(argAt(args, 1).ToFloat()),
 		columnOffset: int(argAt(args, 2).ToFloat()),
 		referrer:     argAt(args, 3).ToString(),
+		importer:     argAt(args, 4),
 	}
 }

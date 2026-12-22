@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -53,11 +55,8 @@ func (g *runGuard) enter(heap *vm.Heap) (leave func()) {
 	if g.timeout > 0 {
 		g.deadline = time.Now().Add(g.timeout)
 	}
-	check := vm.NewNativeFunction(0, false, "", func([]vm.Value) (vm.Value, error) {
-		return vm.Undefined, h.guard.check()
-	})
 	if slot, ok := heap.GetNameToIndex()[guardName]; ok {
-		_ = heap.Set(slot, check)
+		_ = heap.Set(slot, h.guardCheck())
 	}
 	stop := func() {}
 	if g.sigint != nil {
@@ -67,6 +66,11 @@ func (g *runGuard) enter(heap *vm.Heap) (leave func()) {
 		stop()
 		h.guard = g.outer
 	}
+}
+
+// guardCheck is the function that guarded code calls.
+func (h *vmHost) guardCheck() vm.Value {
+	return vm.NewNativeFunction(0, false, "", func([]vm.Value) (vm.Value, error) { return vm.Undefined, h.guard.check() })
 }
 
 // check is what the script calls. Reading the clock costs more than an
@@ -144,7 +148,35 @@ func walkProgram(prog *parser.Program, visit func(node any)) {
 }
 
 // addGuards puts the calls to the check into prog.
-func addGuards(prog *parser.Program) {
+func addGuards(prog *parser.Program) { visitGuarded(prog, guardBlock) }
+
+// guardEdits are the edits to source that do the same as addGuards, for a
+// module, which the engine compiles from its text. A loop whose body is not a
+// block goes unchecked, except for its condition if it is a while loop.
+func guardEdits(prog *parser.Program, source string) (edits []sourceEdit) {
+	check := strconv.Quote(guardMark)
+	visitGuarded(prog, func(block *parser.BlockStatement, _ *lexer.Token, _ int) {
+		if block == nil || block.Token == nil {
+			return
+		}
+		if at := block.Token.StartPos; at < len(source) && source[at] == '{' {
+			edits = append(edits, sourceEdit{at + 1, at + 1, ";" + check + "();"})
+		}
+	})
+	walkProgram(prog, func(node any) {
+		if n, ok := node.(*parser.WhileStatement); ok {
+			if i := strings.IndexByte(source[n.Token.StartPos:], '('); i >= 0 {
+				at := n.Token.StartPos + i + 1
+				edits = append(edits, sourceEdit{at, at, check + "(),"})
+			}
+		}
+	})
+	return edits
+}
+
+// visitGuarded calls guardBlock for the blocks that get a check: with the
+// token of what they belong to, and the number of statements to leave first.
+func visitGuarded(prog *parser.Program, guardBlock func(*parser.BlockStatement, *lexer.Token, int)) {
 	walkProgram(prog, func(node any) {
 		switch n := node.(type) {
 		case *parser.WhileStatement:

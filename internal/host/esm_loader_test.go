@@ -364,3 +364,39 @@ func TestSplitNodeOptions(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// import() refuses a module for its attributes as an import declaration does.
+func TestImportAttributes(t *testing.T) {
+	checkEntry(t, files{
+		"d.json":  `{"a":1}`,
+		"m.mjs":   `export default 1`,
+		"bad.mjs": `import d from "./d.json";`,
+		"main.mjs": `
+			import d from "./d.json" with { type: "json" };
+			const code = (p) => p.then((m) => m.default, (e) => e.code);
+			globalThis.result = JSON.stringify([
+				d,
+				(await import("./d.json", { with: { type: "json" } })).default === d,
+				await code(import("./d.json")),
+				await code(import("./d.json", { with: { type: "css" } })),
+				await code(import("./m.mjs", { with: { type: "json" } })),
+				await code(import("./m.mjs", { with: { other: "x" } })),
+				await code(import("./m.mjs")),
+				await code(import("./bad.mjs")),
+			]);`,
+	}, "main.mjs", `[{"a":1},true,"ERR_IMPORT_ATTRIBUTE_MISSING","ERR_IMPORT_ATTRIBUTE_UNSUPPORTED",`+
+		`"ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE","ERR_IMPORT_ATTRIBUTE_UNSUPPORTED",1,"ERR_IMPORT_ATTRIBUTE_MISSING"]`)
+	if _, thrown := runEntry(t, files{"d.json": `1`, "main.mjs": "\nimport \"./d.json\";"}, "main.mjs"); !strings.Contains(thrown, "ERR_IMPORT_ATTRIBUTE_MISSING") {
+		t.Errorf("a static import without its attribute threw %q", thrown)
+	}
+}
+
+// The engine's name for a module's variable, with a NUL byte in it, does not
+// get into messages.
+func TestTDZMessage(t *testing.T) {
+	checkEntry(t, files{"main.mjs": `
+		const early = () => x;
+		try { early(); } catch (e) { globalThis.result = e.message; }
+		const x = 1;`,
+	}, "main.mjs", "Cannot access 'x' before initialization")
+}
