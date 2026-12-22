@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nooga/paserati/pkg/driver"
 	perrors "github.com/nooga/paserati/pkg/errors"
@@ -35,7 +34,6 @@ import (
 
 const (
 	importerMark = "\x01imp" // with its quotes as long as "import"
-	guardMark    = "\x01chk"
 	evaluateMark = "\x01run"
 )
 
@@ -113,7 +111,6 @@ type vmModule struct {
 	script   *compiledScript
 	requests []vmRequest
 	edits    []sourceEdit // the calls of import()
-	guards   []sourceEdit
 	awaits   bool
 	// exports are the names it exports itself, and stars the requests it
 	// re-exports everything of.
@@ -159,7 +156,6 @@ func parseVMModule(h *vmHost, source string, origin scriptOrigin) (*vmModule, er
 	}
 	m.awaits = hasTopLevelAwait(source)
 	m.edits = importCalls(prog, source)
-	m.guards = guardEdits(prog, source)
 
 	index := map[string]int{}
 	request := func(specifier *parser.StringLiteral, attributes map[string]string, phase string) int {
@@ -221,7 +217,7 @@ func parseVMModule(h *vmHost, source string, origin scriptOrigin) (*vmModule, er
 
 // define gives the module to the engine under key, linked to targets, the
 // keys of the modules its requests stand for.
-func (m *vmModule) define(key string, targets []string, guarded bool, importer, meta vm.Value) {
+func (m *vmModule) define(key string, targets []string, importer, meta vm.Value) {
 	edits := slices.Clone(m.edits)
 	names := map[string]string{}
 	for i, r := range m.requests {
@@ -233,10 +229,6 @@ func (m *vmModule) define(key string, targets []string, guarded bool, importer, 
 		}
 	}
 	marks := map[string]vm.Value{importerMark: importer}
-	if guarded {
-		edits = append(edits, m.guards...)
-		marks[guardMark] = m.host.guardCheck()
-	}
 	m.host.modules[key] = &vmDefinition{module: m, source: editSource(m.script.source, edits), marks: marks, meta: meta, names: names}
 }
 
@@ -312,16 +304,12 @@ func (h *vmHost) evaluate(key string, c *vmContext, guard *runGuard) (promise vm
 		if err = c.settle(); err != nil {
 			return
 		}
-		if guard != nil {
-			defer guard.enter(vmInst.CurrentRealm().Heap)()
-		}
-		promise = vmInst.ImportModule(key, key)
-		if c.afterEvaluate {
-			vmInst.DrainMicrotasks()
-		}
-		if guard != nil {
-			err = guard.failure()
-		}
+		err = guard.run(func() {
+			promise = vmInst.ImportModule(key, key)
+			if c.afterEvaluate {
+				vmInst.DrainMicrotasks()
+			}
+		})
 		if serr := c.settle(); err == nil {
 			err = serr
 		}
@@ -435,17 +423,11 @@ func declareVMModules(m *driver.ModuleBuilder, h *vmHost, contextOf func(vm.Valu
 		result.SetOwn("awaits", vm.BooleanValue(mod.awaits))
 		return vm.NewValueFromPlainObject(result), nil
 	})
-	// moduleKey(number, guarded) -> the engine's name for a module
-	native("moduleKey", func(args []vm.Value) (vm.Value, error) {
-		key := vmModulePrefix + args[0].ToString()
-		if argAt(args, 1).IsTruthy() {
-			key += "!"
-		}
-		return vm.NewString(key), nil
-	})
-	// defineModule(handle, key, targets, guarded, importer, initializeMeta)
+	// moduleKey(number) -> the engine's name for a module
+	native("moduleKey", func(args []vm.Value) (vm.Value, error) { return vm.NewString(vmModulePrefix + args[0].ToString()), nil })
+	// defineModule(handle, key, targets, importer, initializeMeta)
 	native("defineModule", func(args []vm.Value) (vm.Value, error) {
-		importer := argAt(args, 4)
+		importer := argAt(args, 3)
 		if importer.IsCallable() {
 			importer = importerFunction(vmInst, importer)
 		}
@@ -456,7 +438,7 @@ func declareVMModules(m *driver.ModuleBuilder, h *vmHost, contextOf func(vm.Valu
 			withoutCalls.edits = nil
 			mod = &withoutCalls
 		}
-		mod.define(args[1].ToString(), stringItems(args[2]), args[3].IsTruthy(), importer, argAt(args, 5))
+		mod.define(args[1].ToString(), stringItems(args[2]), importer, argAt(args, 4))
 		return vm.Undefined, nil
 	})
 	// defineSynthetic(key, identifier, exportNames, evaluate)
@@ -490,16 +472,4 @@ func declareVMModules(m *driver.ModuleBuilder, h *vmHost, contextOf func(vm.Valu
 		}
 		return vm.NewArrayWithArgs(result), nil
 	})
-}
-
-// guardOf is the guard for the options timeout and breakOnSigint, if any.
-func guardOf(h *vmHost, timeout, breakOnSigint vm.Value) *runGuard {
-	if timeout.IsUndefined() && !breakOnSigint.IsTruthy() {
-		return nil
-	}
-	limit := time.Duration(0)
-	if !timeout.IsUndefined() {
-		limit = time.Duration(timeout.ToFloat()) * time.Millisecond
-	}
-	return newRunGuard(h, limit, breakOnSigint.IsTruthy())
 }

@@ -1,0 +1,22 @@
+in time: 2 
+own error: Error: own false 
+loop: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+loop with catch: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+outside: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+outside with catch: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+callback: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+getter: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+recursion: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+generator: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+eval: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+async function: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+this context: ERR_SCRIPT_EXECUTION_TIMEOUT true 
+new context: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+message: Error: Script execution timed out after 40ms 
+interrupted: ERR_SCRIPT_EXECUTION_INTERRUPTED false 
+interrupted in time: ERR_SCRIPT_EXECUTION_INTERRUPTED false 
+inner stops: on ERR_SCRIPT_EXECUTION_TIMEOUT
+outer stops: ERR_SCRIPT_EXECUTION_TIMEOUT false 
+realm: true 
+module: ERR_SCRIPT_EXECUTION_TIMEOUT errored
+after: spin f,1

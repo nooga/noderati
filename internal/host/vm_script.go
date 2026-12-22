@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,7 +48,6 @@ type compiledScript struct {
 
 // scriptForm is a way to compile a script.
 type scriptForm struct {
-	guarded   bool // with checks for a timeout or a signal
 	noStrings bool // for a context that forbids eval
 }
 
@@ -92,9 +92,6 @@ func (s *compiledScript) compile(form scriptForm) (*vm.Chunk, error) {
 	if strings.Contains(s.source, "delete") {
 		s.declareDeleted(prog)
 	}
-	if form.guarded {
-		addGuards(prog)
-	}
 	if form.noStrings {
 		// The replaced eval is a function like any other.
 		walkProgram(prog, func(node any) {
@@ -127,6 +124,43 @@ func (s *compiledScript) declareDeleted(prog *parser.Program) {
 			_, _ = s.p.CompileProgramAsScript(prog)
 		}
 	}
+}
+
+// walkProgram calls visit for every node in prog, a node's children first.
+func walkProgram(prog *parser.Program, visit func(node any)) {
+	seen := map[uintptr]bool{}
+	pkg := reflect.TypeFor[parser.Program]().PkgPath()
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Map:
+			for it := v.MapRange(); it.Next(); {
+				walk(it.Value())
+			}
+		case reflect.Pointer:
+			// Tokens and types come from other packages.
+			if v.IsNil() || v.Elem().Kind() != reflect.Struct || seen[v.Pointer()] || v.Elem().Type().PkgPath() != pkg {
+				return
+			}
+			seen[v.Pointer()] = true
+			for i := range v.Elem().NumField() {
+				if v.Elem().Type().Field(i).IsExported() {
+					walk(v.Elem().Field(i))
+				}
+			}
+			visit(v.Interface())
+		}
+	}
+	walk(reflect.ValueOf(prog.Statements))
+	walk(reflect.ValueOf(prog.HoistedDeclarations))
 }
 
 // declaredNames are the names prog declares at its top level: those of its
@@ -261,7 +295,7 @@ type runOptions struct {
 
 // run runs the script in c.
 func (s *compiledScript) run(c *vmContext, opts runOptions) (result vm.Value, err error) {
-	chunk, err := s.instance(scriptForm{guarded: opts.guard != nil, noStrings: c.noStrings})
+	chunk, err := s.instance(scriptForm{noStrings: c.noStrings})
 	if err != nil {
 		return vm.Undefined, err
 	}
@@ -289,21 +323,17 @@ func (s *compiledScript) run(c *vmContext, opts runOptions) (result vm.Value, er
 			value, ok := realm.Heap.Get(slot)
 			return (!ok || value.Type() == vm.TypeUninitialized) && !existing[slot]
 		})
-		if opts.guard != nil {
-			defer opts.guard.enter(realm.Heap)()
-		}
-		var errs []perrors.PaseratiError
-		result, errs = s.p.GetVM().Interpret(chunk)
-		if len(errs) > 0 {
-			err = thrownError(s.p.GetVM(), errs[0])
-		} else if c.afterEvaluate {
-			s.p.GetVM().DrainMicrotasks()
-		}
-		// The time may have run out in a function from outside.
-		if opts.guard != nil {
-			if late := opts.guard.failure(); late != nil {
-				err = late
+		stopped := opts.guard.run(func() {
+			var errs []perrors.PaseratiError
+			result, errs = s.p.GetVM().Interpret(chunk)
+			if len(errs) > 0 {
+				err = thrownError(s.p.GetVM(), errs[0])
+			} else if c.afterEvaluate {
+				s.p.GetVM().DrainMicrotasks()
 			}
+		})
+		if stopped != nil {
+			err = stopped
 		}
 		if serr := c.settle(); err == nil {
 			err = serr
@@ -386,7 +416,7 @@ func (s *compiledScript) decorate(err error, withSource bool) {
 
 var (
 	throwNew    = regexp.MustCompile(`^throw\s+new\b`)
-	scriptFrame = regexp.MustCompile(`(?m)^    at (?:<script>|module:noderati-vm-module:\d+!?) \((.*)\)$`)
+	scriptFrame = regexp.MustCompile(`(?m)^    at (?:<script>|module:noderati-vm-module:\d+) \((.*)\)$`)
 )
 
 // line is the text of the source line at a reported line number, and what

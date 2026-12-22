@@ -119,9 +119,8 @@ function failed(state, error) {
   state.error = error;
 }
 
-// define tells the engine about a module. With guarded, its code can be
-// stopped.
-function define(state, guarded) {
+// define tells the engine about a module.
+function define(state) {
   if (state.parsed === undefined) {
     native.defineSynthetic(state.key, state.identifier, state.exportNames, (setters) => {
       state.setters = new Map(state.exportNames.map((name, i) => [name, setters[i]]));
@@ -134,7 +133,7 @@ function define(state, guarded) {
       state.status = "evaluated";
     });
   } else {
-    native.defineModule(state.parsed.handle, state.key, state.links.map((linked) => linked.key), guarded, state.importer,
+    native.defineModule(state.parsed.handle, state.key, state.links.map((linked) => linked.key), state.importer,
       state.initializeMeta);
   }
 }
@@ -155,7 +154,7 @@ function instantiate(state) {
     }
   }
   const fresh = graph.filter((each) => !each.loaded);
-  for (const each of fresh) define(each, false);
+  for (const each of fresh) define(each);
   try {
     native.loadModules(fresh.map((each) => each.key));
   } catch (error) {
@@ -249,11 +248,6 @@ function evaluate(state, options) {
   }
   if (!state.loaded) instantiate(state);
   const graph = [...graphOf(state)].filter((each) => each.status === "linked");
-  if (timeout !== undefined || breakOnSigint) {
-    for (const each of graph) each.key = native.moduleKey(each.number, true);
-    for (const each of graph) define(each, true);
-    native.loadModules(graph.map((each) => each.key));
-  }
   for (const each of graph) each.status = "evaluating";
   const finish = (namespace) => {
     for (const each of graph) each.status = "evaluated";
