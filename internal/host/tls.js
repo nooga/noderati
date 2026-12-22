@@ -5,18 +5,21 @@
 import net from "net";
 import { callableClass } from "noderati-internal:legacy";
 import { Buffer } from "buffer";
+import { createHash } from "crypto";
+import { codes } from "noderati-internal:errors";
+import { validateBoolean, validateBuffer, validateFunction, validateInt32, validateNumber, validateObject, validateString, validateUint32 } from "noderati-internal:validators";
+import { SecureContext, createSecureContext, tlsDefaults } from "noderati-internal:tls-context";
 
 const I = globalThis.__noderatiNetInternals;
 const tb = globalThis.__noderatiTLSBinding;
-const { makeErr, ERR_INVALID_ARG_TYPE, ERR_INVALID_ARG_VALUE, validateBoolean, validateFunction, validateString, kOwner } = I;
+const { makeErr, kOwner } = I;
+const {
+  ERR_INTERNAL_ASSERTION, ERR_INVALID_ARG_TYPE, ERR_INVALID_ARG_VALUE, ERR_OUT_OF_RANGE, ERR_TLS_ALPN_CALLBACK_WITH_PROTOCOLS,
+  ERR_TLS_CERT_ALTNAME_FORMAT, ERR_TLS_HANDSHAKE_TIMEOUT, ERR_TLS_INVALID_CONTEXT, ERR_TLS_INVALID_STATE,
+  ERR_TLS_RENEGOTIATION_DISABLED, ERR_TLS_REQUIRED_SERVER_NAME, ERR_TLS_SNI_FROM_SERVER,
+} = codes;
 
-const DEFAULT_CIPHERS_STR = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-RSA-AES256-SHA256:DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA";
-const tlsDefaults = {
-  DEFAULT_CIPHERS: DEFAULT_CIPHERS_STR,
-  DEFAULT_ECDH_CURVE: "auto",
-  DEFAULT_MIN_VERSION: "TLSv1.2",
-  DEFAULT_MAX_VERSION: "TLSv1.3",
-};
+tlsDefaults.DEFAULT_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-RSA-AES256-SHA256:DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA";
 const CLIENT_RENEG_LIMIT = 3;
 const CLIENT_RENEG_WINDOW = 600;
 
@@ -37,14 +40,14 @@ function getCACertificates(type = "default") {
     case "bundled": return getRootCertificates().slice();
     case "extra": return [];
   }
-  throw ERR_INVALID_ARG_VALUE("type", type);
+  throw new ERR_INVALID_ARG_VALUE("type", type);
 }
 function setDefaultCACertificates(certs) {
-  if (!Array.isArray(certs)) throw ERR_INVALID_ARG_TYPE("certs", "Array", certs);
+  if (!Array.isArray(certs)) throw new ERR_INVALID_ARG_TYPE("certs", "Array", certs);
   const list = certs.map((c, i) => {
     if (typeof c === "string") return c;
     if (c instanceof Uint8Array) return Buffer.from(c).toString("latin1");
-    throw ERR_INVALID_ARG_TYPE("certs[" + i + "]", ["string", "ArrayBufferView"], c);
+    throw new ERR_INVALID_ARG_TYPE("certs[" + i + "]", ["string", "ArrayBufferView"], c);
   });
   defaultCACertificates = list;
   tb.setDefaultCA(list);
@@ -53,61 +56,24 @@ function setDefaultCACertificates(certs) {
 function convertALPNProtocols(protocols, out) {
   if (Array.isArray(protocols)) {
     const parts = [];
-    for (const p of protocols) {
-      const b = Buffer.from(p);
-      if (b.length > 255) throw makeErr(RangeError, "ERR_OUT_OF_RANGE", 'The byte length of the protocol at index ' + parts.length + ' exceeds the maximum length. It must be <= 255. Received ' + b.length);
-      parts.push(Buffer.from([b.length]), b);
-    }
+    protocols.forEach((p, i) => {
+      const length = Buffer.byteLength(p);
+      if (length > 255) {
+        throw new ERR_OUT_OF_RANGE(`The byte length of the protocol at index ${i} exceeds the maximum length.`, "<= 255", length, true);
+      }
+      parts.push(Buffer.from([length]), Buffer.from(p));
+    });
     out.ALPNProtocols = Buffer.concat(parts);
-  } else if (protocols instanceof Uint8Array) {
-    out.ALPNProtocols = Buffer.from(protocols);
   } else if (ArrayBuffer.isView(protocols)) {
-    out.ALPNProtocols = Buffer.from(protocols.buffer.slice(protocols.byteOffset, protocols.byteOffset + protocols.byteLength));
+    out.ALPNProtocols = Buffer.from(Buffer.from(protocols.buffer, protocols.byteOffset, protocols.byteLength));
   }
 }
 // The native side wants plain string lists.
 function alpnList(protocols) {
-  if (protocols == null) return undefined;
-  if (Array.isArray(protocols)) return protocols.map(String);
-  if (protocols instanceof Uint8Array) {
-    const out = [];
-    for (let i = 0; i < protocols.length;) {
-      const n = protocols[i];
-      out.push(Buffer.from(protocols.subarray(i + 1, i + 1 + n)).toString());
-      i += 1 + n;
-    }
-    return out;
-  }
-  return undefined;
-}
-
-class SecureContext {
-  constructor(secureProtocol, secureOptions, minVersion, maxVersion) {
-    this.context = null;
-    this._minVersion = minVersion;
-    this._maxVersion = maxVersion;
-  }
-}
-function createSecureContext(options) {
-  if (options == null) options = {};
-  else if (typeof options !== "object") throw ERR_INVALID_ARG_TYPE("options", "Object", options);
-  const { minVersion, maxVersion } = options;
-  for (const [k, v] of [["options.minVersion", minVersion], ["options.maxVersion", maxVersion]]) {
-    if (v !== undefined && !["TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"].includes(v)) {
-      throw makeErr(TypeError, "ERR_TLS_INVALID_PROTOCOL_VERSION", v + " is not a valid " + k.slice(8) + " TLS protocol version");
-    }
-  }
-  const c = new SecureContext(options.secureProtocol, options.secureOptions, minVersion, maxVersion);
-  try {
-    c.context = tb.createSecureContext({ key: options.key, cert: options.cert, ca: options.ca, ciphers: options.ciphers });
-  } catch (e) {
-    const msg = String(e && e.message || e);
-    const err = new Error(msg);
-    if (/no private key/.test(msg)) err.code = "ERR_OSSL_SSL_NO_PRIVATE_KEY_ASSIGNED";
-    else err.code = "ERR_OSSL_UNSUPPORTED";
-    throw err;
-  }
-  return c;
+  if (!protocols) return undefined;
+  const out = [];
+  for (let i = 0; i < protocols.length; i += 1 + protocols[i]) out.push(protocols.toString("utf8", i + 1, i + 1 + protocols[i]));
+  return out;
 }
 
 // ---- checkServerIdentity --------------------------------------------
@@ -173,7 +139,7 @@ function splitEscapedAltNames(altNames) {
     if (nextQuote !== -1 && (nextSep === -1 || nextQuote < nextSep)) {
       currentToken += altNames.substring(offset, nextQuote);
       const match = /^"((?:[^"\\]|\\.)*)"/.exec(altNames.substring(nextQuote));
-      if (!match) throw makeErr(Error, "ERR_TLS_CERT_ALTNAME_FORMAT", "Invalid subject alternative name string");
+      if (!match) throw new ERR_TLS_CERT_ALTNAME_FORMAT();
       currentToken += JSON.parse(match[0]);
       offset = nextQuote + match[0].length;
     } else if (nextSep !== -1) {
@@ -365,6 +331,7 @@ class TLSSocket extends net.Socket {
     if (tlsOptions.enableTrace != null) validateBoolean(tlsOptions.enableTrace, "options.enableTrace");
     if (tlsOptions.ALPNProtocols) convertALPNProtocols(tlsOptions.ALPNProtocols, tlsOptions);
     if (!tlsOptions.secureContext) tlsOptions.secureContext = createSecureContext(tlsOptions);
+    else if (!(tlsOptions.secureContext instanceof SecureContext)) throw new ERR_TLS_INVALID_CONTEXT("context");
     const handle = tb.newTLSHandle(!!tlsOptions.isServer);
     handle.onhandshakedone = onhandshakedone;
     handle.onerror = onerror;
@@ -419,6 +386,10 @@ class TLSSocket extends net.Socket {
       validateFunction(options.SNICallback, "options.SNICallback");
       this._SNICallback = options.SNICallback;
     }
+    if (options.ALPNProtocols && !Buffer.isBuffer(options.ALPNProtocols)) throw new TypeError("Must give a Buffer as first argument");
+    // Without pre-shared keys in crypto/tls the callback is never called.
+    if (options.pskCallback) validateFunction(options.pskCallback, "pskCallback");
+    if (options.session) this.setSession(options.session);
     if (options.handshakeTimeout > 0) handle.setHandshakeTimeout(options.handshakeTimeout);
 
     handle._parentWrap = socket;
@@ -477,7 +448,7 @@ class TLSSocket extends net.Socket {
   }
 
   _handleTimeout() {
-    this._emitTLSError(makeErr(Error, "ERR_TLS_HANDSHAKE_TIMEOUT", "TLS handshake timeout"));
+    this._emitTLSError(new ERR_TLS_HANDSHAKE_TIMEOUT());
     this.destroy();
   }
   _emitTLSError(err) {
@@ -542,8 +513,6 @@ class TLSSocket extends net.Socket {
     const ctx = o.secureContext;
     const start = {
       secureContext: ctx && ctx.context,
-      minVersion: ctx && ctx._minVersion,
-      maxVersion: ctx && ctx._maxVersion,
       requestCert: this._requestCert,
       rejectUnauthorized: this._rejectUnauthorized,
       ALPNProtocols: alpnList(o.ALPNProtocols),
@@ -575,10 +544,13 @@ class TLSSocket extends net.Socket {
 
   setServername(name) {
     validateString(name, "name");
-    if (this._tlsOptions.isServer) throw makeErr(Error, "ERR_TLS_SNI_FROM_SERVER", "Cannot issue SNI from a TLS server-side socket");
+    if (this._tlsOptions.isServer) throw new ERR_TLS_SNI_FROM_SERVER();
     this._servername = name;
   }
-  setSession(session) {}
+  setSession(session) {
+    if (typeof session === "string") session = Buffer.from(session, "latin1");
+    if (!ArrayBuffer.isView(session)) throw makeErr(TypeError, "ERR_INVALID_ARG_TYPE", "Session must be a buffer");
+  }
   getPeerCertificate(detailed) {
     if (this._handle) return this._handle.getPeerCertificate(!!detailed) || {};
     return null;
@@ -609,14 +581,23 @@ class TLSSocket extends net.Socket {
   }
   getSharedSigalgs() { return this._handle ? [] : null; }
   exportKeyingMaterial(length, label, context) {
-    if (typeof length !== "number") throw ERR_INVALID_ARG_TYPE("length", "number", length);
+    validateUint32(length, "length", true);
     validateString(label, "label");
+    if (context !== undefined) validateBuffer(context, "context");
+    if (!this._secureEstablished) throw new ERR_TLS_INVALID_STATE();
     return this._handle.exportKeyingMaterial(length, label, context);
   }
-  setMaxSendFragment(size) { return true; }
+  // crypto/tls sizes its records itself; the answer is about the argument.
+  setMaxSendFragment(size) {
+    validateInt32(size, "size");
+    return size >= 512 && size <= 16384;
+  }
+  // crypto/tls does not renegotiate, whoever asks.
   renegotiate(options, callback) {
-    const err = makeErr(Error, "ERR_TLS_RENEGOTIATION_DISABLED", "TLS session renegotiation disabled for this socket");
-    if (typeof callback === "function") process.nextTick(callback, err);
+    validateObject(options, "options");
+    if (callback !== undefined) validateFunction(callback, "callback");
+    if (this.destroyed) return undefined;
+    if (callback) process.nextTick(callback, new ERR_TLS_RENEGOTIATION_DISABLED());
     return false;
   }
   disableRenegotiation() { this._disableRenegotiation = true; }
@@ -706,7 +687,11 @@ function connect(...args) {
   };
   if (!options.keepAlive) options.singleUse = true;
   validateFunction(options.checkServerIdentity, "options.checkServerIdentity");
+  validateNumber(options.minDHSize, "options.minDHSize", 1);
   const context = options.secureContext || createSecureContext(options);
+  if (options.servername && net.isIP(options.servername)) {
+    throw new ERR_INVALID_ARG_VALUE("options.servername", options.servername, "Setting the TLS ServerName to an IP address is not permitted.");
+  }
   const tlssock = new TLSSocket(options.socket, {
     allowHalfOpen: options.allowHalfOpen,
     pipe: !!options.path,
@@ -718,6 +703,7 @@ function connect(...args) {
     ALPNProtocols: options.ALPNProtocols,
     requestOCSP: options.requestOCSP,
     enableTrace: options.enableTrace,
+    pskCallback: options.pskCallback,
     highWaterMark: options.highWaterMark,
     signal: options.signal,
     noDelay: options.noDelay,
@@ -810,9 +796,9 @@ class Server extends net.Server {
       listener = options;
       options = {};
     } else if (options == null || typeof options === "object") {
-      options = options ?? {};
+      options ??= {};
     } else {
-      throw ERR_INVALID_ARG_TYPE("options", "Object", options);
+      throw new ERR_INVALID_ARG_TYPE("options", "Object", options);
     }
     super(options, tlsConnectionListener);
     this._manualStart = true;
@@ -820,44 +806,47 @@ class Server extends net.Server {
     this._contexts = [];
     this.requestCert = options.requestCert === true;
     this.rejectUnauthorized = options.rejectUnauthorized !== false;
-    this.ALPNProtocols = options.ALPNProtocols;
-    if (options.ALPNCallback !== undefined && options.ALPNProtocols) {
-      throw makeErr(TypeError, "ERR_TLS_ALPN_CALLBACK_WITH_PROTOCOLS", "The ALPNCallback and ALPNProtocols TLS options are mutually exclusive");
-    }
+    this.ALPNCallback = options.ALPNCallback;
+    if (this.ALPNCallback && options.ALPNProtocols) throw new ERR_TLS_ALPN_CALLBACK_WITH_PROTOCOLS();
     if (options.sessionTimeout) this.sessionTimeout = options.sessionTimeout;
-    if (options.ticketKeys) this._ticketKeys = options.ticketKeys;
-    this[kHandshakeTimeout] = options.handshakeTimeout || 120000;
-    if (options.SNICallback !== undefined) {
-      validateFunction(options.SNICallback, "options.SNICallback");
-      this[kSNICallback] = options.SNICallback;
-    }
+    if (options.ticketKeys) this.ticketKeys = options.ticketKeys;
+    if (options.ALPNProtocols) convertALPNProtocols(options.ALPNProtocols, this);
     this.setSecureContext(options);
+    this[kHandshakeTimeout] = options.handshakeTimeout || 120000;
+    this[kSNICallback] = options.SNICallback;
+    validateNumber(this[kHandshakeTimeout], "options.handshakeTimeout");
+    if (options.SNICallback) validateFunction(options.SNICallback, "options.SNICallback");
+    if (options.pskCallback) validateFunction(options.pskCallback, "options.pskCallback");
+    if (options.pskIdentityHint) validateString(options.pskIdentityHint, "options.pskIdentityHint");
     if (listener) this.on("secureConnection", listener);
   }
   setSecureContext(options) {
-    if (options == null || typeof options !== "object") throw ERR_INVALID_ARG_TYPE("options", "Object", options);
-    this.key = options.key;
-    this.cert = options.cert;
-    this.ca = options.ca;
-    this._sharedCreds = options.secureContext || createSecureContext({
-      key: options.key, cert: options.cert, ca: options.ca, ciphers: options.ciphers,
-      minVersion: options.minVersion, maxVersion: options.maxVersion, pfx: options.pfx, passphrase: options.passphrase,
-    });
+    validateObject(options, "options");
+    for (const name of ["pfx", "key", "passphrase", "cert", "clientCertEngine", "ca", "minVersion", "maxVersion",
+      "secureProtocol", "crl", "ciphers", "dhparam", "secureOptions"]) {
+      this[name] = options[name] || undefined;
+    }
+    for (const name of ["sigalgs", "ecdhCurve", "privateKeyIdentifier", "privateKeyEngine"]) this[name] = options[name];
+    this.honorCipherOrder = options.honorCipherOrder !== undefined ? !!options.honorCipherOrder : true;
+    this.sessionIdContext = options.sessionIdContext ||
+      createHash("sha1").update(process.argv.join(" ")).digest("hex").slice(0, 32);
+    if (options.sessionTimeout) this.sessionTimeout = options.sessionTimeout;
+    if (options.ticketKeys) this.ticketKeys = options.ticketKeys;
+    this._sharedCreds = createSecureContext(this);
   }
+  _getServerData() { return { ticketKeys: this.getTicketKeys().toString("hex") }; }
+  _setServerData(data) { this.setTicketKeys(Buffer.from(data.ticketKeys, "hex")); }
   addContext(servername, context) {
-    if (!servername) throw makeErr(TypeError, "ERR_TLS_REQUIRED_SERVER_NAME", '"servername" is required parameter for Server.addContext');
+    if (!servername) throw new ERR_TLS_REQUIRED_SERVER_NAME();
     const re = new RegExp("^" + servername.replace(/([.^$+?\-\\[\]{}])/g, "\\$1").replaceAll("*", "[^.]*") + "$");
     const secureContext = context instanceof SecureContext ? context : createSecureContext(context);
-    this._contexts.push([re, secureContext.context ? secureContext : { context: secureContext }]);
+    this._contexts.push([re, secureContext.context]);
   }
-  getTicketKeys() {
-    if (!this._ticketKeys) this._ticketKeys = globalThis.crypto && globalThis.crypto.getRandomValues ? Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(48))) : Buffer.alloc(48);
-    return this._ticketKeys;
-  }
+  getTicketKeys() { return this._ticketKeys ??= Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(48))); }
   setTicketKeys(keys) {
-    if (!(keys instanceof Uint8Array)) throw ERR_INVALID_ARG_TYPE("buffer", ["Buffer", "TypedArray", "DataView"], keys);
-    if (keys.length !== 48) throw makeErr(RangeError, "ERR_OUT_OF_RANGE", 'The value of "keys.length" is out of range. It must be 48. Received ' + keys.length);
-    this._ticketKeys = Buffer.from(keys);
+    validateBuffer(keys);
+    if (keys.byteLength !== 48) throw new ERR_INTERNAL_ASSERTION("Session ticket keys must be a 48-byte buffer");
+    this._ticketKeys = Buffer.from(Buffer.from(keys.buffer, keys.byteOffset, 48));
   }
   [Symbol.for("nodejs.rejection")](err, event, sock) {
     if (event === "secureConnection") {
@@ -879,9 +868,7 @@ function createServer(options, listener) {
 // was set with defineProperty (EventEmitter's is) - pin our own names.
 Object.defineProperty(TLSSocket, "name", { value: "TLSSocket", configurable: true });
 Object.defineProperty(Server, "name", { value: "Server", configurable: true });
-Object.defineProperty(SecureContext, "name", { value: "SecureContext", configurable: true });
 // Node's tls constructors are functions: callable without new.
-SecureContext = callableClass(SecureContext);
 TLSSocket = callableClass(TLSSocket);
 Server = callableClass(Server);
 

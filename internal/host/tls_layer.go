@@ -3,7 +3,6 @@ package host
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -325,7 +324,7 @@ func (h *netHandle) handshakeOver(err error) {
 func (l *tlsLayer) record(cs tls.ConnectionState, requestCert bool) {
 	var code, msg string
 	if !l.isServer || len(cs.PeerCertificates) > 0 {
-		code, msg = verifyChain(cs.PeerCertificates, l.ctx.roots, l.isServer)
+		code, msg = verifyChain(cs.PeerCertificates, l.ctx.roots(), l.isServer)
 	} else if requestCert {
 		code, msg = "UNABLE_TO_GET_ISSUER_CERT", "unable to get issuer certificate"
 	}
@@ -362,7 +361,7 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 			if ctx != nil {
 				c = conf.Clone()
 				c.GetConfigForClient = nil
-				ctx.apply(c)
+				ctx.identify(c)
 			}
 		}
 		if len(c.Certificates) == 0 {
@@ -487,7 +486,7 @@ func (h *netHandle) tlsConfig(o *vm.PlainObject) *tlsStart {
 		l.ctx = secureCtxFromValue(v)
 	}
 	if l.ctx == nil {
-		l.ctx = &secureCtx{}
+		l.ctx = &secureCtx{defaultRoots: true, secLevel: defaultSecLevel}
 	}
 	s := &tlsStart{
 		conf:         &tls.Config{},
@@ -501,13 +500,7 @@ func (h *netHandle) tlsConfig(o *vm.PlainObject) *tlsStart {
 	if v, ok := o.GetOwn("prefix"); ok && v.AsTypedArray() != nil {
 		s.prefix = append([]byte(nil), valueToBytes(h.vmInst, v)...)
 	}
-	l.ctx.apply(s.conf)
-	if v := tlsVersionFromName(getStrOpt(o, "minVersion", "")); v != 0 {
-		s.conf.MinVersion = v
-	}
-	if v := tlsVersionFromName(getStrOpt(o, "maxVersion", "")); v != 0 {
-		s.conf.MaxVersion = v
-	}
+	l.ctx.configure(s.conf)
 	if alpn := stringArrayOpt(o, "ALPNProtocols"); len(alpn) > 0 {
 		s.conf.NextProtos = alpn
 	}
@@ -528,12 +521,6 @@ func (h *netHandle) tlsConfig(o *vm.PlainObject) *tlsStart {
 		l.servername = name
 	}
 	return s
-}
-
-// apply puts what a secure context holds into a config.
-func (c *secureCtx) apply(conf *tls.Config) {
-	conf.Certificates = c.certs
-	conf.CipherSuites = c.ciphers
 }
 
 // newTLSHandle makes a TLS layer; setParent puts it on another handle.
@@ -635,14 +622,14 @@ func installTLSHandleMethods(h *netHandle) {
 		return certChainToValue(vmInst, cs.PeerCertificates, argAt(args, 0).IsTruthy()), nil
 	})
 	fn("getCertificate", 0, func(_ []vm.Value) (vm.Value, error) {
-		if l.ctx == nil || len(l.ctx.certs) == 0 {
+		if l.ctx == nil {
 			return vm.Null, nil
 		}
-		c, err := x509.ParseCertificate(l.ctx.certs[0].Certificate[0])
-		if err != nil {
+		certs := l.ctx.certificates()
+		if len(certs) == 0 {
 			return vm.Null, nil
 		}
-		return certToValue(vmInst, c), nil
+		return certToValue(vmInst, certs[0].Leaf), nil
 	})
 	fn("getPeerX509", 0, func(_ []vm.Value) (vm.Value, error) {
 		cs := l.current()

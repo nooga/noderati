@@ -1,0 +1,869 @@
+key=true: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+key=1: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+key={}: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+key=[]: ok
+key=sym: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+key=1n: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+key="x": Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+key=null: ok
+key=undefined: ok
+key=false: ok
+key=0: ok
+key="": ok
+cert=true: TypeError ERR_INVALID_ARG_TYPE The "options.cert" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+cert=1: TypeError ERR_INVALID_ARG_TYPE The "options.cert" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+cert={}: TypeError ERR_INVALID_ARG_TYPE The "options.cert" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+cert=[]: ok
+cert=sym: TypeError ERR_INVALID_ARG_TYPE The "options.cert" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+cert=1n: TypeError ERR_INVALID_ARG_TYPE The "options.cert" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+cert="x": Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+cert=null: ok
+cert=undefined: ok
+cert=false: ok
+cert=0: ok
+cert="": ok
+ca=true: TypeError ERR_INVALID_ARG_TYPE The "options.ca" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+ca=1: TypeError ERR_INVALID_ARG_TYPE The "options.ca" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+ca={}: TypeError ERR_INVALID_ARG_TYPE The "options.ca" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+ca=[]: ok
+ca=sym: TypeError ERR_INVALID_ARG_TYPE The "options.ca" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+ca=1n: TypeError ERR_INVALID_ARG_TYPE The "options.ca" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+ca="x": ok
+ca=null: ok
+ca=undefined: ok
+ca=false: ok
+ca=0: ok
+ca="": ok
+dhparam=true: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+dhparam=1: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+dhparam={}: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+dhparam=[]: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+dhparam=sym: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+dhparam=1n: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+dhparam="x": ok
+dhparam=null: ok
+dhparam=undefined: ok
+dhparam=false: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (false)
+dhparam=0: TypeError ERR_INVALID_ARG_TYPE The "options.dhparam" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (0)
+dhparam="": ok
+ciphers=true: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type boolean (true)
+ciphers=1: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type number (1)
+ciphers={}: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received an instance of Object
+ciphers=[]: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received an instance of Array
+ciphers=sym: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type symbol (Symbol(x))
+ciphers=1n: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type bigint (1n)
+ciphers="x": Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers=null: ok
+ciphers=undefined: ok
+ciphers=false: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type boolean (false)
+ciphers=0: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type number (0)
+ciphers="": ok
+ecdhCurve=true: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received type boolean (true)
+ecdhCurve=1: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received type number (1)
+ecdhCurve={}: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received an instance of Object
+ecdhCurve=[]: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received an instance of Array
+ecdhCurve=sym: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received type symbol (Symbol(x))
+ecdhCurve=1n: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received type bigint (1n)
+ecdhCurve="x": Error ERR_CRYPTO_OPERATION_FAILED Failed to set ECDH curve
+ecdhCurve=null: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received null
+ecdhCurve=undefined: ok
+ecdhCurve=false: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received type boolean (false)
+ecdhCurve=0: TypeError ERR_INVALID_ARG_TYPE The "options.ecdhCurve" property must be of type string. Received type number (0)
+ecdhCurve="": ok
+sigalgs=true: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received type boolean (true)
+sigalgs=1: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received type number (1)
+sigalgs={}: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received an instance of Object
+sigalgs=[]: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received an instance of Array
+sigalgs=sym: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received type symbol (Symbol(x))
+sigalgs=1n: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received type bigint (1n)
+sigalgs=null: ok
+sigalgs=undefined: ok
+sigalgs=false: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received type boolean (false)
+sigalgs=0: TypeError ERR_INVALID_ARG_TYPE The "options.sigalgs" property must be of type string. Received type number (0)
+sigalgs="": TypeError ERR_INVALID_ARG_VALUE The property 'options.sigalgs' is invalid. Received ''
+sessionIdContext=true: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received type boolean (true)
+sessionIdContext=1: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received type number (1)
+sessionIdContext={}: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received an instance of Object
+sessionIdContext=[]: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received an instance of Array
+sessionIdContext=sym: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received type symbol (Symbol(x))
+sessionIdContext=1n: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received type bigint (1n)
+sessionIdContext="x": ok
+sessionIdContext=null: ok
+sessionIdContext=undefined: ok
+sessionIdContext=false: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received type boolean (false)
+sessionIdContext=0: TypeError ERR_INVALID_ARG_TYPE The "options.sessionIdContext" property must be of type string. Received type number (0)
+sessionIdContext="": ok
+sessionTimeout=true: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type boolean (true)
+sessionTimeout=1: ok
+sessionTimeout={}: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received an instance of Object
+sessionTimeout=[]: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received an instance of Array
+sessionTimeout=sym: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type symbol (Symbol(x))
+sessionTimeout=1n: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type bigint (1n)
+sessionTimeout="x": TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type string ('x')
+sessionTimeout=null: ok
+sessionTimeout=undefined: ok
+sessionTimeout=false: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type boolean (false)
+sessionTimeout=0: ok
+sessionTimeout="": TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type string ('')
+ticketKeys=true: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+ticketKeys=1: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type number (1)
+ticketKeys={}: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+ticketKeys=[]: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+ticketKeys=sym: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+ticketKeys=1n: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+ticketKeys="x": TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type string ('x')
+ticketKeys=null: ok
+ticketKeys=undefined: ok
+ticketKeys=false: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type boolean (false)
+ticketKeys=0: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type number (0)
+ticketKeys="": TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type string ('')
+passphrase=true: ok
+passphrase=1: ok
+passphrase={}: ok
+passphrase=[]: ok
+passphrase=sym: ok
+passphrase=1n: ok
+passphrase="x": ok
+passphrase=null: ok
+passphrase=undefined: ok
+passphrase=false: ok
+passphrase=0: ok
+passphrase="": ok
+minVersion=true: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION true is not a valid minimum TLS protocol version
+minVersion=1: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION 1 is not a valid minimum TLS protocol version
+minVersion={}: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION {} is not a valid minimum TLS protocol version
+minVersion=[]: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION [] is not a valid minimum TLS protocol version
+minVersion=sym: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION undefined is not a valid minimum TLS protocol version
+minVersion=1n: TypeError undefined Do not know how to serialize a BigInt
+minVersion="x": TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "x" is not a valid minimum TLS protocol version
+minVersion=null: ok
+minVersion=undefined: ok
+minVersion=false: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION false is not a valid minimum TLS protocol version
+minVersion=0: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION 0 is not a valid minimum TLS protocol version
+minVersion="": TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "" is not a valid minimum TLS protocol version
+maxVersion=true: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION true is not a valid maximum TLS protocol version
+maxVersion=1: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION 1 is not a valid maximum TLS protocol version
+maxVersion={}: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION {} is not a valid maximum TLS protocol version
+maxVersion=[]: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION [] is not a valid maximum TLS protocol version
+maxVersion=sym: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION undefined is not a valid maximum TLS protocol version
+maxVersion=1n: TypeError undefined Do not know how to serialize a BigInt
+maxVersion="x": TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "x" is not a valid maximum TLS protocol version
+maxVersion=null: ok
+maxVersion=undefined: ok
+maxVersion=false: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION false is not a valid maximum TLS protocol version
+maxVersion=0: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION 0 is not a valid maximum TLS protocol version
+maxVersion="": TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "" is not a valid maximum TLS protocol version
+secureProtocol=true: ok
+secureProtocol=1: ok
+secureProtocol={}: ok
+secureProtocol=[]: ok
+secureProtocol=sym: ok
+secureProtocol=1n: ok
+secureProtocol="x": TypeError ERR_TLS_INVALID_PROTOCOL_METHOD Unknown method: x
+secureProtocol=null: ok
+secureProtocol=undefined: ok
+secureProtocol=false: ok
+secureProtocol=0: ok
+secureProtocol="": TypeError ERR_TLS_INVALID_PROTOCOL_METHOD Unknown method: 
+secureOptions=true: TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received type boolean (true)
+secureOptions=1: ok
+secureOptions={}: TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received an instance of Object
+secureOptions=[]: TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received an instance of Array
+secureOptions=sym: TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received type symbol (Symbol(x))
+secureOptions=1n: TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received type bigint (1n)
+secureOptions="x": TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received type string ('x')
+secureOptions=null: ok
+secureOptions=undefined: ok
+secureOptions=false: ok
+secureOptions=0: ok
+secureOptions="": ok
+clientCertEngine=true: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received type boolean (true)
+clientCertEngine=1: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received type number (1)
+clientCertEngine={}: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received an instance of Object
+clientCertEngine=[]: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received an instance of Array
+clientCertEngine=sym: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received type symbol (Symbol(x))
+clientCertEngine=1n: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received type bigint (1n)
+clientCertEngine=null: ok
+clientCertEngine=undefined: ok
+clientCertEngine=false: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received type boolean (false)
+clientCertEngine=0: TypeError ERR_INVALID_ARG_TYPE The "options.clientCertEngine" property must be of type string or one of null or undefined. Received type number (0)
+privateKeyIdentifier=true: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier=1: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier={}: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier=[]: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier=sym: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier=1n: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier="x": TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier=null: ok
+privateKeyIdentifier=undefined: ok
+privateKeyIdentifier=false: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier=0: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyIdentifier="": TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyEngine' is invalid. Received undefined
+privateKeyEngine=true: ok
+privateKeyEngine=1: ok
+privateKeyEngine={}: ok
+privateKeyEngine=[]: ok
+privateKeyEngine=sym: ok
+privateKeyEngine=1n: ok
+privateKeyEngine="x": ok
+privateKeyEngine=null: ok
+privateKeyEngine=undefined: ok
+privateKeyEngine=false: ok
+privateKeyEngine=0: ok
+privateKeyEngine="": ok
+honorCipherOrder=true: ok
+honorCipherOrder=1: ok
+honorCipherOrder={}: ok
+honorCipherOrder=[]: ok
+honorCipherOrder=sym: ok
+honorCipherOrder=1n: ok
+honorCipherOrder="x": ok
+honorCipherOrder=null: ok
+honorCipherOrder=undefined: ok
+honorCipherOrder=false: ok
+honorCipherOrder=0: ok
+honorCipherOrder="": ok
+allowPartialTrustChain=true: ok
+allowPartialTrustChain=1: ok
+allowPartialTrustChain={}: ok
+allowPartialTrustChain=[]: ok
+allowPartialTrustChain=sym: ok
+allowPartialTrustChain=1n: ok
+allowPartialTrustChain="x": ok
+allowPartialTrustChain=null: ok
+allowPartialTrustChain=undefined: ok
+allowPartialTrustChain=false: ok
+allowPartialTrustChain=0: ok
+allowPartialTrustChain="": ok
+key with passphrase=true: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type boolean (true)
+key with passphrase=1: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type number (1)
+key with passphrase={}: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received an instance of Object
+key with passphrase=[]: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received an instance of Array
+key with passphrase=sym: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type symbol (Symbol(x))
+key with passphrase=1n: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type bigint (1n)
+key with passphrase="x": ok
+key with passphrase=null: ok
+key with passphrase=undefined: ok
+key with passphrase=false: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type boolean (false)
+key with passphrase=0: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type number (0)
+key with passphrase="": ok
+options=true: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (true)
+options=1: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (1)
+options={}: ok
+options=[]: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received an instance of Array
+options=sym: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type symbol (Symbol(x))
+options=1n: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type bigint (1n)
+options="x": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('x')
+options=null: ok
+options=undefined: ok
+options=false: ok
+options=0: ok
+options="": ok
+key String: Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+key Buffer,Number: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+key Object: ok
+key Object: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+key Object: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+key Object: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+key String: ok
+key Buffer,Buffer: ok
+key DataView: ok
+key Buffer: Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+key server-encrypted-key.pem: Error ERR_OSSL_BAD_DECRYPT error:1C800064:Provider routines::bad decrypt | Provider routines | bad decrypt
+key server-encrypted-key.pem wrong passphrase: Error ERR_OSSL_BAD_DECRYPT error:1C800064:Provider routines::bad decrypt | Provider routines | bad decrypt
+key server-encrypted-key.pem password: ok
+key ec-key.pem: ok
+key ec-key.pem wrong passphrase: ok
+key ec-key.pem password: ok
+key ed-key.pem: ok
+key ed-key.pem wrong passphrase: ok
+key ed-key.pem password: ok
+key server-public.pem: Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+key server-public.pem wrong passphrase: Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+key server-public.pem password: Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+cert server-cert.pem: ok
+agent1 key, cert server-cert.pem: ok
+ec key, cert server-cert.pem: ok
+ca server-cert.pem: ok
+cert ec-cert.pem: ok
+agent1 key, cert ec-cert.pem: ok
+ec key, cert ec-cert.pem: ok
+ca ec-cert.pem: ok
+cert good-cert.pem: ok
+agent1 key, cert good-cert.pem: Error ERR_OSSL_X509_KEY_VALUES_MISMATCH error:05800074:x509 certificate routines::key values mismatch | x509 certificate routines | key values mismatch
+ec key, cert good-cert.pem: ok
+ca good-cert.pem: ok
+cert weak-cert.pem: Error ERR_SSL_EE_KEY_TOO_SMALL error:0A00018F:SSL routines::ee key too small | SSL routines | ee key too small
+agent1 key, cert weak-cert.pem: Error ERR_SSL_EE_KEY_TOO_SMALL error:0A00018F:SSL routines::ee key too small | SSL routines | ee key too small
+ec key, cert weak-cert.pem: Error ERR_SSL_EE_KEY_TOO_SMALL error:0A00018F:SSL routines::ee key too small | SSL routines | ee key too small
+ca weak-cert.pem: ok
+cert ca-key.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+agent1 key, cert ca-key.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+ec key, cert ca-key.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+ca ca-key.pem: ok
+cert ca2-crl.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+agent1 key, cert ca2-crl.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+ec key, cert ca2-crl.pem: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+ca ca2-crl.pem: ok
+ca der: ok
+ca broken body: ok
+ca truncated: ok
+ca array: ok
+ca good then broken: ok
+cert der: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+cert broken body: Error ERR_OSSL_ASN1_WRONG_TAG error:068000A8:asn1 encoding routines::wrong tag | asn1 encoding routines | wrong tag
+cert truncated: Error ERR_OSSL_PEM_BAD_END_LINE error:04800066:PEM routines::bad end line | PEM routines | bad end line
+cert array: Error ERR_OSSL_PEM_NO_START_LINE error:0480006C:PEM routines::no start line | PEM routines | no start line
+cert good then broken: Error ERR_OSSL_ASN1_WRONG_TAG error:068000A8:asn1 encoding routines::wrong tag | asn1 encoding routines | wrong tag
+keys and certs of two kinds: ok
+keys and certs of two kinds, crossed: ok
+two rsa: Error ERR_OSSL_X509_KEY_VALUES_MISMATCH error:05800074:x509 certificate routines::key values mismatch | x509 certificate routines | key values mismatch
+ciphers DES-CBC-SHA: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers FOO: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers TLS_not_a_cipher: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers aes256-sha: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers AES256-SHA: ok
+ciphers FOO:AES256-SHA: ok
+ciphers TLS_AES_128_GCM_SHA256: ok
+ciphers tls_aes_128_gcm_sha256: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers TLS_AES_128_GCM_SHA256:FOO: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers TLS_AES_128_GCM_SHA256:TLS_X: ok
+ciphers !TLS_AES_128_GCM_SHA256: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers ALL: ok
+ciphers HIGH:!aNULL: ok
+ciphers HIGH:!HIGH: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers DEFAULT: ok
+ciphers ALL@SECLEVEL=0: ok
+ciphers DEFAULT@SECLEVEL=0: ok
+ciphers DEFAULT:@SECLEVEL=9: Error ERR_SSL_INVALID_COMMAND error:0A000118:SSL routines::invalid command | SSL routines | invalid command
+ciphers AES128-SHA@SECLEVEL=1: ok
+ciphers @SECLEVEL=1: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers ECDHE+AESGCM: ok
+ciphers ECDHE+NOPE: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers PSK: ok
+ciphers RC4: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers :: TypeError ERR_INVALID_ARG_VALUE The property 'options.ciphers' is invalid. Received [ '', '' ]
+ciphers ::: TypeError ERR_INVALID_ARG_VALUE The property 'options.ciphers' is invalid. Received [ '', '', '' ]
+ciphers AES128-SHA::AES256-SHA: ok
+ciphers  AES128-SHA: ok
+ciphers AES128-SHA AES256-SHA: ok
+ciphers AES128-SHA,FOO: ok
+ciphers @STRENGTH: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers ALL:@FOO: Error ERR_SSL_INVALID_COMMAND error:0A000118:SSL routines::invalid command | SSL routines | invalid command
+ciphers -ALL: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers ALL:-ALL: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers kRSA: ok
+ciphers aRSA: ok
+ciphers ADH: ok
+ciphers eNULL: ok
+ciphers CAMELLIA: ok
+ciphers 3DES: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers MEDIUM: ok
+ciphers LOW: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers SUITEB128: ok
+ciphers TLSv1.2: ok
+ciphers SSLv3: ok
+ciphers TLSv1.3: Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+ciphers ECDHE-RSA-AES128-GCM-SHA256: ok
+ciphers DHE-RSA-AES128-GCM-SHA256: ok
+ciphers TLS_AES_128_CCM_SHA256: ok
+ciphers TLS_AES_128_CCM_8_SHA256: ok
+ecdhCurve auto: ok
+ecdhCurve P-256: ok
+ecdhCurve prime256v1: ok
+ecdhCurve p-256: ok
+ecdhCurve P-256:P-384: ok
+ecdhCurve P-256:nope: Error ERR_CRYPTO_OPERATION_FAILED Failed to set ECDH curve
+ecdhCurve nope: Error ERR_CRYPTO_OPERATION_FAILED Failed to set ECDH curve
+ecdhCurve X25519: ok
+ecdhCurve x25519: ok
+ecdhCurve secp384r1:secp521r1: ok
+ecdhCurve X25519MLKEM768: ok
+ecdhCurve P-256::P-384: Error ERR_CRYPTO_OPERATION_FAILED Failed to set ECDH curve
+ecdhCurve :: Error ERR_CRYPTO_OPERATION_FAILED Failed to set ECDH curve
+ecdhCurve ?nope:P-256: ok
+ecdhCurve DEFAULT: ok
+ecdhCurve *P-256/P-384: ok
+sigalgs RSA-PSS+SHA256: ok
+sigalgs RSA+SHA256:ECDSA+SHA256: ok
+sigalgs rsa_pss_rsae_sha256: ok
+sigalgs ed25519: ok
+dhparam 4: ok
+dhparam 1: ok
+dhparam 156: TypeError ERR_INVALID_ARG_VALUE DH parameter is less than 1024 bits
+dhparam 245: Error ERR_CRYPTO_OPERATION_FAILED Error setting temp DH parameter
+dhparam 424: ok
+dhparam 1200: ok
+sessionIdContext 1: ok
+sessionIdContext 16: ok
+sessionIdContext 31: ok
+sessionIdContext 32: ok
+sessionTimeout -1: RangeError ERR_OUT_OF_RANGE The value of "options.sessionTimeout" is out of range. It must be >= 0 && <= 2147483647. Received -1
+sessionTimeout 0: ok
+sessionTimeout 1.5: RangeError ERR_OUT_OF_RANGE The value of "options.sessionTimeout" is out of range. It must be an integer. Received 1.5
+sessionTimeout 2147483647: ok
+sessionTimeout 2147483648: RangeError ERR_OUT_OF_RANGE The value of "options.sessionTimeout" is out of range. It must be >= 0 && <= 2147483647. Received 2147483648
+sessionTimeout NaN: RangeError ERR_OUT_OF_RANGE The value of "options.sessionTimeout" is out of range. It must be an integer. Received NaN
+sessionTimeout 1: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type string ('1')
+ticketKeys Buffer47: TypeError ERR_INVALID_ARG_VALUE The property 'options.ticketKeys' must be exactly 48 bytes. Received 47
+ticketKeys Buffer48: ok
+ticketKeys Uint8Array48: ok
+ticketKeys DataView48: ok
+ticketKeys String48: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type string ('xxxxxxxxxxxxxxxxxxxxxxxxx...')
+ticketKeys ArrayBuffer48: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received an instance of ArrayBuffer
+minVersion TLSv1: ok
+maxVersion TLSv1: ok
+minVersion TLSv1.1: ok
+maxVersion TLSv1.1: ok
+minVersion TLSv1.2: ok
+maxVersion TLSv1.2: ok
+minVersion TLSv1.3: ok
+maxVersion TLSv1.3: ok
+minVersion TLSv1.4: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "TLSv1.4" is not a valid minimum TLS protocol version
+maxVersion TLSv1.4: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "TLSv1.4" is not a valid maximum TLS protocol version
+minVersion TLS: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "TLS" is not a valid minimum TLS protocol version
+maxVersion TLS: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "TLS" is not a valid maximum TLS protocol version
+minVersion tlsv1.2: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "tlsv1.2" is not a valid minimum TLS protocol version
+maxVersion tlsv1.2: TypeError ERR_TLS_INVALID_PROTOCOL_VERSION "tlsv1.2" is not a valid maximum TLS protocol version
+min above max: ok
+secureProtocol blargh: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD Unknown method: blargh
+secureProtocol SSLv2_method: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD SSLv2 methods disabled
+secureProtocol SSLv3_method: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD SSLv3 methods disabled
+secureProtocol SSLv2_client_method: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD SSLv2 methods disabled
+secureProtocol SSLv3_server_method: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD SSLv3 methods disabled
+secureProtocol SSLv23_method: ok
+secureProtocol SSLv23_client_method: ok
+secureProtocol TLS_method: ok
+secureProtocol TLS_client_method: ok
+secureProtocol TLS_server_method: ok
+secureProtocol TLSv1_method: ok
+secureProtocol TLSv1_1_method: ok
+secureProtocol TLSv1_2_method: ok
+secureProtocol TLSv1_2_client_method: ok
+secureProtocol TLSv1_3_method: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD Unknown method: TLSv1_3_method
+secureProtocol TLSv1.2: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD Unknown method: TLSv1.2
+secureProtocol %s_method: TypeError ERR_TLS_INVALID_PROTOCOL_METHOD Unknown method: %s_method
+secureProtocol and minVersion: TypeError ERR_TLS_PROTOCOL_VERSION_CONFLICT TLS protocol version "TLSv1.2" conflicts with secureProtocol "TLS_method"
+secureProtocol and maxVersion: TypeError ERR_TLS_PROTOCOL_VERSION_CONFLICT TLS protocol version "TLSv1.2" conflicts with secureProtocol "TLS_method"
+secureOptions 1.5: RangeError ERR_OUT_OF_RANGE The value of "secureOptions" is out of range. It must be an integer. Received 1.5
+secureOptions -1: ok
+secureOptions 2147483648: ok
+secureOptions 4294967296: ok
+secureOptions 1: TypeError ERR_INVALID_ARG_TYPE The "secureOptions" argument must be of type number. Received type string ('1')
+secureOptions NaN: ok
+engine key and key: TypeError ERR_INVALID_ARG_VALUE The property 'options.privateKeyIdentifier' is invalid. Received 'x'
+engine key 1: TypeError ERR_INVALID_ARG_TYPE The "options.privateKeyIdentifier" property must be of type string or one of null or undefined. Received type number (1)
+engine key 2: TypeError ERR_INVALID_ARG_TYPE The "options.privateKeyEngine" property must be of type string or one of null or undefined. Received type number (1)
+Server handshakeTimeout=true: TypeError ERR_INVALID_ARG_TYPE The "options.handshakeTimeout" property must be of type number. Received type boolean (true)
+Server SNICallback=true: TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received type boolean (true)
+Server pskCallback=true: TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received type boolean (true)
+Server pskIdentityHint=true: TypeError ERR_INVALID_ARG_TYPE The "options.pskIdentityHint" property must be of type string. Received type boolean (true)
+Server ALPNCallback=true: ok
+Server ALPNProtocols=true: ok
+Server sessionTimeout=true: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type boolean (true)
+Server ticketKeys=true: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+Server honorCipherOrder=true: ok
+Server handshakeTimeout=1: ok
+Server SNICallback=1: TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received type number (1)
+Server pskCallback=1: TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received type number (1)
+Server pskIdentityHint=1: TypeError ERR_INVALID_ARG_TYPE The "options.pskIdentityHint" property must be of type string. Received type number (1)
+Server ALPNCallback=1: ok
+Server ALPNProtocols=1: ok
+Server sessionTimeout=1: ok
+Server ticketKeys=1: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type number (1)
+Server honorCipherOrder=1: ok
+Server handshakeTimeout={}: TypeError ERR_INVALID_ARG_TYPE The "options.handshakeTimeout" property must be of type number. Received an instance of Object
+Server SNICallback={}: TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received an instance of Object
+Server pskCallback={}: TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received an instance of Object
+Server pskIdentityHint={}: TypeError ERR_INVALID_ARG_TYPE The "options.pskIdentityHint" property must be of type string. Received an instance of Object
+Server ALPNCallback={}: ok
+Server ALPNProtocols={}: ok
+Server sessionTimeout={}: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received an instance of Object
+Server ticketKeys={}: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+Server honorCipherOrder={}: ok
+Server handshakeTimeout=[]: TypeError ERR_INVALID_ARG_TYPE The "options.handshakeTimeout" property must be of type number. Received an instance of Array
+Server SNICallback=[]: TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received an instance of Array
+Server pskCallback=[]: TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received an instance of Array
+Server pskIdentityHint=[]: TypeError ERR_INVALID_ARG_TYPE The "options.pskIdentityHint" property must be of type string. Received an instance of Array
+Server ALPNCallback=[]: ok
+Server ALPNProtocols=[]: ok
+Server sessionTimeout=[]: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received an instance of Array
+Server ticketKeys=[]: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+Server honorCipherOrder=[]: ok
+Server handshakeTimeout=sym: TypeError ERR_INVALID_ARG_TYPE The "options.handshakeTimeout" property must be of type number. Received type symbol (Symbol(x))
+Server SNICallback=sym: TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received type symbol (Symbol(x))
+Server pskCallback=sym: TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received type symbol (Symbol(x))
+Server pskIdentityHint=sym: TypeError ERR_INVALID_ARG_TYPE The "options.pskIdentityHint" property must be of type string. Received type symbol (Symbol(x))
+Server ALPNCallback=sym: ok
+Server ALPNProtocols=sym: ok
+Server sessionTimeout=sym: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type symbol (Symbol(x))
+Server ticketKeys=sym: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+Server honorCipherOrder=sym: ok
+Server handshakeTimeout=1n: TypeError ERR_INVALID_ARG_TYPE The "options.handshakeTimeout" property must be of type number. Received type bigint (1n)
+Server SNICallback=1n: TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received type bigint (1n)
+Server pskCallback=1n: TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received type bigint (1n)
+Server pskIdentityHint=1n: TypeError ERR_INVALID_ARG_TYPE The "options.pskIdentityHint" property must be of type string. Received type bigint (1n)
+Server ALPNCallback=1n: ok
+Server ALPNProtocols=1n: ok
+Server sessionTimeout=1n: TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type bigint (1n)
+Server ticketKeys=1n: TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+Server honorCipherOrder=1n: ok
+Server handshakeTimeout="x": TypeError ERR_INVALID_ARG_TYPE The "options.handshakeTimeout" property must be of type number. Received type string ('x')
+Server SNICallback="x": TypeError ERR_INVALID_ARG_TYPE The "options.SNICallback" property must be of type function. Received type string ('x')
+Server pskCallback="x": TypeError ERR_INVALID_ARG_TYPE The "options.pskCallback" property must be of type function. Received type string ('x')
+Server pskIdentityHint="x": ok
+Server ALPNCallback="x": ok
+Server ALPNProtocols="x": ok
+Server sessionTimeout="x": TypeError ERR_INVALID_ARG_TYPE The "options.sessionTimeout" property must be of type number. Received type string ('x')
+Server ticketKeys="x": TypeError ERR_INVALID_ARG_TYPE The "options.ticketKeys" property must be an instance of Buffer, TypedArray, or DataView. Received type string ('x')
+Server honorCipherOrder="x": ok
+Server handshakeTimeout=null: ok
+Server SNICallback=null: ok
+Server pskCallback=null: ok
+Server pskIdentityHint=null: ok
+Server ALPNCallback=null: ok
+Server ALPNProtocols=null: ok
+Server sessionTimeout=null: ok
+Server ticketKeys=null: ok
+Server honorCipherOrder=null: ok
+Server handshakeTimeout=undefined: ok
+Server SNICallback=undefined: ok
+Server pskCallback=undefined: ok
+Server pskIdentityHint=undefined: ok
+Server ALPNCallback=undefined: ok
+Server ALPNProtocols=undefined: ok
+Server sessionTimeout=undefined: ok
+Server ticketKeys=undefined: ok
+Server honorCipherOrder=undefined: ok
+Server handshakeTimeout=false: ok
+Server SNICallback=false: ok
+Server pskCallback=false: ok
+Server pskIdentityHint=false: ok
+Server ALPNCallback=false: ok
+Server ALPNProtocols=false: ok
+Server sessionTimeout=false: ok
+Server ticketKeys=false: ok
+Server honorCipherOrder=false: ok
+Server handshakeTimeout=0: ok
+Server SNICallback=0: ok
+Server pskCallback=0: ok
+Server pskIdentityHint=0: ok
+Server ALPNCallback=0: ok
+Server ALPNProtocols=0: ok
+Server sessionTimeout=0: ok
+Server ticketKeys=0: ok
+Server honorCipherOrder=0: ok
+Server handshakeTimeout="": ok
+Server SNICallback="": ok
+Server pskCallback="": ok
+Server pskIdentityHint="": ok
+Server ALPNCallback="": ok
+Server ALPNProtocols="": ok
+Server sessionTimeout="": ok
+Server ticketKeys="": ok
+Server honorCipherOrder="": ok
+Server options=true: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (true)
+Server options=1: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (1)
+Server options={}: ok
+Server options=[]: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received an instance of Array
+Server options=sym: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type symbol (Symbol(x))
+Server options=1n: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type bigint (1n)
+Server options="x": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('x')
+Server options=null: ok
+Server options=undefined: ok
+Server options=false: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (false)
+Server options=0: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (0)
+Server options="": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('')
+Server ALPN both: TypeError ERR_TLS_ALPN_CALLBACK_WITH_PROTOCOLS The ALPNCallback and ALPNProtocols TLS options are mutually exclusive
+Server passphrase 1: TypeError ERR_INVALID_ARG_TYPE The "options.passphrase" property must be of type string. Received type number (1)
+setTicketKeys true: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+setTicketKeys 1: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (1)
+setTicketKeys {}: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+setTicketKeys []: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+setTicketKeys sym: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(x))
+setTicketKeys 1n: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)
+setTicketKeys "x": TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('x')
+setTicketKeys null: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received null
+setTicketKeys undefined: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received undefined
+setTicketKeys false: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type boolean (false)
+setTicketKeys 0: TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type number (0)
+setTicketKeys "": TypeError ERR_INVALID_ARG_TYPE The "buffer" argument must be an instance of Buffer, TypedArray, or DataView. Received type string ('')
+setTicketKeys {"0":0}: Error ERR_INTERNAL_ASSERTION Session ticket keys must be a 48-byte buffer
+setTicketKeys {"type":"Buffer","data":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}: Error ERR_INTERNAL_ASSERTION Session ticket keys must be a 48-byte buffer
+setTicketKeys {"type":"Buffer","data":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}: ok
+setTicketKeys {}: ok
+getTicketKeys: ok 070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707
+setSecureContext true: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (true)
+setSecureContext 1: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (1)
+setSecureContext {}: ok
+setSecureContext []: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received an instance of Array
+setSecureContext sym: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type symbol (Symbol(x))
+setSecureContext 1n: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type bigint (1n)
+setSecureContext "x": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('x')
+setSecureContext null: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received null
+setSecureContext undefined: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received undefined
+setSecureContext false: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (false)
+setSecureContext 0: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (0)
+setSecureContext "": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('')
+addContext undefined: Error ERR_TLS_REQUIRED_SERVER_NAME "servername" is required parameter for Server.addContext
+addContext "": Error ERR_TLS_REQUIRED_SERVER_NAME "servername" is required parameter for Server.addContext
+addContext null: Error ERR_TLS_REQUIRED_SERVER_NAME "servername" is required parameter for Server.addContext
+addContext 0: Error ERR_TLS_REQUIRED_SERVER_NAME "servername" is required parameter for Server.addContext
+addContext bad key: Error ERR_OSSL_UNSUPPORTED error:1E08010C:DECODER routines::unsupported | DECODER routines | unsupported
+addContext bad context: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (1)
+server fields: ok [null,null,false,"0161026263",5,"AES128-SHA","string",false,true,true]
+https server fields: ok ["\bhttp/1.1",false,true]
+https both ALPN: TypeError ERR_TLS_ALPN_CALLBACK_WITH_PROTOCOLS The ALPNCallback and ALPNProtocols TLS options are mutually exclusive
+https bad key: TypeError ERR_INVALID_ARG_TYPE The "options.key" property must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+alpn ["aaaaaaaaaaaaaaaaaa: RangeError ERR_OUT_OF_RANGE The byte length of the protocol at index 0 exceeds the maximum length. It must be <= 255. Received 256
+alpn ["a","bbbbbbbbbbbbbb: RangeError ERR_OUT_OF_RANGE The byte length of the protocol at index 1 exceeds the maximum length. It must be <= 255. Received 300
+alpn [""]: ok 00
+alpn [1]: TypeError ERR_INVALID_ARG_TYPE The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received type number (1)
+alpn [null]: TypeError ERR_INVALID_ARG_TYPE The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received null
+alpn "abc": ok undefined
+alpn 5: ok undefined
+alpn null: ok undefined
+alpn {"0":1,"1":2}: ok 01000200
+connect checkServerIdentity=undefined: TypeError ERR_INVALID_ARG_TYPE The "options.checkServerIdentity" property must be of type function. Received undefined
+connect checkServerIdentity=null: TypeError ERR_INVALID_ARG_TYPE The "options.checkServerIdentity" property must be of type function. Received null
+connect checkServerIdentity=1: TypeError ERR_INVALID_ARG_TYPE The "options.checkServerIdentity" property must be of type function. Received type number (1)
+connect checkServerIdentity=true: TypeError ERR_INVALID_ARG_TYPE The "options.checkServerIdentity" property must be of type function. Received type boolean (true)
+connect servername=true: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received type boolean (true)
+connect minDHSize=true: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received type boolean (true)
+connect pskCallback=true: TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received type boolean (true)
+connect session=true: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+connect ALPNProtocols=true: TypeError undefined Must give a Buffer as first argument
+connect requestOCSP=true: ok
+connect secureContext=true: TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers=true: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type boolean (true)
+connect servername=1: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received type number (1)
+connect minDHSize=1: ok
+connect pskCallback=1: TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received type number (1)
+connect session=1: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+connect ALPNProtocols=1: TypeError undefined Must give a Buffer as first argument
+connect requestOCSP=1: ok
+connect secureContext=1: TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers=1: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type number (1)
+connect servername={}: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received an instance of Object
+connect minDHSize={}: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received an instance of Object
+connect pskCallback={}: TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received an instance of Object
+connect session={}: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+connect ALPNProtocols={}: TypeError undefined Must give a Buffer as first argument
+connect requestOCSP={}: ok
+connect secureContext={}: TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers={}: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received an instance of Object
+connect servername=[]: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received an instance of Array
+connect minDHSize=[]: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received an instance of Array
+connect pskCallback=[]: TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received an instance of Array
+connect session=[]: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+connect ALPNProtocols=[]: ok
+connect requestOCSP=[]: ok
+connect secureContext=[]: TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers=[]: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received an instance of Array
+connect minDHSize=sym: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received type symbol (Symbol(x))
+connect pskCallback=sym: TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received type symbol (Symbol(x))
+connect session=sym: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+connect ALPNProtocols=sym: TypeError undefined Must give a Buffer as first argument
+connect requestOCSP=sym: ok
+connect secureContext=sym: TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers=sym: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type symbol (Symbol(x))
+connect servername=1n: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received type bigint (1n)
+connect minDHSize=1n: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received type bigint (1n)
+connect pskCallback=1n: TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received type bigint (1n)
+connect session=1n: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+connect ALPNProtocols=1n: TypeError undefined Must give a Buffer as first argument
+connect requestOCSP=1n: ok
+connect secureContext=1n: TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers=1n: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type bigint (1n)
+connect servername="x": ok
+connect minDHSize="x": TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received type string ('x')
+connect pskCallback="x": TypeError ERR_INVALID_ARG_TYPE The "pskCallback" argument must be of type function. Received type string ('x')
+connect ALPNProtocols="x": TypeError undefined Must give a Buffer as first argument
+connect requestOCSP="x": ok
+connect secureContext="x": TypeError ERR_TLS_INVALID_CONTEXT context must be a SecureContext
+connect ciphers="x": Error ERR_SSL_NO_CIPHER_MATCH error:0A0000B9:SSL routines::no cipher match | SSL routines | no cipher match
+connect servername=null: ok
+connect minDHSize=null: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received null
+connect pskCallback=null: ok
+connect session=null: ok
+connect ALPNProtocols=null: ok
+connect requestOCSP=null: ok
+connect secureContext=null: ok
+connect ciphers=null: ok
+connect servername=undefined: ok
+connect minDHSize=undefined: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received undefined
+connect pskCallback=undefined: ok
+connect session=undefined: ok
+connect ALPNProtocols=undefined: ok
+connect requestOCSP=undefined: ok
+connect secureContext=undefined: ok
+connect ciphers=undefined: ok
+connect servername=false: ok
+connect minDHSize=false: TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received type boolean (false)
+connect pskCallback=false: ok
+connect session=false: ok
+connect ALPNProtocols=false: ok
+connect requestOCSP=false: ok
+connect secureContext=false: ok
+connect ciphers=false: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type boolean (false)
+connect servername=0: ok
+connect minDHSize=0: RangeError ERR_OUT_OF_RANGE The value of "options.minDHSize" is out of range. It must be >= 1. Received 0
+connect pskCallback=0: ok
+connect session=0: ok
+connect ALPNProtocols=0: ok
+connect requestOCSP=0: ok
+connect secureContext=0: ok
+connect ciphers=0: TypeError ERR_INVALID_ARG_TYPE The "options.ciphers" property must be of type string. Received type number (0)
+connect servername="": ok
+connect minDHSize="": TypeError ERR_INVALID_ARG_TYPE The "options.minDHSize" property must be of type number. Received type string ('')
+connect pskCallback="": ok
+connect session="": ok
+connect ALPNProtocols="": ok
+connect requestOCSP="": ok
+connect secureContext="": ok
+connect ciphers="": ok
+connect servername 127.0.0.1: TypeError ERR_INVALID_ARG_VALUE The property 'options.servername' Setting the TLS ServerName to an IP address is not permitted.. Received '127.0.0.1'
+connect servername ::1: TypeError ERR_INVALID_ARG_VALUE The property 'options.servername' Setting the TLS ServerName to an IP address is not permitted.. Received '::1'
+connect servername a b: ok
+connect servername localhost: ok
+connect minDHSize 0: RangeError ERR_OUT_OF_RANGE The value of "options.minDHSize" is out of range. It must be >= 1. Received 0
+connect minDHSize -1: RangeError ERR_OUT_OF_RANGE The value of "options.minDHSize" is out of range. It must be >= 1. Received -1
+connect minDHSize 1.5: ok
+connect minDHSize NaN: RangeError ERR_OUT_OF_RANGE The value of "options.minDHSize" is out of range. It must be >= 1. Received NaN
+connect minDHSize Infinity: ok
+setServername undefined: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received undefined
+setServername null: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received null
+setServername 1: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received type number (1)
+setServername true: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received type boolean (true)
+setServername {}: TypeError ERR_INVALID_ARG_TYPE The "name" argument must be of type string. Received an instance of Object
+setServername "127.0.0.1": ok
+setServername "ok": ok
+setMaxSendFragment true: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received type boolean (true)
+setMaxSendFragment 1: ok false
+setMaxSendFragment {}: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received an instance of Object
+setMaxSendFragment []: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received an instance of Array
+setMaxSendFragment sym: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received type symbol (Symbol(x))
+setMaxSendFragment 1n: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received type bigint (1n)
+setMaxSendFragment "x": TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received type string ('x')
+setMaxSendFragment null: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received null
+setMaxSendFragment undefined: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received undefined
+setMaxSendFragment false: TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received type boolean (false)
+setMaxSendFragment 0: ok false
+setMaxSendFragment "": TypeError ERR_INVALID_ARG_TYPE The "size" argument must be of type number. Received type string ('')
+setMaxSendFragment 511: ok false
+setMaxSendFragment 512: ok true
+setMaxSendFragment 16384: ok true
+setMaxSendFragment 16385: ok false
+setMaxSendFragment 1.5: RangeError ERR_OUT_OF_RANGE The value of "size" is out of range. It must be an integer. Received 1.5
+setMaxSendFragment -1: ok false
+setMaxSendFragment null: RangeError ERR_OUT_OF_RANGE The value of "size" is out of range. It must be an integer. Received NaN
+setSession true: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession 1: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession {}: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession []: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession sym: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession 1n: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession "x": ok
+setSession null: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession undefined: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession false: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession 0: TypeError ERR_INVALID_ARG_TYPE Session must be a buffer
+setSession "": ok
+exportKeyingMaterial true: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received type boolean (true)
+exportKeyingMaterial 1: Error ERR_TLS_INVALID_STATE TLS socket connection must be securely established
+exportKeyingMaterial {}: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received an instance of Object
+exportKeyingMaterial []: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received an instance of Array
+exportKeyingMaterial sym: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received type symbol (Symbol(x))
+exportKeyingMaterial 1n: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received type bigint (1n)
+exportKeyingMaterial "x": TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received type string ('x')
+exportKeyingMaterial null: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received null
+exportKeyingMaterial undefined: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received undefined
+exportKeyingMaterial false: TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received type boolean (false)
+exportKeyingMaterial 0: RangeError ERR_OUT_OF_RANGE The value of "length" is out of range. It must be >= 1 && <= 4294967295. Received 0
+exportKeyingMaterial "": TypeError ERR_INVALID_ARG_TYPE The "length" argument must be of type number. Received type string ('')
+exportKeyingMaterial label true: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received type boolean (true)
+exportKeyingMaterial label 1: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received type number (1)
+exportKeyingMaterial label {}: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received an instance of Object
+exportKeyingMaterial label []: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received an instance of Array
+exportKeyingMaterial label sym: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received type symbol (Symbol(x))
+exportKeyingMaterial label 1n: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received type bigint (1n)
+exportKeyingMaterial label "x": Error ERR_TLS_INVALID_STATE TLS socket connection must be securely established
+exportKeyingMaterial label null: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received null
+exportKeyingMaterial label undefined: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received undefined
+exportKeyingMaterial label false: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received type boolean (false)
+exportKeyingMaterial label 0: TypeError ERR_INVALID_ARG_TYPE The "label" argument must be of type string. Received type number (0)
+exportKeyingMaterial label "": Error ERR_TLS_INVALID_STATE TLS socket connection must be securely established
+renegotiate true: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (true)
+renegotiate cb true: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type boolean (true)
+renegotiate 1: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (1)
+renegotiate cb 1: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type number (1)
+renegotiate cb {}: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received an instance of Object
+renegotiate []: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received an instance of Array
+renegotiate cb []: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received an instance of Array
+renegotiate sym: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type symbol (Symbol(x))
+renegotiate cb sym: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type symbol (Symbol(x))
+renegotiate 1n: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type bigint (1n)
+renegotiate cb 1n: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type bigint (1n)
+renegotiate "x": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('x')
+renegotiate cb "x": TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type string ('x')
+renegotiate null: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received null
+renegotiate cb null: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received null
+renegotiate undefined: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received undefined
+renegotiate false: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type boolean (false)
+renegotiate cb false: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type boolean (false)
+renegotiate 0: TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type number (0)
+renegotiate cb 0: TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type number (0)
+renegotiate "": TypeError ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received type string ('')
+renegotiate cb "": TypeError ERR_INVALID_ARG_TYPE The "callback" argument must be of type function. Received type string ('')
+server setServername: Error ERR_TLS_SNI_FROM_SERVER Cannot issue SNI from a TLS server-side socket
+TLSSocket socket=true: TypeError undefined stream.pause is not a function
+TLSSocket socket=1: TypeError undefined stream.pause is not a function
+TLSSocket socket={}: TypeError undefined stream.pause is not a function
+TLSSocket socket=[]: TypeError undefined stream.pause is not a function
+TLSSocket socket=sym: TypeError undefined stream.pause is not a function
+TLSSocket socket=1n: TypeError undefined stream.pause is not a function
+TLSSocket socket="x": TypeError undefined stream.pause is not a function
+TLSSocket socket=null: ok
+TLSSocket socket=undefined: ok
+TLSSocket socket=false: ok
+TLSSocket socket=0: ok
+TLSSocket socket="": ok
+TLSSocket options=true: ok
+TLSSocket options=1: ok
+TLSSocket options={}: ok
+TLSSocket options=[]: ok
+TLSSocket options=sym: ok
+TLSSocket options=1n: ok
+TLSSocket options="x": ok
+TLSSocket options=null: ok
+TLSSocket options=undefined: ok
+TLSSocket options=false: ok
+TLSSocket options=0: ok
+TLSSocket options="": ok
+TLSSocket enableTrace=1: TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received type number (1)
+TLSSocket enableTrace={}: TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received an instance of Object
+TLSSocket enableTrace=[]: TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received an instance of Array
+TLSSocket enableTrace=sym: TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received type symbol (Symbol(x))
+TLSSocket enableTrace=1n: TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received type bigint (1n)
+TLSSocket enableTrace="x": TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received type string ('x')
+TLSSocket enableTrace=null: ok
+TLSSocket enableTrace=undefined: ok
+TLSSocket enableTrace=false: ok
+TLSSocket enableTrace=0: TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received type number (0)
+TLSSocket enableTrace="": TypeError ERR_INVALID_ARG_TYPE The "options.enableTrace" property must be of type boolean. Received type string ('')
+_external: ok object
+_external, other receiver: TypeError undefined Illegal invocation
+addCACert: ok
+getCACertificates true: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received type boolean (true)
+getCACertificates 1: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received type number (1)
+getCACertificates {}: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received an instance of Object
+getCACertificates []: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received an instance of Array
+getCACertificates sym: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received type symbol (Symbol(x))
+getCACertificates 1n: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received type bigint (1n)
+getCACertificates "x": TypeError ERR_INVALID_ARG_VALUE The argument 'type' is invalid. Received 'x'
+getCACertificates null: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received null
+getCACertificates undefined: ok object
+getCACertificates false: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received type boolean (false)
+getCACertificates 0: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received type number (0)
+getCACertificates "": TypeError ERR_INVALID_ARG_VALUE The argument 'type' is invalid. Received ''
+getCACertificates fn: TypeError ERR_INVALID_ARG_TYPE The "type" argument must be of type string. Received function 

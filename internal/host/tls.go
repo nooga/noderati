@@ -30,51 +30,9 @@ import (
 // exactly like Node; this file only adds what OpenSSL's TLSWrap/
 // SecureContext provide natively:
 //
-//   - secure contexts (key/cert/ca parsed into a tls.Certificate + pool),
+//   - secure contexts (tls_context.go, with the cipher lists of tls_ciphers.go),
 //   - the TLS layer itself, a handle on top of another one (tls_layer.go),
 //   - the errors, in OpenSSL's words (tls_errors.go).
-
-type secureCtx struct {
-	certs   []tls.Certificate
-	roots   *x509.CertPool // nil = default CA store
-	caPEMs  [][]byte
-	ciphers []uint16
-}
-
-func secureCtxFromValue(v vm.Value) *secureCtx {
-	if v.Type() != vm.TypeObject {
-		return nil
-	}
-	c, _ := v.AsPlainObject().InternalSlots().(*secureCtx)
-	return c
-}
-
-// pemListOpt reads a key/cert/ca option: a string, a Buffer, or an array
-// of either.
-func pemListOpt(vmInst *vm.VM, o *vm.PlainObject, key string) [][]byte {
-	if o == nil {
-		return nil
-	}
-	v, ok := o.GetOwn(key)
-	if !ok || v.IsUndefined() || v.Type() == vm.TypeNull {
-		return nil
-	}
-	if v.IsArray() {
-		arr := v.AsArray()
-		out := make([][]byte, 0, arr.Length())
-		for i := 0; i < arr.Length(); i++ {
-			e := arr.Get(i)
-			if e.Type() == vm.TypeObject && e.AsTypedArray() == nil {
-				if pv, ok := e.AsPlainObject().Get("pem"); ok {
-					e = pv
-				}
-			}
-			out = append(out, append([]byte(nil), valueToBytes(vmInst, e)...))
-		}
-		return out
-	}
-	return [][]byte{append([]byte(nil), valueToBytes(vmInst, v)...)}
-}
 
 var (
 	defaultCAMu   sync.Mutex
@@ -88,14 +46,10 @@ func currentDefaultRoots() *x509.CertPool {
 	return defaultCAPool
 }
 
+// parseCACerts reads the certificates in a PEM file. Like OpenSSL's reading of
+// a CA file it stops at what it cannot read, without an error.
 func parseCACerts(data []byte) []*x509.Certificate {
 	var out []*x509.Certificate
-	if blk, _ := pem.Decode(data); blk == nil {
-		if c, err := x509.ParseCertificate(data); err == nil {
-			out = append(out, c)
-		}
-		return out
-	}
 	for {
 		var blk *pem.Block
 		if blk, data = pem.Decode(data); blk == nil {
@@ -128,65 +82,6 @@ func completeChain(pair *tls.Certificate, cas []*x509.Certificate) {
 			}
 		}
 	}
-}
-
-func buildSecureContext(vmInst *vm.VM, o *vm.PlainObject) (*secureCtx, error) {
-	ctx := &secureCtx{}
-	keys := pemListOpt(vmInst, o, "key")
-	certs := pemListOpt(vmInst, o, "cert")
-	if len(certs) > 0 || len(keys) > 0 {
-		if len(keys) == 0 {
-			return nil, errors.New("error:0A0000BE:SSL routines::no private key assigned")
-		}
-		if len(certs) == 0 {
-			return nil, errors.New("error:0A0000BE:SSL routines::no certificate assigned")
-		}
-		for i, k := range keys {
-			c := certs[0]
-			if i < len(certs) {
-				c = certs[i]
-			}
-			pair, err := tls.X509KeyPair(c, k)
-			if err != nil {
-				return nil, fmt.Errorf("error:1E08010C:DECODER routines::unsupported (%v)", err)
-			}
-			ctx.certs = append(ctx.certs, pair)
-		}
-	}
-	if cas := pemListOpt(vmInst, o, "ca"); len(cas) > 0 {
-		pool := x509.NewCertPool()
-		var caCerts []*x509.Certificate
-		for _, c := range cas {
-			for _, cert := range parseCACerts(c) {
-				pool.AddCert(cert)
-				caCerts = append(caCerts, cert)
-			}
-		}
-		ctx.roots = pool
-		for i := range ctx.certs {
-			completeChain(&ctx.certs[i], caCerts)
-		}
-		ctx.caPEMs = cas
-	}
-	if cl := getStrOpt(o, "ciphers", ""); cl != "" {
-		ctx.ciphers = parseCipherList(cl)
-	}
-	return ctx, nil
-}
-
-func parseCipherList(list string) []uint16 {
-	var out []uint16
-	names := map[string]uint16{}
-	for _, cs := range tls.CipherSuites() {
-		names[strings.ToUpper(goToOpenSSLCipher(cs.Name))] = cs.ID
-		names[strings.ToUpper(cs.Name)] = cs.ID
-	}
-	for _, part := range strings.Split(list, ":") {
-		if id, ok := names[strings.ToUpper(strings.TrimSpace(part))]; ok {
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 var goToOpenSSLCipherNames = map[string]string{
@@ -231,20 +126,6 @@ func tlsVersionName(v uint16) string {
 		return "TLSv1.3"
 	}
 	return "unknown"
-}
-
-func tlsVersionFromName(s string) uint16 {
-	switch s {
-	case "TLSv1":
-		return tls.VersionTLS10
-	case "TLSv1.1":
-		return tls.VersionTLS11
-	case "TLSv1.2":
-		return tls.VersionTLS12
-	case "TLSv1.3":
-		return tls.VersionTLS13
-	}
-	return 0
 }
 
 // verifyChain reproduces OpenSSL's verify result for a peer chain.
@@ -497,6 +378,7 @@ func stringArrayOpt(opts *vm.PlainObject, key string) []string {
 
 func declareTLS() {
 	registerJSShim("tls", tlsShim)
+	registerJSShim("noderati-internal:tls-context", tlsContextShim)
 }
 
 func installTLSNatives(p *driver.Paserati) {
@@ -513,19 +395,6 @@ func installTLSNatives(p *driver.Paserati) {
 		return
 	}
 	b := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-	b.SetOwn("createSecureContext", vm.NewNativeFunction(1, false, "createSecureContext", func(args []vm.Value) (vm.Value, error) {
-		var o *vm.PlainObject
-		if len(args) > 0 && args[0].Type() == vm.TypeObject {
-			o = args[0].AsPlainObject()
-		}
-		ctx, err := buildSecureContext(vmInst, o)
-		if err != nil {
-			return vm.Undefined, err
-		}
-		out := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-		out.SetInternalSlots(ctx)
-		return vm.NewValueFromPlainObject(out), nil
-	}))
 	b.SetOwn("rootCertificates", vm.NewNativeFunction(0, false, "rootCertificates", func(_ []vm.Value) (vm.Value, error) {
 		arr := vm.NewArray()
 		for _, s := range loadRootPEMs() {
@@ -574,6 +443,7 @@ func installTLSNatives(p *driver.Paserati) {
 	b.SetOwn("newStreamHandle", vm.NewNativeFunction(0, false, "newStreamHandle", func(_ []vm.Value) (vm.Value, error) {
 		return vm.NewValueFromPlainObject(newJSStreamHandle(vmInst).obj), nil
 	}))
+	installSecureContextNatives(vmInst, b)
 	g.SetOwn("__noderatiTLSBinding", vm.NewValueFromPlainObject(b))
 }
 

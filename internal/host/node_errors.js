@@ -448,6 +448,21 @@ E("ERR_INVALID_MIME_SYNTAX", (production, str, invalidIndex) => {
   return `The MIME syntax for a ${production} in "${str}" is invalid` + msg;
 }, TypeError);
 E("ERR_ZLIB_INITIALIZATION_FAILED", "Initialization failed", Error);
+E("ERR_INTERNAL_ASSERTION", (message) => {
+  const suffix = "This is caused by either a bug in Node.js or incorrect usage of Node.js internals.\n" +
+    "Please open an issue with this stack trace at https://github.com/nodejs/node/issues\n";
+  return message === undefined ? suffix : `${message}\n${suffix}`;
+}, Error);
+E("ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED", "Custom engines not supported by this OpenSSL", Error);
+E("ERR_TLS_ALPN_CALLBACK_WITH_PROTOCOLS", "The ALPNCallback and ALPNProtocols TLS options are mutually exclusive", TypeError);
+E("ERR_TLS_CERT_ALTNAME_FORMAT", "Invalid subject alternative name string", SyntaxError);
+E("ERR_TLS_HANDSHAKE_TIMEOUT", "TLS handshake timeout", Error);
+E("ERR_TLS_INVALID_CONTEXT", "%s must be a SecureContext", TypeError);
+E("ERR_TLS_INVALID_PROTOCOL_METHOD", "%s", TypeError);
+E("ERR_TLS_INVALID_STATE", "TLS socket connection must be securely established", Error);
+E("ERR_TLS_RENEGOTIATION_DISABLED", "TLS session renegotiation disabled for this socket", Error);
+E("ERR_TLS_REQUIRED_SERVER_NAME", '"servername" is required parameter for Server.addContext', Error);
+E("ERR_TLS_SNI_FROM_SERVER", "Cannot issue SNI from a TLS server-side socket", Error);
 E("ERR_TLS_INVALID_PROTOCOL_VERSION", "%j is not a valid %s TLS protocol version", TypeError);
 E("ERR_TLS_PROTOCOL_VERSION_CONFLICT", "TLS protocol version %j conflicts with secureProtocol %j", TypeError);
 E("ERR_INVALID_OBJECT_DEFINE_PROPERTY", "%s", TypeError);

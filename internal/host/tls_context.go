@@ -1,0 +1,508 @@
+package host
+
+import (
+	"bytes"
+	"crypto"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/asn1"
+	"encoding/pem"
+	"math/big"
+	"slices"
+	"strings"
+	"sync"
+
+	_ "embed"
+
+	"github.com/nooga/paserati/pkg/vm"
+)
+
+//go:embed tls_context.js
+var tlsContextShim string
+
+// tls_context.go is what SecureContext is to Node, an OpenSSL SSL_CTX: the
+// keys, certificates, certificate authorities and limits of a TLS endpoint.
+// tls_context.js sets one up, option by option, through the functions at the
+// end of this file.
+
+// defaultSecLevel is OpenSSL's: no RSA or DH key under 2048 bits, and no TLS
+// before 1.2.
+const defaultSecLevel = 2
+
+type secureCtx struct {
+	vmInst *vm.VM
+
+	mu         sync.Mutex
+	minVersion uint16
+	maxVersion uint16
+	options    int64
+	secLevel   int
+
+	ciphers  []uint16        // before TLS 1.3, in order of preference
+	suites13 []uint16        // nil = no choice made
+	curves   []tls.CurveID   // nil = crypto/tls's
+	slots    []*identitySlot // in the order they were first filled
+
+	cas          []*x509.Certificate
+	defaultRoots bool // the default store holds as well
+	pool         *x509.CertPool
+}
+
+// identitySlot is one of OpenSSL's slots for a key and its certificate:
+// there is one for each kind of key.
+type identitySlot struct {
+	kind  string
+	key   *asymKey
+	leaf  *x509.Certificate
+	chain [][]byte // what follows the leaf, if the certificate came with more
+}
+
+// ssl option bits a context acts on.
+const (
+	sslOpNoTicket     = 1 << 14
+	sslOpServerPrefer = 1 << 22
+	sslOpNoTLSv1      = 1 << 26
+	sslOpNoTLSv12     = 1 << 27
+	sslOpNoTLSv11     = 1 << 28
+	sslOpNoTLSv13     = 1 << 29
+)
+
+func secureCtxFromValue(v vm.Value) *secureCtx {
+	if v.Type() != vm.TypeObject {
+		return nil
+	}
+	c, _ := v.AsPlainObject().InternalSlots().(*secureCtx)
+	return c
+}
+
+func sslError(vmInst *vm.VM, num int, reason string) error {
+	e := sslErrorInfo(tlsReason{num, reason}, "")
+	return &cryptoError{vmInst: vmInst, code: e.code, msg: strings.TrimSuffix(e.message, ":"),
+		props: map[string]string{"library": "SSL routines", "reason": reason}}
+}
+
+func (c *secureCtx) opErr(msg string) error {
+	return &cryptoError{vmInst: c.vmInst, code: "ERR_CRYPTO_OPERATION_FAILED", msg: msg}
+}
+
+func (c *secureCtx) typeErr(code, msg string) error {
+	return &cryptoError{vmInst: c.vmInst, ctor: "TypeError", code: code, msg: msg}
+}
+
+// slot returns the slot for a kind of key, or nil if TLS has none for it.
+func (c *secureCtx) slot(kind string) *identitySlot {
+	switch kind {
+	case "rsa", "rsa-pss", "ec", "ed25519", "dsa":
+	default:
+		if !strings.HasPrefix(kind, "ml-dsa") {
+			return nil
+		}
+	}
+	for _, s := range c.slots {
+		if s.kind == kind {
+			return s
+		}
+	}
+	s := &identitySlot{kind: kind}
+	c.slots = append(c.slots, s)
+	return s
+}
+
+func (s *identitySlot) matches() bool {
+	if s.key == nil || s.leaf == nil {
+		return true
+	}
+	if pub, ok := s.leaf.PublicKey.(interface{ Equal(crypto.PublicKey) bool }); ok {
+		if signer := s.key.signer(); signer != nil {
+			return pub.Equal(signer.Public())
+		}
+	}
+	return bytes.Equal(s.key.public().spkiDER(), s.leaf.RawSubjectPublicKeyInfo)
+}
+
+// signer returns the key for crypto/tls, or nil if it has no use for it.
+func (k *asymKey) signer() crypto.Signer {
+	if !k.private {
+		return nil
+	}
+	switch {
+	case k.rsaPriv != nil:
+		return k.rsaPriv
+	case k.edPriv != nil:
+		return k.edPriv
+	case k.ec != nil:
+		key, err := x509.ParsePKCS8PrivateKey(k.pkcs8DER())
+		if err != nil {
+			return nil
+		}
+		s, _ := key.(crypto.Signer)
+		return s
+	}
+	return nil
+}
+
+func (c *secureCtx) setKey(data, pass []byte) error {
+	k, err := parseKeyPEM(data, "private", pass)
+	if err != nil {
+		if err == errNeedPassphrase {
+			// Node answers OpenSSL's question for a passphrase with nothing.
+			err = errBadDecrypt
+		}
+		return (&cryptoBinding{vm: c.vmInst}).keyDecodeErr(err)
+	}
+	return c.useKey(k)
+}
+
+func (c *secureCtx) useKey(k *asymKey) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.slot(k.typ)
+	if s == nil {
+		return sslError(c.vmInst, 247, "unknown certificate type")
+	}
+	old := s.key
+	s.key = k
+	if !s.matches() {
+		s.key = old
+		return osslError(c.vmInst, "05800074", "x509 certificate routines", "key values mismatch")
+	}
+	return nil
+}
+
+// setCert takes a certificate, and those that follow it as its chain.
+func (c *secureCtx) setCert(data []byte) error {
+	var certs []*x509.Certificate
+	for rest := data; ; {
+		var blk *pem.Block
+		if blk, rest = pem.Decode(rest); blk == nil {
+			break
+		}
+		if blk.Type != "CERTIFICATE" && blk.Type != "X509 CERTIFICATE" && blk.Type != "TRUSTED CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(blk.Bytes)
+		if err != nil {
+			reason, num := "nested asn1 error", "0688010A"
+			if len(blk.Bytes) == 0 || blk.Bytes[0] != 0x30 {
+				reason, num = "wrong tag", "068000A8"
+			}
+			return osslError(c.vmInst, num, "asn1 encoding routines", reason)
+		}
+		certs = append(certs, cert)
+	}
+	if len(certs) == 0 {
+		if bytes.Contains(data, []byte("-----BEGIN CERTIFICATE-----")) {
+			return osslError(c.vmInst, "04800066", "PEM routines", "bad end line")
+		}
+		return osslError(c.vmInst, "0480006C", "PEM routines", "no start line")
+	}
+	chain := make([][]byte, 0, len(certs)-1)
+	for _, cert := range certs[1:] {
+		chain = append(chain, cert.Raw)
+	}
+	return c.useCert(certs[0], chain)
+}
+
+func (c *secureCtx) useCert(leaf *x509.Certificate, chain [][]byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if weakKey(leaf, c.secLevel) {
+		return sslError(c.vmInst, 399, "ee key too small")
+	}
+	pub, err := parseSPKI(leaf.RawSubjectPublicKeyInfo)
+	if err != nil {
+		return sslError(c.vmInst, 247, "unknown certificate type")
+	}
+	s := c.slot(pub.typ)
+	if s == nil {
+		return sslError(c.vmInst, 247, "unknown certificate type")
+	}
+	s.leaf, s.chain = leaf, chain
+	if !s.matches() {
+		s.key = nil // a certificate wins over a key set before it
+	}
+	return nil
+}
+
+// weakKey reports whether a certificate's RSA key is too short for an
+// OpenSSL security level.
+func weakKey(cert *x509.Certificate, level int) bool {
+	k, ok := cert.PublicKey.(*rsa.PublicKey)
+	return ok && k.N.BitLen() < minRSABits(level)
+}
+
+func minRSABits(level int) int {
+	return []int{0, 1024, 2048, 3072, 7680, 15360}[level]
+}
+
+func (c *secureCtx) addCAs(certs []*x509.Certificate) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cas = append(c.cas, certs...)
+	c.pool = nil
+}
+
+// roots returns the certificate authorities to verify with; nil is the
+// default store.
+func (c *secureCtx) roots() *x509.CertPool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.defaultRoots && len(c.cas) == 0 {
+		return currentDefaultRoots()
+	}
+	if c.pool == nil {
+		c.pool = x509.NewCertPool()
+		if c.defaultRoots {
+			if def := currentDefaultRoots(); def != nil {
+				c.pool = def.Clone()
+			} else if sys, err := x509.SystemCertPool(); err == nil {
+				c.pool = sys
+			}
+		}
+		for _, ca := range c.cas {
+			c.pool.AddCert(ca)
+		}
+	}
+	return c.pool
+}
+
+// certificates returns what the slots hold, for crypto/tls.
+func (c *secureCtx) certificates() []tls.Certificate {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []tls.Certificate
+	for _, s := range c.slots {
+		if s.key == nil || s.leaf == nil {
+			continue
+		}
+		signer := s.key.signer()
+		if signer == nil {
+			continue
+		}
+		pair := tls.Certificate{Certificate: append([][]byte{s.leaf.Raw}, s.chain...), PrivateKey: signer, Leaf: s.leaf}
+		completeChain(&pair, c.cas)
+		out = append(out, pair)
+	}
+	return out
+}
+
+// setCiphers sets the suites for TLS 1.2 and before. An empty list is for a
+// context that named only suites of TLS 1.3.
+func (c *secureCtx) setCiphers(list string) error {
+	parsed := parseCipherList(list)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if parsed.secLevel >= 0 {
+		c.secLevel = parsed.secLevel
+	}
+	if parsed.invalid {
+		return sslError(c.vmInst, 280, "invalid command")
+	}
+	c.ciphers = []uint16{} // not nil, which is crypto/tls's own choice
+	if len(parsed.ciphers) == 0 && list != "" {
+		return sslError(c.vmInst, 185, "no cipher match")
+	}
+	for _, suite := range parsed.ciphers {
+		if goCipherSuites()[suite.id] {
+			c.ciphers = append(c.ciphers, suite.id)
+		}
+	}
+	return nil
+}
+
+var tls13Suites = map[string]uint16{
+	"TLS_AES_128_GCM_SHA256":       tls.TLS_AES_128_GCM_SHA256,
+	"TLS_AES_256_GCM_SHA384":       tls.TLS_AES_256_GCM_SHA384,
+	"TLS_CHACHA20_POLY1305_SHA256": tls.TLS_CHACHA20_POLY1305_SHA256,
+	"TLS_AES_128_CCM_SHA256":       0x1304,
+	"TLS_AES_128_CCM_8_SHA256":     0x1305,
+}
+
+func (c *secureCtx) setCipherSuites(list string) error {
+	var suites []uint16
+	for _, name := range strings.Split(list, ":") {
+		if id, ok := tls13Suites[name]; ok {
+			suites = append(suites, id)
+		}
+	}
+	if len(suites) == 0 {
+		return sslError(c.vmInst, 185, "no cipher match")
+	}
+	c.mu.Lock()
+	c.suites13 = suites
+	c.mu.Unlock()
+	return nil
+}
+
+// opensslGroups has OpenSSL's names for key exchange groups; 0 is one that
+// crypto/tls does not have.
+var opensslGroups = map[string]tls.CurveID{
+	"p-256": tls.CurveP256, "prime256v1": tls.CurveP256, "secp256r1": tls.CurveP256,
+	"p-384": tls.CurveP384, "secp384r1": tls.CurveP384,
+	"p-521": tls.CurveP521, "secp521r1": tls.CurveP521,
+	"x25519": tls.X25519, "x25519mlkem768": tls.X25519MLKEM768,
+	"secp256r1mlkem768": tls.SecP256r1MLKEM768, "secp384r1mlkem1024": tls.SecP384r1MLKEM1024,
+	"x448": 0, "mlkem512": 0, "mlkem768": 0, "mlkem1024": 0, "x448mlkem1024": 0,
+	"ffdhe2048": 0, "ffdhe3072": 0, "ffdhe4096": 0, "ffdhe6144": 0, "ffdhe8192": 0,
+	"p-192": 0, "prime192v1": 0, "secp192r1": 0, "secp192k1": 0, "p-224": 0, "secp224r1": 0, "secp224k1": 0, "secp256k1": 0,
+	"brainpoolp256r1": 0, "brainpoolp384r1": 0, "brainpoolp512r1": 0,
+	"brainpoolp256r1tls13": 0, "brainpoolp384r1tls13": 0, "brainpoolp512r1tls13": 0,
+	"k-163": 0, "b-163": 0, "k-233": 0, "b-233": 0, "k-283": 0, "b-283": 0, "k-409": 0, "b-409": 0, "k-571": 0, "b-571": 0,
+}
+
+func (c *secureCtx) setCurves(list string) error {
+	if list == "auto" || list == "" {
+		return nil
+	}
+	var curves []tls.CurveID
+	for _, name := range strings.FieldsFunc(strings.ReplaceAll(list, "::", ":!:"), func(r rune) bool { return r == ':' || r == '/' }) {
+		optional := false
+		for name != "" && strings.IndexByte("?*", name[0]) >= 0 {
+			optional = optional || name[0] == '?'
+			name = name[1:]
+		}
+		if name == "DEFAULT" {
+			curves = append(curves, tls.X25519MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521)
+			continue
+		}
+		id, known := opensslGroups[strings.ToLower(name)]
+		if !known && !optional {
+			return c.opErr("Failed to set ECDH curve")
+		}
+		if id != 0 && !slices.Contains(curves, id) {
+			curves = append(curves, id)
+		}
+	}
+	if len(curves) == 0 {
+		// Nothing known, or nothing crypto/tls has: to use others than
+		// those asked for would be worse.
+		return c.opErr("Failed to set ECDH curve")
+	}
+	c.mu.Lock()
+	c.curves = curves
+	c.mu.Unlock()
+	return nil
+}
+
+// checkDHParam judges DH parameters as OpenSSL would. crypto/tls has no
+// finite-field DH, so they have no other use.
+func (c *secureCtx) checkDHParam(data []byte) (warning string, err error) {
+	blk, _ := pem.Decode(data)
+	if blk == nil || blk.Type != "DH PARAMETERS" {
+		return "", nil
+	}
+	var p struct{ P, G *big.Int }
+	if _, err := asn1.Unmarshal(blk.Bytes, &p); err != nil {
+		return "", nil
+	}
+	c.mu.Lock()
+	level := c.secLevel
+	c.mu.Unlock()
+	bits := p.P.BitLen()
+	if bits < 1024 {
+		return "", c.typeErr("ERR_INVALID_ARG_VALUE", "DH parameter is less than 1024 bits")
+	}
+	if bits < minRSABits(level) {
+		return "", c.opErr("Error setting temp DH parameter")
+	}
+	if bits < 2048 {
+		return "DH parameter is less than 2048 bits", nil
+	}
+	return "", nil
+}
+
+// versions returns the range of versions left by all that limits it.
+func (c *secureCtx) versions() (lo, hi uint16) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.minVersion, c.maxVersion
+}
+
+// configure puts what the context holds into a config.
+func (c *secureCtx) configure(conf *tls.Config) {
+	c.identify(conf)
+	conf.MinVersion, conf.MaxVersion = c.versions()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	conf.CipherSuites = c.ciphers
+	conf.CurvePreferences = c.curves
+}
+
+// identify puts who the context is, and whom it trusts, into a config.
+func (c *secureCtx) identify(conf *tls.Config) {
+	conf.Certificates = c.certificates()
+}
+
+func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject) {
+	b.SetOwn("newSecureContext", vm.NewNativeFunction(2, false, "newSecureContext", func(args []vm.Value) (vm.Value, error) {
+		o := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+		o.SetInternalSlots(&secureCtx{
+			vmInst:     vmInst,
+			minVersion: uint16(argAt(args, 0).ToFloat()),
+			maxVersion: uint16(argAt(args, 1).ToFloat()),
+			secLevel:   defaultSecLevel,
+		})
+		return vm.NewValueFromPlainObject(o), nil
+	}))
+	// Each of the others takes the context first.
+	fn := func(name string, f func(c *secureCtx, args []vm.Value) (vm.Value, error)) {
+		b.SetOwn(name, vm.NewNativeFunction(2, true, name, func(args []vm.Value) (vm.Value, error) {
+			c := secureCtxFromValue(argAt(args, 0))
+			if c == nil {
+				return vm.Undefined, vmInst.NewTypeError("Illegal invocation")
+			}
+			return f(c, args[1:])
+		}))
+	}
+	bytesOf := func(args []vm.Value, i int) []byte {
+		v := argAt(args, i)
+		if v.IsUndefined() || v.Type() == vm.TypeNull {
+			return nil
+		}
+		return append([]byte{}, valueToBytes(vmInst, v)...)
+	}
+	set := func(name string, f func(c *secureCtx, args []vm.Value) error) {
+		fn(name, func(c *secureCtx, args []vm.Value) (vm.Value, error) { return vm.Undefined, f(c, args) })
+	}
+	set("contextCheck", func(*secureCtx, []vm.Value) error { return nil })
+	set("contextSetKey", func(c *secureCtx, args []vm.Value) error { return c.setKey(bytesOf(args, 0), bytesOf(args, 1)) })
+	set("contextSetCert", func(c *secureCtx, args []vm.Value) error { return c.setCert(bytesOf(args, 0)) })
+	set("contextAddCA", func(c *secureCtx, args []vm.Value) error {
+		c.addCAs(parseCACerts(bytesOf(args, 0)))
+		return nil
+	})
+	set("contextAddRoots", func(c *secureCtx, _ []vm.Value) error {
+		c.mu.Lock()
+		c.defaultRoots = true
+		c.mu.Unlock()
+		return nil
+	})
+	set("contextSetCiphers", func(c *secureCtx, args []vm.Value) error { return c.setCiphers(argAt(args, 0).ToString()) })
+	set("contextSetCipherSuites", func(c *secureCtx, args []vm.Value) error { return c.setCipherSuites(argAt(args, 0).ToString()) })
+	set("contextSetCurves", func(c *secureCtx, args []vm.Value) error { return c.setCurves(argAt(args, 0).ToString()) })
+	set("contextSetOptions", func(c *secureCtx, args []vm.Value) error {
+		c.mu.Lock()
+		c.options |= int64(argAt(args, 0).ToFloat())
+		c.mu.Unlock()
+		return nil
+	})
+	set("contextSetVersions", func(c *secureCtx, args []vm.Value) error {
+		c.mu.Lock()
+		c.minVersion, c.maxVersion = uint16(argAt(args, 0).ToFloat()), uint16(argAt(args, 1).ToFloat())
+		c.mu.Unlock()
+		return nil
+	})
+	fn("contextVersions", func(c *secureCtx, _ []vm.Value) (vm.Value, error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return vm.NewArrayWithArgs([]vm.Value{vm.NumberValue(float64(c.minVersion)), vm.NumberValue(float64(c.maxVersion))}), nil
+	})
+	fn("contextCheckDHParam", func(c *secureCtx, args []vm.Value) (vm.Value, error) {
+		warning, err := c.checkDHParam(bytesOf(args, 0))
+		if err != nil || warning == "" {
+			return vm.Undefined, err
+		}
+		return vm.NewString(warning), nil
+	})
+}
