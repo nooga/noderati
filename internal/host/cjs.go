@@ -130,7 +130,6 @@ type cjsLoader struct {
 	// entry points: runMain, loadForESM, createRequire.
 	internals vm.Value
 	loading   bool
-	importer  vm.Value // (specifier) => import(specifier)
 
 	flags loaderFlags
 	vm    *vmHost
@@ -380,6 +379,10 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 				format = "commonjs"
 			}
 			return vm.NewString(format), nil
+		}))
+		// importNow(url) is import(url), except that the module runs at once.
+		m.Const("importNow", fn("importNow", 1, func(args []vm.Value) (vm.Value, error) {
+			return l.p.GetVM().ImportNow(str(args, 0), "noderati-shim:module"), nil
 		}))
 		m.Const("promiseState", fn("promiseState", 1, func(args []vm.Value) (vm.Value, error) {
 			p := argAt(args, 0)
@@ -766,9 +769,8 @@ func (l *cjsLoader) loadNative(spec string) (vm.Value, error) {
 	return ns, nil
 }
 
-// importNamespace is a synchronous import(specifier): the engine evaluates
-// the module graph before import() returns, so the promise is already
-// settled unless the graph uses top-level await.
+// importNamespace is a synchronous import(specifier): the promise is already
+// settled unless the module graph uses top-level await.
 func (l *cjsLoader) importNamespace(specifier string) (ns vm.Value, err error) {
 	inMainRealm(l.p.GetVM(), func() { ns, err = l.evaluateNamespace(specifier) })
 	return ns, err
@@ -776,21 +778,7 @@ func (l *cjsLoader) importNamespace(specifier string) (ns vm.Value, err error) {
 
 func (l *cjsLoader) evaluateNamespace(specifier string) (vm.Value, error) {
 	vmInst := l.p.GetVM()
-	if !l.importer.IsCallable() {
-		fn, errs := l.p.RunScript("(function (specifier) { return import(specifier); })", "noderati:import")
-		if len(errs) > 0 {
-			return vm.Undefined, fmt.Errorf("%s", errs[0].Error())
-		}
-		l.importer = fn
-	}
-	promise, err := vmInst.Call(l.importer, vm.Undefined, []vm.Value{vm.NewString(specifier)})
-	if err != nil {
-		return vm.Undefined, err
-	}
-	if promise.Type() != vm.TypePromise {
-		return promise, nil
-	}
-	po := promise.AsPromise()
+	po := vmInst.ImportNow(specifier, "").AsPromise()
 	sweepNativeExportGlobals(vmInst, false)
 	switch po.GetState() {
 	case vm.PromiseFulfilled:

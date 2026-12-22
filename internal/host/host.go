@@ -63,6 +63,9 @@ func New(argv []string) *driver.Paserati {
 	installImportMeta(p)
 	installShadowRealmImport(p)
 	hideHostGlobals(p.GetVM())
+	// import() only runs a module once the code around it is done. Where the
+	// host needs a module at once it uses ImportNow.
+	p.GetVM().EvaluateImportsInJobs(true)
 	return p
 }
 

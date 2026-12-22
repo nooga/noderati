@@ -423,10 +423,10 @@ function makeRequireFunction(mod) {
   return require;
 }
 
-// importNow is import(url) for a graph known to evaluate synchronously:
+// importNow imports a module graph known to evaluate synchronously, at once:
 // its namespace, or what it threw.
 function importNow(url, filename, parent) {
-  const promise = import(url);
+  const promise = native.importNow(url);
   const settled = native.promiseState(promise);
   if (settled[0] === "fulfilled") return settled[1];
   promise.then(undefined, () => {});

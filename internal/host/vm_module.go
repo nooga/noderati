@@ -302,7 +302,7 @@ func (h *vmHost) evaluate(key string, c *vmContext, guard *runGuard) (promise vm
 	c.in(func() {
 		h.p.SyncGlobalNamesFromCompiler()
 		err = guard.run(func() {
-			promise = vmInst.ImportModule(key, key)
+			promise = vmInst.ImportNow(key, key)
 			c.drainOwnJobs()
 		})
 		if serr := c.settle(); err == nil {

@@ -1,0 +1,8 @@
+after import()
+after c
+nextTick
+m runs
+c runs
+done
+1
+immediate
