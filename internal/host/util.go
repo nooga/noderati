@@ -387,7 +387,7 @@ func installUtilNatives(p *driver.Paserati) {
 		proto = vmInst.ObjectPrototype
 	}
 	ns := vm.NewObject(proto).AsPlainObject()
-	for name, val := range exports {
+	for name, val := range inOrder(exports) {
 		if name == "default" {
 			continue
 		}

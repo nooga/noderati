@@ -1,0 +1,12 @@
+connections null number
+from child true
+closed
+served
+true udp4
+TypeError ERR_INVALID_HANDLE_TYPE This handle type cannot be sent
+disconnect false null
+exit [ 0, null ]
+ERR_IPC_DISCONNECTED
+[ null, null, null, null, 'Socket' ]
+ERR_IPC_CHANNEL_CLOSED
+ABC

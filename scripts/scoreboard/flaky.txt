@@ -54,3 +54,7 @@ node/es-module/test-vm-synthetic-module-leak.js
 # Fails intermittently on an unchanged tree (sampled 2026-12-22 on main: 23 of 40
 # runs passed).
 node/parallel/test-http-agent-keepalive.js
+# Compares RSS right after 60 workers, ten at a time, ended. Their memory is
+# free by then, but how much of it Go has returned to the system varies: it
+# passes about half of the time (seen 2026-12-22).
+node/parallel/test-worker-memory.js

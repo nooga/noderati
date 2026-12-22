@@ -1,0 +1,25 @@
+setup [ 'none', 'arg' ] false
+setup [ 'none', 'arg' ] false
+setup [ 'none', 'arg' ] false
+worker false true none,arg
+worker false true none,arg
+same port true true
+answered true
+0 true false
+{
+  '1': [
+    'fork:none',
+    'online:online',
+    'listening:listening',
+    'listening:listening',
+    'disconnect:disconnected',
+    'exit:dead0,true'
+  ],
+  '2': [
+    'fork:none',
+    'online:online',
+    'listening:listening',
+    'listening:listening',
+    'disconnect:disconnected'
+  ]
+}

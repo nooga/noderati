@@ -37,7 +37,7 @@ import (
 
 func installUnhandledRejections(p *driver.Paserati) {
 	vmInst := p.GetVM()
-	mode := unhandledRejectionsMode()
+	mode := unhandledRejectionsMode(vmInst)
 	rejectionInspect.Store(vmInst, func(v vm.Value) string {
 		if rec, err := p.LoadModule("util", "."); err == nil {
 			if fn, ok := rec.GetExportValues()["inspect"]; ok && fn.IsCallable() {
@@ -53,13 +53,14 @@ func installUnhandledRejections(p *driver.Paserati) {
 	})
 }
 
-func unhandledRejectionsMode() string {
-	for i, a := range ExecArgv {
+func unhandledRejectionsMode(vmInst *vm.VM) string {
+	execArgv := optionsOf(vmInst).execArgv
+	for i, a := range execArgv {
 		if v, ok := strings.CutPrefix(a, "--unhandled-rejections="); ok {
 			return v
 		}
-		if a == "--unhandled-rejections" && i+1 < len(ExecArgv) {
-			return ExecArgv[i+1]
+		if a == "--unhandled-rejections" && i+1 < len(execArgv) {
+			return execArgv[i+1]
 		}
 	}
 	return "throw"
@@ -133,15 +134,14 @@ func raiseUnhandledRejection(vmInst *vm.VM, reason vm.Value) {
 	if !isErrorLike(reason) {
 		err = newUnhandledPromiseRejection(vmInst, reason)
 	}
-	if workerUncaught(vmInst, &simpleException{exception: err, message: "unhandled rejection"}) {
-		return
-	}
 	if handleUncaught(vmInst, err, "unhandledRejection") {
 		return
 	}
-	fmt.Fprintln(os.Stderr, describeThrown(vmInst, err))
+	if !reportWorkerError(vmInst, err) {
+		fmt.Fprintln(os.Stderr, describeThrown(vmInst, err))
+	}
 	emitProcessExit(vmInst, 1)
-	osExit(1)
+	_ = endProgram(vmInst, ProcessExitCodeVM(vmInst))
 }
 
 func newUnhandledPromiseRejection(vmInst *vm.VM, reason vm.Value) vm.Value {

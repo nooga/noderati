@@ -1,0 +1,18 @@
+busy ["online",["exit",1,-1]] undefined
+throw ["online",["error","TypeError","bad",null],["exit",1,-1]] undefined
+throw null ["online",["error",null,null,null],["exit",1,-1]] undefined
+reject ["online",["error","Error","later","E_X"],["exit",1,-1]] undefined
+caught ["online",["exit",5,-1],["message","x"]] undefined
+exit ["online",["exit",3,-1]] ["stdout","bye 3\n"]
+syntax ["online","SyntaxError",["exit",1,-1]] undefined
+options ["online",["message",[["x","1"],"1",null,["--no-warnings"],{"d":[1]},"n"]],["exit",0,-1]] undefined
+stdin ["online",["exit",0,-1]] ["stdout","got typed\n"]
+module ["online",["message","undefined"],["exit",0,-1]] undefined
+url ["online",["message","data"],["exit",0,-1]] undefined
+chdir ["online",["message",["ERR_WORKER_UNSUPPORTED_OPERATION","process.chdir() is not supported in workers"]],["exit",0,-1]] undefined
+TypeError ERR_INVALID_ARG_TYPE The "filename" argument must be of type string or an instance of URL. Received type number (1)
+TypeError ERR_WORKER_PATH The worker script or module filename must be an absolute path or a relative path starting with './' or '../'. Received "x.js"
+TypeError ERR_INVALID_ARG_TYPE The "options.env" property must be of type object or one of undefined, null, or worker_threads.SHARE_ENV. Received type number (1)
+Error ERR_WORKER_INVALID_EXEC_ARGV Initiated Worker with invalid execArgv flags: --nope
+TypeError ERR_INVALID_ARG_TYPE The "options.argv" property must be an instance of Array. Received type number (1)
+all

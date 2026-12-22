@@ -156,6 +156,19 @@ brought three and joining small socket reads one (`test-net-bytes-read.js`), to
 `test-stdin-child-proc.js` passes since the last `process.stdin` work, to 2576.
 The full run itself had 2565: five tests outside `flaky.txt` failed in it that
 fail no more often than on `main` when run alone.
+Workers, `cluster` and IPC handles, below, brought the rest, to 2737.
+
+`worker` went from 52 to 124 of 137, `cluster` from 43 to 80 of 80 and
+`child-process` from 66 to 83 of 100. Messages are cloned into records that
+belong to no VM, ports follow Node's life cycle, a thread that ends gives back
+its memory, and the IPC channel speaks Node's own protocol, with sockets and
+servers passed as descriptors. What still fails in `worker` is one test per
+cause: `resourceLimits` that are enforced, `--prof`, shared WebAssembly memory
+and details of messages and stack traces. Of the seven tests that newly failed
+in the full run, five passed three times out of three alone, one
+(`test-http-server-drop-connections-in-cluster.js`) was fixed after it, and
+`test-vm-synthetic-module-leak.js` takes 10 to 20 s on the previous `main` as
+well; their baseline lines are kept.
 
 `process.stdin` is now a `Readable` over fd 0, so piped input arrives and ends
 ([#22](https://github.com/nooga/noderati/issues/22)). `fs` went from 205 to 257
@@ -186,7 +199,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2576 / 3792 Node tests pass (67.9%)**, 111 time out; 984
+- **Tier 1: 2737 / 3792 Node tests pass (72.2%)**, 97 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -222,15 +235,15 @@ are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 380 / 395 (96%) | | child-process | 69 / 100 (69%) |
-| fs | 258 / 317 (81%) | | repl | 65 / 84 (77%) |
-| http2 | 231 / 248 (93%) | | process | 48 / 82 (59%) |
-| stream | 157 / 209 (75%) | | cluster | 44 / 80 (55%) |
-| tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
-| net | 119 / 153 (78%) | | buffer | 50 / 62 (81%) |
-| esm | 103 / 142 (73%) | | zlib | 43 / 62 (69%) |
-| worker | 52 / 137 (38%) | | https | 50 / 63 (79%) |
-| crypto | 62 / 121 (51%) | | webcrypto | 8 / 44 (18%) |
+| http | 380 / 395 (96%) | | child-process | 83 / 100 (83%) |
+| fs | 258 / 317 (81%) | | repl | 66 / 84 (79%) |
+| http2 | 232 / 248 (94%) | | process | 52 / 82 (63%) |
+| stream | 158 / 209 (76%) | | cluster | 80 / 80 (100%) |
+| tls | 59 / 193 (31%) | | dgram | 61 / 67 (91%) |
+| net | 124 / 153 (81%) | | buffer | 52 / 62 (84%) |
+| esm | 105 / 142 (74%) | | zlib | 46 / 62 (74%) |
+| worker | 124 / 137 (91%) | | https | 52 / 63 (83%) |
+| crypto | 64 / 121 (53%) | | webcrypto | 9 / 44 (20%) |
 | vm | 99 / 107 (93%) | | timers | 41 / 48 (85%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then

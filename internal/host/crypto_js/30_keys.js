@@ -3,6 +3,8 @@
 
 // KeyHandle is the internal token a KeyObject is built from: secret keys
 // keep their bytes in JS, asymmetric keys hold a Go key handle.
+const messaging = globalThis.__noderatiMessaging;
+
 class KeyHandle {
   constructor(type, data) {
     this.type = type;
@@ -70,6 +72,21 @@ class KeyObject {
   }
 }
 Object.defineProperty(KeyObject.prototype, Symbol.toStringTag, { value: "KeyObject", configurable: true });
+
+// What a structured clone of a key carries: its bytes, for any thread.
+Object.defineProperty(KeyObject.prototype, messaging.cloneSymbol, {
+  value: function () {
+    const { type } = this;
+    const bytes = type === "secret" ? this[kKeyData] : this.export({ format: "der", type: type === "public" ? "spki" : "pkcs8" });
+    return { data: { type, bytes: new Uint8Array(bytes) }, deserializeInfo: "internal/crypto/keys:KeyObject" };
+  },
+  configurable: true, writable: true,
+});
+messaging.restorers["internal/crypto/keys:KeyObject"] = ({ type, bytes }) => {
+  if (type === "secret") return newSecretKeyObject(bytes);
+  const key = Buffer.from(bytes);
+  return type === "public" ? createPublicKey({ key, format: "der", type: "spki" }) : createPrivateKey({ key, format: "der", type: "pkcs8" });
+};
 
 class SecretKeyObject extends KeyObject {
   constructor(handle) {

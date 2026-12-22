@@ -167,7 +167,7 @@ func loaderFor(p *driver.Paserati) *cjsLoader {
 		return l.(*cjsLoader)
 	}
 	l, _ := cjsLoaders.LoadOrStore(p, &cjsLoader{p: p, cache: make(map[string]vm.Value),
-		flags:       parseLoaderFlags(append(append([]string(nil), NodeOptions...), ExecArgv...)),
+		flags:       parseLoaderFlags(optionsOf(p.GetVM()).all()),
 		evalSources: make(map[string]string)})
 	return l.(*cjsLoader)
 }
@@ -775,7 +775,7 @@ func (l *cjsLoader) loadNative(spec string) (vm.Value, error) {
 		ns = def
 	} else {
 		obj := vm.NewObject(l.p.GetVM().ObjectPrototype).AsPlainObject()
-		for name, val := range vals {
+		for name, val := range inOrder(vals) {
 			if name == "default" {
 				continue
 			}

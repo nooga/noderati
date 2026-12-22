@@ -5,6 +5,9 @@ import (
 	"sync"
 
 	"github.com/nooga/paserati/pkg/driver"
+	"github.com/nooga/paserati/pkg/lexer"
+	"github.com/nooga/paserati/pkg/modules"
+	"github.com/nooga/paserati/pkg/parser"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -30,6 +33,33 @@ type nativeExportSweeper struct {
 	// engine holds the global names the engine itself defined, before any
 	// native module loaded: those are never touched.
 	engine map[string]bool
+	// swept are the modules whose exports have been cleared: what holds one
+	// of those names since is the program's own.
+	swept map[*modules.ModuleRecord]bool
+	// declared are the top-level names of the program given with -e.
+	declared map[string]bool
+}
+
+// keepDeclaredGlobals has the sweeps leave the names alone that source
+// declares: `const { parentPort } = require("worker_threads")` holds just
+// what a leaked export would.
+func keepDeclaredGlobals(vmInst *vm.VM, source string) {
+	v, ok := nativeExportSweepers.Load(vmInst)
+	if !ok {
+		return
+	}
+	prog, errs := parser.NewParser(lexer.NewLexer(source)).ParseProgram()
+	if len(errs) > 0 {
+		return
+	}
+	s := v.(*nativeExportSweeper)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.declared = map[string]bool{}
+	lexical, vars := declaredNames(prog)
+	for _, name := range append(lexical, vars...) {
+		s.declared[name] = true
+	}
 }
 
 var nativeExportSweepers sync.Map // *vm.VM -> *nativeExportSweeper
@@ -41,7 +71,7 @@ func startNativeExportSweep(p *driver.Paserati) {
 	for name := range p.GetVM().GetHeap().GetNameToIndex() {
 		engine[name] = true
 	}
-	nativeExportSweepers.Store(p.GetVM(), &nativeExportSweeper{p: p, seen: -1, engine: engine})
+	nativeExportSweepers.Store(p.GetVM(), &nativeExportSweeper{p: p, seen: -1, engine: engine, swept: map[*modules.ModuleRecord]bool{}})
 }
 
 // installNativeExportSweep runs the first sweep, at the end of host setup.
@@ -81,12 +111,13 @@ func (s *nativeExportSweeper) sweep(force bool) {
 		heap.Delete(idx)
 	}
 	for _, rec := range loader.Modules() {
-		if rec == nil || !rec.IsNativeModule() {
+		if rec == nil || !rec.IsNativeModule() || (s.swept[rec] && !force) {
 			continue
 		}
+		s.swept[rec] = true
 		for name, val := range rec.RealmExportValues(vmInst) {
 			idx, ok := names[name]
-			if !ok || s.engine[name] || strings.Contains(name, "\x00") || !heap.IsInitialized(idx) {
+			if !ok || s.engine[name] || s.declared[name] || strings.Contains(name, "\x00") || !heap.IsInitialized(idx) {
 				continue
 			}
 			if global != nil {

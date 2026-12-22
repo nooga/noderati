@@ -1,26 +1,36 @@
 package host
 
 import (
+	"bytes"
+	_ "embed"
 	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
 	"os"
-	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/nooga/paserati/pkg/driver"
+	"github.com/nooga/paserati/pkg/runtime"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
 // child_process_ipc.go implements the IPC channel behind
-// child_process.fork() and of 'ipc' in spawn()'s stdio: a Unix socketpair
-// whose child end is, by default, fd 3 in the child, announced through NODE_CHANNEL_FD/NODE_CHANNEL_SERIALIZATION_MODE
+// child_process.fork(): a Unix socketpair whose child end is fd 3 in the
+// child, announced through NODE_CHANNEL_FD/NODE_CHANNEL_SERIALIZATION_MODE
 // exactly as real Node does. The wire formats are Node's own
 // (lib/internal/child_process/serialization.js): "json" is one
 // JSON.stringify'd message per line, "advanced" is a 4-byte big-endian
 // length followed by a v8.serialize payload. The same code drives both
 // ends: the ChildProcess object in the parent, process in the child.
+
+//go:embed ipc.js
+var ipcShim string
 
 // ipcDrivers lets the "advanced" serialization reach the JS v8 module.
 var ipcDrivers sync.Map // *vm.VM -> *driver.Paserati
@@ -32,82 +42,250 @@ func registerIPCDriver(p *driver.Paserati) {
 }
 
 type ipcWrite struct {
-	data []byte
-	done func(error)
+	data   []byte
+	handle syscall.Conn // sent along with the first byte
+	done   vm.Value
 }
 
+// ipcChannel moves messages and descriptors over the socket. What they mean
+// is ipc.js's business, which gets this as its "link" object.
 type ipcChannel struct {
-	vmInst    *vm.VM
-	target    *vm.PlainObject
-	file      *os.File
-	fd        int
-	mode      string
-	hold      *keepAlive
-	writes    chan ipcWrite
-	connected bool
-	started   bool
-	explicit  bool // ref()/unref() was called: listener counting no longer applies
-	isChild   bool
-	pending   []byte
+	vmInst   *vm.VM
+	rt       runtime.AsyncRuntime
+	obj      *vm.PlainObject
+	file     *os.File
+	advanced bool
+	hold     *keepAlive
+	writes   chan ipcWrite
+	closed   bool
+	pending  []byte
+	received []int // descriptors nobody has taken yet
 	// inflight counts writes queued to or being written by the writer
-	// goroutine; while it is zero send() may write directly.
+	// goroutine; while it is zero write() may write directly.
 	inflight atomic.Int32
-	// gone is set once 'disconnect' was emitted; onGone is what waits for it.
-	gone   bool
-	onGone func()
+	queued   atomic.Int64
+	ended    chan struct{} // closed when there is nothing more to read
 }
 
-// whenGone runs fn once 'disconnect' was emitted.
-func (c *ipcChannel) whenGone(fn func()) {
-	if c.gone {
-		fn()
-		return
+// sendSome is one attempt to write data, with handle attached, on a socket
+// that is ready. It returns how many bytes went out.
+func (c *ipcChannel) sendSome(fd int, data []byte, handle syscall.Conn) (n int, err error) {
+	if handle == nil {
+		for {
+			if n, err = syscall.Write(fd, data); err != syscall.EINTR {
+				return max(n, 0), err
+			}
+		}
 	}
-	c.onGone = fn
+	raw, err := handle.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	if cerr := raw.Control(func(sent uintptr) {
+		for {
+			if n, err = unix.SendmsgN(fd, data, unix.UnixRights(int(sent)), nil, 0); err != unix.EINTR {
+				return
+			}
+		}
+	}); cerr != nil {
+		return 0, cerr
+	}
+	return max(n, 0), err
 }
 
-// tryWrite is libuv's uv_try_write: one non-blocking write attempt on the
-// socket, never waiting. It returns how many bytes went out; EAGAIN is
-// not an error (0 bytes written).
-func (c *ipcChannel) tryWrite(data []byte) (int, error) {
+// tryWrite is libuv's uv_try_write: one attempt that never waits. A full
+// socket is not an error (0 bytes written).
+func (c *ipcChannel) tryWrite(data []byte, handle syscall.Conn) (int, error) {
 	rc, err := c.file.SyscallConn()
 	if err != nil {
-		return 0, nil
+		return 0, err
 	}
 	var n int
 	var werr error
 	if err := rc.Write(func(fd uintptr) bool {
-		for {
-			n, werr = syscall.Write(int(fd), data)
-			if werr != syscall.EINTR {
-				break
-			}
-		}
+		n, werr = c.sendSome(int(fd), data, handle)
 		return true
 	}); err != nil {
 		return 0, err
 	}
-	if werr == syscall.EAGAIN || werr == syscall.EWOULDBLOCK {
+	if werr == syscall.EAGAIN {
 		return 0, nil
-	}
-	if n < 0 {
-		n = 0
 	}
 	return n, werr
 }
 
-func (c *ipcChannel) jsonCall(method string, arg vm.Value) (vm.Value, error) {
-	jsonVal, ok := c.vmInst.GetGlobal("JSON")
-	if !ok {
-		return vm.Undefined, nil
-	}
-	fn, err := c.vmInst.GetProperty(jsonVal, method)
+// writeAll waits for the peer as long as it takes.
+func (c *ipcChannel) writeAll(data []byte, handle syscall.Conn) error {
+	rc, err := c.file.SyscallConn()
 	if err != nil {
-		return vm.Undefined, err
+		return err
 	}
-	return c.vmInst.Call(fn, jsonVal, []vm.Value{arg})
+	for len(data) > 0 {
+		var n int
+		var werr error
+		if err := rc.Write(func(fd uintptr) bool {
+			n, werr = c.sendSome(int(fd), data, handle)
+			return werr != syscall.EAGAIN
+		}); err != nil {
+			return err
+		}
+		if werr != nil {
+			return werr
+		}
+		if n > 0 {
+			data, handle = data[n:], nil
+		}
+	}
+	return nil
 }
 
+func (c *ipcChannel) startWriter() {
+	go func() {
+		for w := range c.writes {
+			err := c.writeAll(w.data, w.handle)
+			c.inflight.Add(-1)
+			c.queued.Add(-int64(len(w.data)))
+			if w.done.IsCallable() {
+				// The write request's oncomplete is an I/O callback.
+				done := w.done
+				c.rt.ScheduleMacrotask(func() {
+					arg := vm.Null
+					if err != nil {
+						arg = newErrnoError(c.vmInst, err, "write")
+					}
+					callJSCallback(c.vmInst, done, arg)
+				})
+			}
+			// Balances write()'s BeginExternalOp: like a libuv write
+			// request, a message in flight keeps the loop alive.
+			c.rt.EndExternalOp()
+		}
+		_ = c.file.Close()
+	}()
+}
+
+// recv reads what is there, with the descriptors attached to it.
+func (c *ipcChannel) recv(rc syscall.RawConn, buf, oob []byte) (n int, fds []int, err error) {
+	rerr := rc.Read(func(fd uintptr) bool {
+		// No process may start between a descriptor's arrival and its
+		// close-on-exec flag.
+		syscall.ForkLock.RLock()
+		defer syscall.ForkLock.RUnlock()
+		var oobn int
+		for {
+			if n, oobn, _, _, err = unix.Recvmsg(int(fd), buf, oob, 0); err != unix.EINTR {
+				break
+			}
+		}
+		if err == unix.EAGAIN {
+			return false
+		}
+		if err == nil && oobn > 0 {
+			if msgs, perr := unix.ParseSocketControlMessage(oob[:oobn]); perr == nil {
+				for i := range msgs {
+					if got, rerr := unix.ParseUnixRights(&msgs[i]); rerr == nil {
+						fds = append(fds, got...)
+					}
+				}
+			}
+			for _, got := range fds {
+				syscall.CloseOnExec(got)
+			}
+		}
+		return true
+	})
+	if err == nil {
+		err = rerr
+	}
+	if err == nil && n == 0 {
+		err = io.EOF
+	}
+	return max(n, 0), fds, err
+}
+
+func (c *ipcChannel) startReader() {
+	rc, err := c.file.SyscallConn()
+	if err != nil {
+		close(c.ended)
+		return
+	}
+	go func() {
+		defer close(c.ended)
+		buf := make([]byte, 64*1024)
+		oob := make([]byte, unix.CmsgSpace(16*4))
+		for {
+			n, fds, err := c.recv(rc, buf, oob)
+			if n > 0 || len(fds) > 0 {
+				chunk := append([]byte(nil), buf[:n]...)
+				// Delivered from the I/O phase, as libuv's read callback
+				// is: never ahead of nextTicks and promise jobs queued
+				// by the code that is running now.
+				c.rt.ScheduleMacrotask(func() { c.onData(chunk, fds) })
+			}
+			if err != nil {
+				c.rt.ScheduleMacrotask(func() { c.call("onend") })
+				return
+			}
+		}
+	}()
+}
+
+func (c *ipcChannel) call(name string, args ...vm.Value) {
+	if c.closed {
+		return
+	}
+	if fn, ok := c.obj.GetOwn(name); ok {
+		callJSCallback(c.vmInst, fn, args...)
+	}
+}
+
+func (c *ipcChannel) onData(chunk []byte, fds []int) {
+	c.received = append(c.received, fds...)
+	c.pending = append(c.pending, chunk...)
+	for !c.closed {
+		if c.advanced {
+			if len(c.pending) < 4 {
+				return
+			}
+			end := 4 + int(binary.BigEndian.Uint32(c.pending))
+			if len(c.pending) < end {
+				return
+			}
+			payload := append([]byte(nil), c.pending[4:end]...)
+			c.pending = c.pending[end:]
+			c.call("onmessage", wrapBuffer(c.vmInst, payload))
+			continue
+		}
+		i := bytes.IndexByte(c.pending, '\n')
+		if i < 0 {
+			return
+		}
+		line := string(c.pending[:i])
+		c.pending = c.pending[i+1:]
+		c.call("onmessage", vm.NewString(line))
+	}
+	c.dropReceived()
+}
+
+func (c *ipcChannel) dropReceived() {
+	for _, fd := range c.received {
+		_ = syscall.Close(fd)
+	}
+	c.received = nil
+}
+
+func (c *ipcChannel) close() {
+	if c.closed {
+		return
+	}
+	c.closed = true
+	forgetAtThreadEnd(c.vmInst, c)
+	close(c.writes)
+	c.hold.release()
+	c.dropReceived()
+}
+
+// v8Call is the "advanced" serialization: node:v8's.
 func (c *ipcChannel) v8Call(method string, arg vm.Value) (vm.Value, error) {
 	pv, ok := ipcDrivers.Load(c.vmInst)
 	if !ok {
@@ -129,315 +307,114 @@ func (c *ipcChannel) v8Call(method string, arg vm.Value) (vm.Value, error) {
 	return c.vmInst.Call(fn, vm.Undefined, []vm.Value{arg})
 }
 
-func (c *ipcChannel) encode(message vm.Value) ([]byte, error) {
-	if c.mode == "advanced" {
-		buf, err := c.v8Call("serialize", message)
+// write(data, handle, callback) sends one encoded message. A write that
+// completes at once calls back on the next tick, before any message that
+// arrives later; only what would block goes to the writer. The result is the
+// error of a write that failed at once.
+func (c *ipcChannel) write(data []byte, handle syscall.Conn, cb vm.Value) vm.Value {
+	if c.closed {
+		return newErrnoError(c.vmInst, syscall.EPIPE, "write")
+	}
+	if c.inflight.Load() == 0 {
+		n, err := c.tryWrite(data, handle)
 		if err != nil {
-			return nil, err
+			return newErrnoError(c.vmInst, err, "write")
 		}
-		payload := valueToBytes(c.vmInst, buf)
-		out := make([]byte, 4+len(payload))
-		binary.BigEndian.PutUint32(out, uint32(len(payload)))
-		copy(out[4:], payload)
-		return out, nil
-	}
-	s, err := c.jsonCall("stringify", message)
-	if err != nil {
-		return nil, err
-	}
-	return []byte(s.ToString() + "\n"), nil
-}
-
-func (c *ipcChannel) startWriter() {
-	go func() {
-		rt := c.vmInst.GetAsyncRuntime()
-		for w := range c.writes {
-			_, err := c.file.Write(w.data)
-			c.inflight.Add(-1)
-			if w.done != nil {
-				// The write request's oncomplete is an I/O callback.
-				done, werr := w.done, err
-				rt.ScheduleMacrotask(func() { done(werr) })
-			}
-			// Balances send()'s BeginExternalOp: like a libuv write
-			// request, a message in flight keeps the loop alive.
-			rt.EndExternalOp()
-		}
-		_ = c.file.Close()
-	}()
-}
-
-// startReader begins pulling bytes off the socket. The child starts it
-// lazily, once something listens: until then messages wait in the
-// kernel buffer rather than being emitted with nobody to receive them.
-func (c *ipcChannel) startReader() {
-	if c.started {
-		return
-	}
-	c.started = true
-	rt := c.vmInst.GetAsyncRuntime()
-	go func() {
-		buf := make([]byte, 64*1024)
-		for {
-			n, err := c.file.Read(buf)
-			if n > 0 {
-				chunk := append([]byte(nil), buf[:n]...)
-				// Delivered from the I/O phase, as libuv's read callback
-				// is: never ahead of nextTicks and promise jobs queued
-				// by the code that is running now.
-				rt.ScheduleMacrotask(func() { c.onData(chunk) })
-			}
-			if err != nil {
-				rt.ScheduleMacrotask(c.onEOF)
-				return
-			}
-		}
-	}()
-}
-
-// deliver emits in the same tick onData runs in (itself a tick after the
-// read): a message that arrived before the peer's EOF must be emitted
-// before onEOF - queued behind it in the same order - marks the channel
-// disconnected, or a send()-then-disconnect() from the peer would be lost.
-func (c *ipcChannel) deliver(message vm.Value) {
-	emitOnObject(c.vmInst, c.target, "message", message)
-}
-
-func (c *ipcChannel) onData(chunk []byte) {
-	if !c.connected {
-		return
-	}
-	c.pending = append(c.pending, chunk...)
-	for {
-		if c.mode == "advanced" {
-			if len(c.pending) < 4 {
-				return
-			}
-			size := int(binary.BigEndian.Uint32(c.pending))
-			if len(c.pending) < 4+size {
-				return
-			}
-			payload := append([]byte(nil), c.pending[4:4+size]...)
-			c.pending = c.pending[4+size:]
-			msg, err := c.v8Call("deserialize", wrapBuffer(c.vmInst, payload))
-			if err != nil {
-				reportUncaughtCallbackException(c.vmInst, err)
-				continue
-			}
-			c.deliver(msg)
-			continue
-		}
-		i := indexByte(c.pending, '\n')
-		if i < 0 {
-			return
-		}
-		line := string(c.pending[:i])
-		c.pending = c.pending[i+1:]
-		msg, err := c.jsonCall("parse", vm.NewString(line))
-		if err != nil {
-			reportUncaughtCallbackException(c.vmInst, err)
-			continue
-		}
-		c.deliver(msg)
-	}
-}
-
-func indexByte(b []byte, c byte) int {
-	for i, x := range b {
-		if x == c {
-			return i
-		}
-	}
-	return -1
-}
-
-func (c *ipcChannel) onEOF() {
-	c.shutdown()
-}
-
-// shutdown marks the channel disconnected and emits 'disconnect' on the
-// next tick, as Node's own finish() does.
-func (c *ipcChannel) shutdown() {
-	if !c.connected {
-		return
-	}
-	c.connected = false
-	c.target.SetOwn("connected", vm.False)
-	close(c.writes)
-	c.hold.release()
-	c.vmInst.GetAsyncRuntime().ScheduleNextTick(func() {
-		emitOnObject(c.vmInst, c.target, "disconnect")
-		c.gone = true
-		if c.onGone != nil {
-			c.onGone()
-		}
-	})
-}
-
-func (c *ipcChannel) channelClosedError(code, message string) vm.Value {
-	errVal := newJSError(c.vmInst, message)
-	if obj := errVal.AsPlainObject(); obj != nil {
-		obj.SetOwn("code", vm.NewString(code))
-	}
-	return errVal
-}
-
-// updateRef applies the child's listener-counted ref, the same rule as
-// Node's _forkChild: the channel keeps the process alive only while
-// 'message' or 'disconnect' listeners exist, unless ref()/unref() was
-// called explicitly.
-func (c *ipcChannel) updateRef() {
-	if c.explicit || !c.connected {
-		return
-	}
-	if listenerCount(c.target, "message")+listenerCount(c.target, "disconnect") > 0 {
-		c.hold.ref()
-		c.startReader()
-	} else {
-		c.hold.unref()
-	}
-}
-
-func setupIPCChannel(vmInst *vm.VM, target *vm.PlainObject, file *os.File, fd int, mode string, isChild bool) *ipcChannel {
-	c := &ipcChannel{
-		vmInst: vmInst, target: target, file: file, fd: fd, mode: mode,
-		hold:      newKeepAlive(vmInst, !isChild),
-		writes:    make(chan ipcWrite, 1024),
-		connected: true,
-		isChild:   isChild,
-	}
-	c.startWriter()
-	target.SetOwn("connected", vm.True)
-
-	target.SetOwn("send", vm.NewNativeFunction(4, true, "send", func(args []vm.Value) (vm.Value, error) {
-		// Node's send(message, handle, options, callback) and _send checks.
-		message, handle, options, cb := argAt(args, 0), argAt(args, 1), argAt(args, 2), argAt(args, 3)
-		if handle.IsCallable() {
-			cb, handle, options = handle, vm.Undefined, vm.Undefined
-		} else if options.IsCallable() {
-			cb, options = options, vm.Undefined
-		} else if !options.IsUndefined() && (options.Type() != vm.TypeObject || options.AsPlainObject() == nil) {
-			return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE",
-				`The "options" argument must be of type object.`+receivedSuffix(vmInst, options))
-		}
-		if c.connected {
-			if message.IsUndefined() {
-				return vm.Undefined, newNodeTypeError(vmInst, "ERR_MISSING_ARGS", `The "message" argument must be specified`)
-			}
-			switch message.Type() {
-			case vm.TypeString, vm.TypeFloatNumber, vm.TypeIntegerNumber, vm.TypeBoolean, vm.TypeNull:
-			default:
-				if message.IsCallable() || message.Type() == vm.TypeSymbol || message.Type() == vm.TypeBigInt {
-					return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE",
-						`The "message" argument must be one of type string, object, number, or boolean.`+receivedSuffix(vmInst, message))
-				}
-			}
-			// Handles are not passed; one that is not even an object is
-			// refused as Node refuses any handle it cannot send.
-			if handle.IsTruthy() && handle.Type() != vm.TypeObject {
-				return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_HANDLE_TYPE", "This handle type cannot be sent")
-			}
-		}
-		if !c.connected {
-			errVal := c.channelClosedError("ERR_IPC_CHANNEL_CLOSED", "Channel closed")
-			rt := vmInst.GetAsyncRuntime()
+		if n == len(data) {
 			if cb.IsCallable() {
-				rt.ScheduleNextTick(func() { _, _ = vmInst.Call(cb, vm.Undefined, []vm.Value{errVal}) })
-			} else {
-				rt.ScheduleNextTick(func() { emitOnObject(vmInst, target, "error", errVal) })
+				c.rt.ScheduleNextTick(func() { callJSCallback(c.vmInst, cb, vm.Null) })
 			}
-			return vm.False, nil
+			return vm.Undefined
 		}
-		data, err := c.encode(args[0])
+		if n > 0 {
+			data, handle = data[n:], nil
+		}
+	}
+	c.inflight.Add(1)
+	c.queued.Add(int64(len(data)))
+	c.rt.BeginExternalOp()
+	c.writes <- ipcWrite{data: data, handle: handle, done: cb}
+	return vm.Undefined
+}
+
+func (c *ipcChannel) buildLink(fd int) {
+	vmInst := c.vmInst
+	c.obj = vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+	fn := func(name string, arity int, f func(args []vm.Value) (vm.Value, error)) {
+		c.obj.SetOwn(name, vm.NewNativeFunction(arity, true, name, f))
+	}
+	c.obj.SetOwn("fd", vm.NumberValue(float64(fd)))
+	c.obj.SetOwn("advanced", vm.BooleanValue(c.advanced))
+	fn("write", 3, func(args []vm.Value) (vm.Value, error) {
+		var handle syscall.Conn
+		if h := argAt(args, 1); !h.IsUndefined() {
+			handle, _ = passableSocket(h)
+		}
+		return c.write(valueToBytes(vmInst, argAt(args, 0)), handle, argAt(args, 2)), nil
+	})
+	fn("serialize", 1, func(args []vm.Value) (vm.Value, error) {
+		buf, err := c.v8Call("serialize", argAt(args, 0))
 		if err != nil {
 			return vm.Undefined, err
 		}
-		w := ipcWrite{data: data}
-		if cb.IsCallable() {
-			w.done = func(werr error) {
-				arg := vm.Null
-				if werr != nil {
-					arg = newJSError(vmInst, werr.Error())
-				}
-				if _, err := vmInst.Call(cb, vm.Undefined, []vm.Value{arg}); err != nil {
-					reportUncaughtCallbackException(vmInst, err)
-				}
-			}
+		payload := valueToBytes(vmInst, buf)
+		return wrapBuffer(vmInst, append(binary.BigEndian.AppendUint32(nil, uint32(len(payload))), payload...)), nil
+	})
+	fn("deserialize", 1, func(args []vm.Value) (vm.Value, error) { return c.v8Call("deserialize", argAt(args, 0)) })
+	fn("kindOf", 1, func(args []vm.Value) (vm.Value, error) {
+		if _, kind := passableSocket(argAt(args, 0)); kind != "" {
+			return vm.NewString(kind), nil
 		}
-		// Like Node's ChildProcess._send: write synchronously when nothing
-		// is queued; a write that completes there calls back on the next
-		// tick, before any message that arrives later, and only the part
-		// that would block goes to the async writer.
-		if c.inflight.Load() == 0 {
-			n, werr := c.tryWrite(data)
-			if werr != nil {
-				errVal := newErrnoError(vmInst, werr, "write")
-				rt := vmInst.GetAsyncRuntime()
-				if cb.IsCallable() {
-					rt.ScheduleNextTick(func() { _, _ = vmInst.Call(cb, vm.Undefined, []vm.Value{errVal}) })
-				} else {
-					rt.ScheduleNextTick(func() { emitOnObject(vmInst, target, "error", errVal) })
-				}
-				return vm.True, nil
-			}
-			if n == len(data) {
-				if w.done != nil {
-					done := w.done
-					vmInst.GetAsyncRuntime().ScheduleNextTick(func() { done(nil) })
-				}
-				return vm.True, nil
-			}
-			w.data = data[n:]
-		}
-		c.inflight.Add(1)
-		vmInst.GetAsyncRuntime().BeginExternalOp()
-		c.writes <- w
-		return vm.True, nil
-	}))
-	target.SetOwn("disconnect", vm.NewNativeFunction(0, false, "disconnect", func(_ []vm.Value) (vm.Value, error) {
-		if !c.connected {
-			errVal := c.channelClosedError("ERR_IPC_DISCONNECTED", "IPC channel is already disconnected")
-			vmInst.GetAsyncRuntime().ScheduleNextTick(func() { emitOnObject(vmInst, target, "error", errVal) })
+		return vm.Undefined, nil
+	})
+	fn("takeHandle", 1, func(args []vm.Value) (vm.Value, error) {
+		if len(c.received) == 0 {
 			return vm.Undefined, nil
 		}
-		c.shutdown()
-		return vm.Undefined, nil
-	}))
-
-	control := newEventEmitterObject(vmInst)
-	control.SetOwn("fd", vm.NumberValue(float64(fd)))
-	control.SetOwn("ref", vm.NewNativeFunction(0, false, "ref", func(_ []vm.Value) (vm.Value, error) {
-		c.explicit = true
-		c.hold.ref()
-		c.startReader()
-		return vm.Undefined, nil
-	}))
-	control.SetOwn("unref", vm.NewNativeFunction(0, false, "unref", func(_ []vm.Value) (vm.Value, error) {
-		c.explicit = true
-		c.hold.unref()
-		return vm.Undefined, nil
-	}))
-	target.SetOwn("channel", vm.NewValueFromPlainObject(control))
-
-	if isChild {
-		// Re-evaluate the listener-counted ref whenever process gains or
-		// loses listeners (Node does this via 'newListener'/'removeListener').
-		for _, name := range []string{"on", "addListener", "once", "prependListener", "prependOnceListener", "off", "removeListener", "removeAllListeners"} {
-			orig, ok := target.GetOwn(name)
-			if !ok || !orig.IsCallable() {
-				continue
-			}
-			fnName := name
-			target.SetOwn(fnName, vm.NewNativeFunction(2, true, fnName, func(args []vm.Value) (vm.Value, error) {
-				res, err := vmInst.Call(orig, vm.NewValueFromPlainObject(target), args)
-				c.updateRef()
-				return res, err
-			}))
+		fd := c.received[0]
+		c.received = c.received[1:]
+		h, err := adoptSocket(vmInst, fd, argAt(args, 0).ToString())
+		_ = syscall.Close(fd)
+		if err != nil {
+			return vm.Undefined, nil
 		}
-	} else {
-		c.startReader()
+		return h, nil
+	})
+	fn("queued", 0, func(_ []vm.Value) (vm.Value, error) { return vm.NumberValue(float64(c.queued.Load())), nil })
+	fn("buffering", 0, func(_ []vm.Value) (vm.Value, error) { return vm.BooleanValue(len(c.pending) > 0), nil })
+	fn("close", 0, func(_ []vm.Value) (vm.Value, error) { c.close(); return vm.Undefined, nil })
+	fn("ref", 0, func(_ []vm.Value) (vm.Value, error) { c.hold.ref(); return vm.Undefined, nil })
+	fn("unref", 0, func(_ []vm.Value) (vm.Value, error) { c.hold.unref(); return vm.Undefined, nil })
+}
+
+// setupIPCChannel gives target (a ChildProcess, or process in a forked
+// process) its channel over file.
+func setupIPCChannel(vmInst *vm.VM, target *vm.PlainObject, file *os.File, fd int, mode string, isChild bool) (*ipcChannel, error) {
+	c := &ipcChannel{
+		vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), file: file, advanced: mode == "advanced",
+		hold:   newKeepAlive(vmInst, !isChild),
+		writes: make(chan ipcWrite, 1024),
+		ended:  make(chan struct{}),
 	}
-	return c
+	c.buildLink(fd)
+	c.startWriter()
+	atThreadEnd(vmInst, c, c.close)
+	pv, ok := ipcDrivers.Load(vmInst)
+	if !ok {
+		c.close()
+		return nil, errors.New("noderati: no session for the IPC channel")
+	}
+	setup, err := (&lazyJSModule{p: pv.(*driver.Paserati), spec: "noderati-internal:ipc"}).get("setupChannel")
+	if err == nil {
+		_, err = vmInst.Call(setup, vm.Undefined, []vm.Value{
+			vm.NewValueFromPlainObject(target), vm.NewValueFromPlainObject(c.obj), vm.BooleanValue(isChild)})
+	}
+	if err != nil {
+		c.close()
+		return nil, err
+	}
+	c.startReader()
+	return c, nil
 }
 
 // ipcFile wraps an IPC socket fd in non-blocking mode so Go's poller owns
@@ -449,82 +426,65 @@ func ipcFile(fd int, name string) *os.File {
 	return os.NewFile(uintptr(fd), name)
 }
 
-// setupChildIPCFromEnv wires process.send & co. when this process was
-// started by fork(), then removes the NODE_CHANNEL_* variables from
-// process.env as real Node does.
-func setupChildIPCFromEnv(vmInst *vm.VM, processObj, envObj *vm.PlainObject) {
+// inheritedChannel is what fork() said about this process's channel. It is
+// read once, by the first session: the variables are gone after that.
+type inheritedChannel struct {
+	fd   int
+	mode string
+}
+
+func takeInheritedChannel(envObj *vm.PlainObject) *inheritedChannel {
 	fdStr := os.Getenv("NODE_CHANNEL_FD")
 	if fdStr == "" {
-		return
+		return nil
+	}
+	mode := os.Getenv("NODE_CHANNEL_SERIALIZATION_MODE")
+	for _, name := range []string{"NODE_CHANNEL_FD", "NODE_CHANNEL_SERIALIZATION_MODE"} {
+		envObj.DeleteOwn(name)
+		_ = os.Unsetenv(name)
 	}
 	fd, err := strconv.Atoi(fdStr)
 	if err != nil || fd < 0 {
+		return nil
+	}
+	syscall.CloseOnExec(fd)
+	return &inheritedChannel{fd: fd, mode: mode}
+}
+
+// startForkedProcess gives a forked process process.send() and the rest, and
+// makes a cluster worker of one that cluster.fork() started. It runs when the
+// session is complete, before any of the program (see Preload).
+func startForkedProcess(p *driver.Paserati) {
+	vmInst := p.GetVM()
+	in := optionsOf(vmInst).channel
+	proc, ok := vmInst.GetGlobal("process")
+	if in == nil || !ok || proc.AsPlainObject() == nil {
 		return
 	}
-	mode := os.Getenv("NODE_CHANNEL_SERIALIZATION_MODE")
-	if mode != "advanced" {
-		mode = "json"
+	if _, err := setupIPCChannel(vmInst, proc.AsPlainObject(), ipcFile(in.fd, "ipc"), in.fd, in.mode, true); err != nil {
+		fmt.Fprintf(os.Stderr, "noderati: %v\n", err)
+		return
 	}
-	envObj.DeleteOwn("NODE_CHANNEL_FD")
-	envObj.DeleteOwn("NODE_CHANNEL_SERIALIZATION_MODE")
-	_ = os.Unsetenv("NODE_CHANNEL_FD")
-	_ = os.Unsetenv("NODE_CHANNEL_SERIALIZATION_MODE")
-	syscall.CloseOnExec(fd)
-	setupIPCChannel(vmInst, processObj, ipcFile(fd, "ipc"), fd, mode, true)
+	start, err := (&lazyJSModule{p: p, spec: "noderati-internal:ipc"}).get("startClusterWorker")
+	if err == nil {
+		_, err = vmInst.Call(start, vm.Undefined, nil)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "noderati: %v\n", err)
+	}
 }
 
-// ipcSlot is the index of 'ipc' in options.stdio, the descriptor the child
-// finds its channel on, or -1.
-func ipcSlot(optsVal vm.Value) int {
-	stdio, ok := objOption(optsVal, "stdio")
-	if !ok || stdio.Type() != vm.TypeArray {
-		return -1
-	}
-	return slices.IndexFunc(arrayValues(stdio.AsArray()), func(v vm.Value) bool {
-		return v.IsString() && v.ToString() == "ipc"
-	})
-}
-
-// spawnWithIPC starts a child that has a channel to this process: one end of
-// a fresh socketpair becomes the descriptor slot in the child.
-func spawnWithIPC(vmInst *vm.VM, command string, args []string, optsVal vm.Value, slot int, extras spawnExtras) (*vm.PlainObject, error) {
-	mode := "json"
-	if v, ok := objOption(optsVal, "serialization"); ok && v.IsString() && v.ToString() == "advanced" {
-		mode = "advanced"
-	}
+// ipcPair is a socketpair for a channel: this side's end, and the child's.
+func ipcPair() (parent, child *os.File, fd int, err error) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, 0, err
 	}
 	syscall.CloseOnExec(fds[0])
 	syscall.CloseOnExec(fds[1])
-	parentEnd := ipcFile(fds[0], "ipc-parent")
-	childEnd := os.NewFile(uintptr(fds[1]), "ipc-child")
-	extras.ipcSlot, extras.ipcFile = slot, childEnd
-	extras.extraEnv = []string{"NODE_CHANNEL_FD=" + strconv.Itoa(slot), "NODE_CHANNEL_SERIALIZATION_MODE=" + mode}
-	var c *ipcChannel
-	extras.beforeClose = func(emitClose func()) { c.whenGone(emitClose) }
-	child, started := spawnProcessWith(vmInst, command, args, optsVal, extras)
-	_ = childEnd.Close()
-	c = setupIPCChannel(vmInst, child, parentEnd, fds[0], mode, false)
-	if !started {
-		c.shutdown()
-	}
-	return child, nil
-}
-
-// forkChild is the Go side of child_process.fork(), which always has a
-// channel: fd 3 unless options.stdio puts it elsewhere.
-func forkChild(vmInst *vm.VM, execPath string, argv []string, optsVal vm.Value) (vm.Value, error) {
-	slot := ipcSlot(optsVal)
-	if slot < 0 {
-		slot = 3
-	}
-	child, err := spawnWithIPC(vmInst, execPath, argv, optsVal, slot, spawnExtras{})
-	if err != nil {
-		return vm.Undefined, err
-	}
-	return vm.NewValueFromPlainObject(child), nil
+	return ipcFile(fds[0], "ipc-parent"), os.NewFile(uintptr(fds[1]), "ipc-child"), fds[0], nil
 }
 
 // newErrnoError is Node's ErrnoException(err, syscall): "write EPIPE"

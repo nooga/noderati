@@ -265,6 +265,16 @@ function createCryptoKey(keyObject, algorithm, extractable, usages) {
   return k;
 }
 
+Object.defineProperty(CryptoKey.prototype, messaging.cloneSymbol, {
+  value: function () {
+    const data = { keyObject: this[kKeyObject], algorithm: this[kAlgorithm], extractable: this[kExtractable], usages: this[kKeyUsages] };
+    return { data, deserializeInfo: "internal/crypto/keys:CryptoKey" };
+  },
+  configurable: true, writable: true,
+});
+messaging.restorers["internal/crypto/keys:CryptoKey"] = ({ keyObject, algorithm, extractable, usages }) =>
+  createCryptoKey(keyObject, algorithm, extractable, usages);
+
 // ---- usages ---------------------------------------------------------------------------
 
 const kUsageRules = {

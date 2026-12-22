@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -82,6 +83,7 @@ type netHandle struct {
 
 	bytesRead    atomic.Int64
 	bytesWritten atomic.Int64
+	interrupted  atomic.Bool // release() ended a Read
 }
 
 var netHandleRegistry sync.Map // *vm.PlainObject -> *netHandle
@@ -94,6 +96,7 @@ func newNetHandle(vmInst *vm.VM) *netHandle {
 	h.cond = sync.NewCond(&h.mu)
 	h.obj = buildNetHandleObject(h)
 	netHandleRegistry.Store(h.obj, h)
+	atThreadEnd(vmInst, h, func() { h.close(vm.Undefined) })
 	return h
 }
 
@@ -130,43 +133,9 @@ func (h *netHandle) schedule(fn func()) {
 	scheduleIO(h.rt, fn)
 }
 
-// scheduleIO queues fn as a macrotask from any goroutine.
-//
-// Works around a lost wakeup in paserati's DefaultAsyncRuntime:
-// DrainUntilIdle checks the macrotask queue, then calls
-// WaitForExternalOp, which waits on the idle cond without re-checking the
-// queues. A macrotask scheduled from another goroutine in between those
-// two steps broadcasts before anyone waits, and the loop then sleeps
-// until some unrelated event - a live socket can stall indefinitely. A
-// per-runtime waker goroutine re-signals the cond (a Begin/EndExternalOp
-// pulse, which broadcasts) shortly after each burst of scheduling.
+// scheduleIO queues fn, from any goroutine, for the event loop's I/O phase.
 func scheduleIO(rt runtime.AsyncRuntime, fn func()) {
 	rt.ScheduleMacrotask(fn)
-	kickWaker(rt)
-}
-
-var ioWakers sync.Map // runtime.AsyncRuntime -> chan struct{}
-
-func kickWaker(rt runtime.AsyncRuntime) {
-	chv, ok := ioWakers.Load(rt)
-	if !ok {
-		ch := make(chan struct{}, 1)
-		var loaded bool
-		chv, loaded = ioWakers.LoadOrStore(rt, ch)
-		if !loaded {
-			go func() {
-				for range ch {
-					time.Sleep(time.Millisecond)
-					rt.BeginExternalOp()
-					rt.EndExternalOp()
-				}
-			}()
-		}
-	}
-	select {
-	case chv.(chan struct{}) <- struct{}{}:
-	default:
-	}
 }
 
 func (h *netHandle) callJS(name string, args ...vm.Value) {
@@ -257,6 +226,9 @@ func (h *netHandle) readLoop() {
 		if closed {
 			return
 		}
+		if err != nil && isTimeoutErr(err) && h.interrupted.Swap(false) {
+			continue
+		}
 		if upgrading {
 			// startTLS interrupted this Read (via a past read deadline)
 			// to take the raw conn over; go back to waiting.
@@ -340,6 +312,20 @@ func (h *netHandle) deliver() {
 	h.mu.Unlock()
 	if end != nil {
 		end()
+	}
+}
+
+// release makes this process stop reading, for good: the socket goes to
+// another one, which must find there whatever has not been read yet.
+func (h *netHandle) release() {
+	h.mu.Lock()
+	h.reading = false
+	h.updateOpLocked()
+	busy, conn := h.inRead, h.conn
+	h.mu.Unlock()
+	if busy && conn != nil {
+		h.interrupted.Store(true)
+		_ = conn.SetReadDeadline(time.Now().Add(-time.Second))
 	}
 }
 
@@ -455,6 +441,7 @@ func (h *netHandle) close(cb vm.Value) {
 	h.updateOpLocked()
 	h.mu.Unlock()
 	netHandleRegistry.Delete(h.obj)
+	forgetAtThreadEnd(h.vmInst, h)
 }
 
 // connect dials asynchronously; cb(err|null) runs on the VM thread.
@@ -602,6 +589,10 @@ func buildNetHandleObject(h *netHandle) *vm.PlainObject {
 		h.deliverLaterLocked()
 		h.mu.Unlock()
 		h.cond.Broadcast()
+		return vm.Undefined, nil
+	})
+	fn("release", 0, func(_ []vm.Value) (vm.Value, error) {
+		h.release()
 		return vm.Undefined, nil
 	})
 	fn("readStop", 0, func(_ []vm.Value) (vm.Value, error) {
@@ -855,6 +846,14 @@ func (s *netServerHandle) acceptLoop() {
 func netListen(vmInst *vm.VM, o *vm.PlainObject) (vm.Value, *netErrorInfo) {
 	var ln net.Listener
 	var err error
+	backlog := getIntOpt(o, "backlog", 0)
+	if fd := getIntOpt(o, "fd", -1); fd >= 0 {
+		// A socket that is bound may still have to be told to listen.
+		if err := syscall.Listen(fd, cmp.Or(backlog, 511)); err != nil {
+			return vm.Undefined, netErrInfo(err, "listen")
+		}
+		return adoptDescriptor(vmInst, fd, "server", "listen"), nil
+	}
 	if path := getStrOpt(o, "path", ""); path != "" {
 		ln, err = net.Listen("unix", path)
 	} else {
@@ -874,15 +873,29 @@ func netListen(vmInst *vm.VM, o *vm.PlainObject) (vm.Value, *netErrorInfo) {
 		}
 		return vm.Undefined, info
 	}
+	if backlog > 0 {
+		// Go listens with the system's maximum; say it again.
+		_ = syscall.Listen(descriptorOf(ln), backlog)
+	}
+	return newNetServerHandle(vmInst, ln), nil
+}
+
+// newNetServerHandle is the handle object of a listening socket. It accepts
+// nothing before start().
+func newNetServerHandle(vmInst *vm.VM, ln net.Listener) vm.Value {
 	s := &netServerHandle{vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), ln: ln, refed: true}
+	atThreadEnd(vmInst, s, func() { _ = ln.Close() })
+	fd := descriptorOf(ln)
 	s.mu.Lock()
 	s.updateOpLocked()
 	s.mu.Unlock()
 	obj := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
 	s.obj = obj
+	netServerRegistry.Store(obj, s)
 	fn := func(name string, arity int, f func(args []vm.Value) (vm.Value, error)) {
 		obj.SetOwn(name, vm.NewNativeFunction(arity, true, name, f))
 	}
+	obj.SetOwn("fd", vm.NumberValue(float64(fd)))
 	fn("start", 0, func(_ []vm.Value) (vm.Value, error) {
 		s.mu.Lock()
 		if !s.started && !s.closed {
@@ -899,6 +912,8 @@ func netListen(vmInst *vm.VM, o *vm.PlainObject) (vm.Value, *netErrorInfo) {
 		s.mu.Unlock()
 		if !was {
 			_ = s.ln.Close()
+			netServerRegistry.Delete(obj)
+			forgetAtThreadEnd(vmInst, s)
 		}
 		// Like uv_close: the close completes in the I/O phase whether or
 		// not there is a callback, keeping the loop alive for that turn.
@@ -935,7 +950,19 @@ func netListen(vmInst *vm.VM, o *vm.PlainObject) (vm.Value, *netErrorInfo) {
 		defer s.mu.Unlock()
 		return vm.BooleanValue(s.refed), nil
 	})
-	return vm.NewValueFromPlainObject(obj), nil
+	return vm.NewValueFromPlainObject(obj)
+}
+
+// descriptorOf is the file descriptor of a socket or listener, -1 for one
+// that has none.
+func descriptorOf(socket any) int {
+	fd := -1
+	if sc, ok := socket.(syscall.Conn); ok {
+		if raw, err := sc.SyscallConn(); err == nil {
+			_ = raw.Control(func(n uintptr) { fd = int(n) })
+		}
+	}
+	return fd
 }
 
 func listenTCP(network, address string, reusePort bool) (net.Listener, error) {
@@ -1090,6 +1117,15 @@ func installNetNatives(p *driver.Paserati) {
 			return info.toValue(vmInst), nil
 		}
 		return h, nil
+	}))
+	// openFd(fd): the handle of an open descriptor, an error description, or
+	// undefined if it is of a type that a socket cannot be.
+	b.SetOwn("openFd", vm.NewNativeFunction(1, false, "openFd", func(args []vm.Value) (vm.Value, error) {
+		return adoptDescriptor(vmInst, int(argAt(args, 0).ToFloat()), "", "open"), nil
+	}))
+	b.SetOwn("isListener", vm.NewNativeFunction(1, false, "isListener", func(args []vm.Value) (vm.Value, error) {
+		_, kind := passableSocket(argAt(args, 0))
+		return vm.BooleanValue(kind == "server"), nil
 	}))
 	b.SetOwn("isIP", vm.NewNativeFunction(1, false, "isIP", func(args []vm.Value) (vm.Value, error) {
 		if len(args) == 0 {

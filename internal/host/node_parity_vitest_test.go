@@ -60,11 +60,11 @@ func TestV8DeserializeRoundTripsAndRejectsLikeNode(t *testing.T) {
 
 func TestMessageChannelMatchesNode(t *testing.T) {
 	got := runScriptString(t, `
-		import { MessageChannel, MessagePort, receiveMessageOnPort } from "node:worker_threads";
+		import wt, { MessageChannel, MessagePort, receiveMessageOnPort } from "node:worker_threads";
 		const log = [];
 		try { new MessagePort(); } catch (e) { log.push("ctor:" + e.name + ":" + e.code); }
 		const { port1, port2 } = new MessageChannel();
-		log.push("inst:" + (port1 instanceof MessagePort) + ":" + (globalThis.MessageChannel === MessageChannel));
+		log.push("inst:" + (port1 instanceof MessagePort) + ":" + (globalThis.MessageChannel === wt.MessageChannel));
 		port2.postMessage({ a: 1, nested: [1, { b: 2 }] });
 		port2.postMessage("second");
 		log.push("rmop:" + JSON.stringify(receiveMessageOnPort(port1)));

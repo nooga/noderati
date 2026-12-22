@@ -217,7 +217,7 @@ func installTimeoutObjects(p *driver.Paserati) {
 		}
 		return vm.Undefined, nil
 	})
-	for key, fn := range map[string]vm.Value{"toPrimitive": toPrimitive, "dispose": dispose} {
+	for key, fn := range inOrder(map[string]vm.Value{"toPrimitive": toPrimitive, "dispose": dispose}) {
 		if sym, err := vmInst.GetProperty(mustGlobal(vmInst, "Symbol"), key); err == nil {
 			_ = jsDefineMethod(vmInst, protoVal, sym, fn)
 		}

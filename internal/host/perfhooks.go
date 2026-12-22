@@ -343,7 +343,11 @@ class PerformanceNodeTiming {
 }
 Object.defineProperty(PerformanceNodeTiming.prototype, toStringTag, { value: "PerformanceNodeTiming", configurable: true });
 let loopStarted = -1;
-setImmediate(() => { loopStarted = now(); });
+const loopClock = globalThis.__noderatiAsyncContext;
+setImmediate(() => {
+  loopStarted = now();
+  loopClock.startLoopClock();
+});
 const nodeTiming = new PerformanceNodeTiming(kInternal);
 
 // --- the timeline buffers ---
@@ -534,12 +538,9 @@ function measure(name, startOrMeasureOptions, endMark) {
 }
 
 function eventLoopUtilization(util1, util2) {
-  // No idle-time accounting is available from the engine's loop: the
-  // whole elapsed time since the loop started counts as active.
-  if (loopStarted < 0) return { idle: 0, active: 0, utilization: 0 };
-  const idle = 0;
-  const active = now() - loopStarted;
-  if (!util1) return { idle, active, utilization: active > 0 ? 1 : 0 };
+  const [idle, active] = loopClock.loopTimes();
+  if (idle + active === 0) return { idle: 0, active: 0, utilization: 0 };
+  if (!util1) return { idle, active, utilization: active / (idle + active) };
   const a = util2 ? util1.active - util2.active : active - util1.active;
   const i = util2 ? util1.idle - util2.idle : idle - util1.idle;
   return { idle: i, active: a, utilization: a / (i + a) || 0 };

@@ -3,12 +3,12 @@ package host
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/signal"
 	"os/user"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +24,7 @@ import (
 // processState is the per-VM bookkeeping behind the process members
 // installProcessExtras adds.
 type processState struct {
+	options         *sessionOptions
 	emitWarning     func(warning vm.Value) // now, not on the next tick
 	captureCallback vm.Value               // setUncaughtExceptionCaptureCallback
 	inUncaught      bool                   // an uncaughtException handler is running
@@ -179,11 +180,7 @@ func installProcessExtras(p *driver.Paserati) {
 		if c := argAt(args, 0); c.IsNumber() {
 			code = int(c.ToFloat())
 		}
-		if workerProcessExit(vmInst, code) {
-			return vm.Undefined, nil
-		}
-		osExit(code)
-		return vm.Undefined, nil
+		return vm.Undefined, endProgram(vmInst, code)
 	})
 	method("execve", 3, func(args []vm.Value) (vm.Value, error) {
 		file := argAt(args, 0)
@@ -501,6 +498,7 @@ func installProcessExtras(p *driver.Paserati) {
 	})
 
 	installEmitWarning(vmInst, proc)
+	installFatalException(vmInst, proc)
 
 	// process.exit(code): records the code, emits 'exit' once, then exits.
 	method("exit", 1, func(args []vm.Value) (vm.Value, error) {
@@ -511,13 +509,28 @@ func installProcessExtras(p *driver.Paserati) {
 		}
 		code := ProcessExitCodeVM(vmInst)
 		emitProcessExit(vmInst, code)
-		// Inside a worker only that thread stops.
-		if workerProcessExit(vmInst, ProcessExitCodeVM(vmInst)) {
-			return vm.Undefined, nil
-		}
-		osExit(ProcessExitCodeVM(vmInst))
-		return vm.Undefined, nil
+		return vm.Undefined, endProgram(vmInst, ProcessExitCodeVM(vmInst))
 	})
+}
+
+// installFatalException is process._fatalException, which Node calls with an
+// exception nothing caught, and which says whether a handler took it.
+func installFatalException(vmInst *vm.VM, proc *vm.PlainObject) {
+	proc.SetOwnNonEnumerable("_fatalException", vm.NewNativeFunction(1, false, "_fatalException", func(args []vm.Value) (vm.Value, error) {
+		return vm.BooleanValue(handleUncaught(vmInst, argAt(args, 0), "uncaughtException")), vmInst.CheckCancelled()
+	}))
+}
+
+// fatalExceptionRemoved reports that the program has replaced
+// process._fatalException with something that is no function: Node then
+// ends with status 6, without a word.
+func fatalExceptionRemoved(vmInst *vm.VM) bool {
+	proc, ok := vmInst.GetGlobal("process")
+	if !ok || proc.AsPlainObject() == nil {
+		return false
+	}
+	fn, ok := proc.AsPlainObject().GetOwn("_fatalException")
+	return ok && !fn.IsCallable()
 }
 
 // emitProcessWarning calls process.emitWarning(message, type).
@@ -550,10 +563,6 @@ func emitWarningSync(vmInst *vm.VM, message string) {
 	}
 }
 
-func hasExecArg(flag string) bool {
-	return slices.Contains(ExecArgv, flag) || slices.Contains(NodeOptions, flag)
-}
-
 // installEmitWarning is process.emitWarning: builds the warning Error,
 // emits 'warning' on the next tick and prints it to stderr the way Node's
 // default handler does (unless --no-warnings).
@@ -561,7 +570,7 @@ func installEmitWarning(vmInst *vm.VM, proc *vm.PlainObject) {
 	rt := vmInst.GetAsyncRuntime()
 	hinted := false
 	emit := func(w vm.Value) {
-		if !hasExecArg("--no-warnings") {
+		if !hasExecArg(vmInst, "--no-warnings") {
 			msg, _ := vmInst.GetProperty(w, "message")
 			n, _ := vmInst.GetProperty(w, "name")
 			c, _ := vmInst.GetProperty(w, "code")
@@ -571,7 +580,7 @@ func installEmitWarning(vmInst *vm.VM, proc *vm.PlainObject) {
 				line += "[" + c.ToString() + "] "
 			}
 			line += n.ToString() + ": " + msg.ToString()
-			if hasExecArg("--trace-warnings") {
+			if hasExecArg(vmInst, "--trace-warnings") {
 				if st, err := vmInst.GetProperty(w, "stack"); err == nil && st.IsString() {
 					line = fmt.Sprintf("(node:%d) %s", os.Getpid(), st.ToString())
 				}
@@ -587,7 +596,7 @@ func installEmitWarning(vmInst *vm.VM, proc *vm.PlainObject) {
 				if n.ToString() == "DeprecationWarning" {
 					flag = "--trace-deprecation"
 				}
-				if !hasExecArg(flag) {
+				if !hasExecArg(vmInst, flag) {
 					hinted = true
 					line += "(Use `node " + flag + " ...` to show where the warning was created)\n"
 				}
@@ -638,10 +647,10 @@ func installEmitWarning(vmInst *vm.VM, proc *vm.PlainObject) {
 		}
 		name, _ := vmInst.GetProperty(warning, "name")
 		if name.ToString() == "DeprecationWarning" {
-			if nd, ok := proc.GetOwn("noDeprecation"); (ok && nd.IsTruthy()) || hasExecArg("--no-deprecation") {
+			if nd, ok := proc.GetOwn("noDeprecation"); (ok && nd.IsTruthy()) || hasExecArg(vmInst, "--no-deprecation") {
 				return vm.Undefined, nil
 			}
-			if td, ok := proc.GetOwn("throwDeprecation"); (ok && td.IsTruthy()) || hasExecArg("--throw-deprecation") {
+			if td, ok := proc.GetOwn("throwDeprecation"); (ok && td.IsTruthy()) || hasExecArg(vmInst, "--throw-deprecation") {
 				return vm.Undefined, &simpleException{exception: warning, message: name.ToString()}
 			}
 		}
@@ -1008,11 +1017,16 @@ func HandleTopLevelErrors(p *driver.Paserati, errs []perrors.PaseratiError) bool
 	if len(errs) == 0 {
 		return true
 	}
-	ee, ok := errs[0].(vm.ExceptionError)
-	if !ok {
-		return false
+	if ee, ok := errs[0].(vm.ExceptionError); ok {
+		return HandleUncaughtException(p.GetVM(), ee.GetExceptionValue())
 	}
-	return HandleUncaughtException(p.GetVM(), ee.GetExceptionValue())
+	// Code given as a string (-e, an eval worker) reports what it threw so.
+	if rt, ok := errs[0].(*perrors.RuntimeError); ok && rt.Thrown != nil {
+		if thrown, ok := rt.Thrown.(vm.Value); ok {
+			return HandleUncaughtException(p.GetVM(), thrown)
+		}
+	}
+	return false
 }
 
 // ExitAfterUncaught emits 'exit' with code 1 after an unhandled
@@ -1021,7 +1035,7 @@ func ExitAfterUncaught(p *driver.Paserati) int {
 	vmInst := p.GetVM()
 	processStateFor(vmInst).exitCode = vm.NumberValue(1)
 	emitProcessExit(vmInst, 1)
-	return 1
+	return ProcessExitCodeVM(vmInst)
 }
 
 // HandleUncaughtException routes an exception that reached the top level
@@ -1037,11 +1051,16 @@ func HandleUncaughtException(vmInst *vm.VM, exception vm.Value) bool {
 // raised as an uncaught exception).
 func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 	state := processStateFor(vmInst)
+	if fatalExceptionRemoved(vmInst) {
+		_ = endProgram(vmInst, 6)
+		return true
+	}
 	// As Node: an exception thrown by the handler itself is fatal, exit
 	// code 7, rather than going back to the handler.
 	if state.inUncaught {
 		printFatalException(vmInst, exception)
-		osExit(7)
+		emitProcessExit(vmInst, exitCodeOfHandler(vmInst))
+		_ = endProgram(vmInst, exitCodeOfHandler(vmInst))
 		return true
 	}
 	state.inUncaught = true
@@ -1060,10 +1079,10 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 					exception = ee.GetExceptionValue()
 				}
 				printFatalException(vmInst, exception)
-				if abortOnUncaught() {
-					osExit(134)
+				if abortOnUncaught(vmInst) {
+					_ = endProgram(vmInst, 134)
 				}
-				osExit(7)
+				_ = endProgram(vmInst, exitCodeOfHandler(vmInst))
 				return true
 			}
 			// An explicit false (node:domain's handler with no active
@@ -1079,9 +1098,9 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 	// --abort-on-uncaught-exception aborts where V8 would, at the throw:
 	// 'uncaughtException' listeners do not prevent it, a capture callback
 	// (or a domain with an 'error' listener, above) does.
-	if abortOnUncaught() && !state.captureCallback.IsCallable() {
+	if abortOnUncaught(vmInst) && !state.captureCallback.IsCallable() {
 		printFatalException(vmInst, exception)
-		osExit(134)
+		_ = endProgram(vmInst, 134)
 		return true
 	}
 	procVal, ok := vmInst.GetGlobal("process")
@@ -1098,6 +1117,9 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 
 // printFatalException writes an exception that ends the process to stderr.
 func printFatalException(vmInst *vm.VM, exception vm.Value) {
+	if reportWorkerError(vmInst, exception) {
+		return
+	}
 	shown := exception.Inspect()
 	if exception.IsObject() {
 		if st, err := vmInst.GetProperty(exception, "stack"); err == nil && st.IsString() {
@@ -1107,8 +1129,11 @@ func printFatalException(vmInst *vm.VM, exception vm.Value) {
 	fmt.Fprintln(os.Stderr, shown)
 }
 
-func abortOnUncaught() bool {
-	for _, a := range ExecArgv {
+func abortOnUncaught(vmInst *vm.VM) bool {
+	if ts := threadOf(vmInst); ts != nil && ts.worker != nil {
+		return false // the flag is about the program, not its workers
+	}
+	for _, a := range optionsOf(vmInst).execArgv {
 		if a == "--abort-on-uncaught-exception" || a == "--abort_on_uncaught_exception" {
 			return true
 		}
@@ -1153,4 +1178,22 @@ func writeProcessStderr(vmInst *vm.VM, proc *vm.PlainObject, s string) {
 		}
 	}
 	fmt.Fprint(os.Stderr, s)
+}
+
+// programStderr is where the host's own messages about the program go: a
+// worker's are part of its process.stderr.
+func programStderr(vmInst *vm.VM) io.Writer {
+	if ts := threadOf(vmInst); ts == nil || ts.worker == nil {
+		return os.Stderr
+	}
+	return processStderr{vmInst}
+}
+
+type processStderr struct{ vm *vm.VM }
+
+func (w processStderr) Write(text []byte) (int, error) {
+	if proc, ok := w.vm.GetGlobal("process"); ok {
+		writeProcessStderr(w.vm, proc.AsPlainObject(), string(text))
+	}
+	return len(text), nil
 }

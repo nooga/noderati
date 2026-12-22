@@ -1,0 +1,31 @@
+true no 1
+<ref *1> {
+  date: 1970-01-01T00:00:00.000Z,
+  re: /a+/gi,
+  map: Map(1) { 'k' => 1970-01-01T00:00:00.000Z },
+  set: Set(3) { 1, 'two', 3n },
+  big: 1180591620717411303424n,
+  bytes: Uint8Array(3) [ 1, 2, 3 ],
+  view: DataView {
+    [byteLength]: 2,
+    [byteOffset]: 1,
+    [buffer]: ArrayBuffer { [Uint8Contents]: <00 00 00 00>, [byteLength]: 4 }
+  },
+  boxed: [String: 's'],
+  hole: [ 1, <1 empty item>, 3 ],
+  undef: undefined,
+  neg: -0,
+  self: [Circular *1]
+} true false
+undefined
+0 8
+DataCloneError 25 () => {} could not be cloned.
+DataCloneError 25 Symbol(s) could not be cloned.
+DataCloneError 25 Cannot transfer object of unsupported type.
+DataCloneError 25 Object that needs transfer was found in message but not listed in transferList
+DataCloneError 25 Transfer list contains source port
+DataCloneError 25 Found invalid value in transferList.
+added to 41 now 42
+exit 0
+back Set(3) { 1, 'two', 3n } true true
+port closed

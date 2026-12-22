@@ -511,7 +511,10 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		var fd int64
 		return fsCall{syscall: "open", path: path,
 			work:    func() (err error) { fd, err = fsOpenRaw(path, flags, mode); return err },
-			results: func() []vm.Value { return []vm.Value{vm.NumberValue(float64(fd))} },
+			results: func() []vm.Value {
+				fdOpened(vmInst, fd)
+				return []vm.Value{vm.NumberValue(float64(fd))}
+			},
 		}, err
 	})
 	syncFn("openSync", func(args []vm.Value) (string, string, []vm.Value, error) {
@@ -520,6 +523,9 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 			return "open", path, nil, err
 		}
 		fd, err := fsOpenRaw(path, flags, mode)
+		if err == nil {
+			fdOpened(vmInst, fd)
+		}
 		return "open", path, []vm.Value{vm.NumberValue(float64(fd))}, err
 	})
 	// ioFn registers name and nameSync, which transfer bytes between an fd and
@@ -565,6 +571,7 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		if err != nil {
 			return "close", "", nil, err
 		}
+		fdClosed(vmInst, fd)
 		return "close", "", nil, fsClose(fd)
 	})
 	r.bothOnFd("fstat", func(args []vm.Value) (string, string, []vm.Value, error) {

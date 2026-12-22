@@ -33,7 +33,7 @@ func installBufferValidation(p *driver.Paserati) {
 		return
 	}
 	statics := newJSValidators(p, "noderati-internal:buffer-validate", "statics")
-	for name, length := range map[string]int{"alloc": 3, "allocUnsafe": 1, "allocUnsafeSlow": 1, "byteLength": 2, "concat": 2} {
+	for name, length := range inOrder(map[string]int{"alloc": 3, "allocUnsafe": 1, "allocUnsafeSlow": 1, "byteLength": 2, "concat": 2}) {
 		statics.wrapOwn(props.Properties, name, length)
 	}
 	if protoVal, ok := props.Properties.GetOwn("prototype"); ok {

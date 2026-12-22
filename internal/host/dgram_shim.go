@@ -9,6 +9,7 @@ import dns from "dns";
 import "net";
 import { channel as dcChannel } from "diagnostics_channel";
 import { validateUint32 } from "noderati-internal:validators";
+import { getSystemErrorName } from "node:util";
 const udpSocketChannel = dcChannel("udp.socket");
 
 const binding = globalThis.__noderatiDgramBinding;
@@ -21,6 +22,8 @@ const CONNECT_STATE_DISCONNECTED = 0, CONNECT_STATE_CONNECTING = 1, CONNECT_STAT
 const RECV_BUFFER = true, SEND_BUFFER = false;
 const UV_UDP_IPV6ONLY = 1, UV_UDP_REUSEADDR = 4, UV_UDP_REUSEPORT = 8;
 const kStateSymbol = Symbol("state symbol");
+NI.dgramState = kStateSymbol;
+NI.createDgramHandle = _createSocketHandle; // for cluster.js
 
 const ERR_SOCKET_BAD_TYPE = () => makeErr(TypeError, "ERR_SOCKET_BAD_TYPE", "Bad socket type specified. Valid types are: udp4, udp6");
 const ERR_SOCKET_ALREADY_BOUND = () => makeErr(Error, "ERR_SOCKET_ALREADY_BOUND", "Socket is already bound");
@@ -134,6 +137,28 @@ class Socket extends EventEmitter {
       this.on("listening", onListening);
     }
 
+    // A handle, or a descriptor, that is bound already.
+    if (port !== null && typeof port === "object" && typeof port.recvStart === "function") {
+      replaceHandle(this, port);
+      startListening(this);
+      return this;
+    }
+    if (port !== null && typeof port === "object" && typeof port.fd === "number" && port.fd > 0) {
+      const { fd } = port;
+      if (NI.clusterWorker && !port.exclusive) {
+        bindInCluster(this, { address: null, port: null, addressType: this.type, fd, flags: null }, null, null);
+        return this;
+      }
+      const handle = binding.openFd(fd);
+      if (!handle || handle.code) {
+        state.bindState = BIND_STATE_UNBOUND;
+        throw errnoException(handle || { code: "EINVAL", errno: -22 }, "open");
+      }
+      replaceHandle(this, handle);
+      startListening(this);
+      return this;
+    }
+
     let address;
     let exclusive;
     if (port !== null && typeof port === "object") {
@@ -157,6 +182,11 @@ class Socket extends EventEmitter {
       if (state.reuseAddr) flags |= UV_UDP_REUSEADDR;
       if (state.ipv6Only) flags |= UV_UDP_IPV6ONLY;
       if (state.reusePort) flags |= UV_UDP_REUSEPORT;
+      if (state.reusePort) exclusive = true;
+      if (NI.clusterWorker && !exclusive) {
+        bindInCluster(this, { address: ip, port: Number(port) || 0, addressType: this.type, fd: -1, flags }, ip, port);
+        return;
+      }
       const p = Number(port) || 0;
       const e = state.handle.bind(ip, p, flags);
       if (e) {
@@ -412,6 +442,51 @@ function stopReceiving(socket) {
 
 function socketCloseNT(self) {
   self.emit("close");
+}
+
+function replaceHandle(socket, handle) {
+  const state = socket[kStateSymbol];
+  handle.lookup = state.handle.lookup;
+  handle[kOwnerSymbol] = socket;
+  state.handle.close();
+  state.handle = handle;
+}
+
+// bindInCluster: in a cluster worker the primary binds, and the workers share
+// the socket (see cluster.js).
+function bindInCluster(socket, options, address, port) {
+  const state = socket[kStateSymbol];
+  NI.clusterWorker._getServer(socket, options, (errno, handle) => {
+    if (errno) {
+      if (!state.handle) return;
+      state.bindState = BIND_STATE_UNBOUND;
+      socket.emit("error", exceptionWithHostPort({ errno, code: getSystemErrorName(errno) }, "bind", address, port));
+      return;
+    }
+    if (!state.handle) { // closed in the meantime
+      handle.close();
+      return;
+    }
+    replaceHandle(socket, handle);
+    startListening(socket);
+  });
+}
+
+// _createSocketHandle is a bound handle, or an errno.
+function _createSocketHandle(address, port, addressType, fd, flags) {
+  if (typeof fd === "number" && fd >= 0) {
+    const handle = binding.openFd(fd);
+    return handle.code ? handle.errno : handle;
+  }
+  const handle = newHandle(addressType);
+  if (port || address) {
+    const err = handle.bind(address || (addressType === "udp4" ? "0.0.0.0" : "::"), port || 0, flags);
+    if (err) {
+      handle.close();
+      return err.errno;
+    }
+  }
+  return handle;
 }
 
 function startListening(socket) {

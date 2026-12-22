@@ -151,6 +151,16 @@ func (h *dgramHandle) bind(ipStr string, port int, flags int) *netErrorInfo {
 	return nil
 }
 
+// adopt gives a new handle a socket that is bound already.
+func (h *dgramHandle) adopt(conn *net.UDPConn) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.conn = conn
+	h.connected = conn.RemoteAddr() != nil
+	h.updateOpLocked()
+	h.startLocked()
+}
+
 func (h *dgramHandle) rawControl(fn func(fd int) error) error {
 	h.mu.Lock()
 	conn := h.conn
@@ -329,6 +339,7 @@ func (h *dgramHandle) close() {
 	h.updateOpLocked()
 	h.mu.Unlock()
 	h.cond.Broadcast()
+	dgramRegistry.Delete(h.obj)
 	if conn != nil {
 		_ = conn.Close()
 	}
@@ -338,6 +349,8 @@ func newDgramHandle(vmInst *vm.VM, ipv6 bool) *dgramHandle {
 	h := &dgramHandle{vmInst: vmInst, rt: vmInst.GetAsyncRuntime(), ipv6: ipv6, refed: true}
 	h.cond = sync.NewCond(&h.mu)
 	h.obj = buildDgramHandleObject(h)
+	dgramRegistry.Store(h.obj, h)
+	atThreadEnd(vmInst, h, h.close)
 	return h
 }
 
@@ -499,8 +512,11 @@ func buildDgramHandleObject(h *dgramHandle) *vm.PlainObject {
 		}
 		return vm.NumberValue(float64(out)), nil
 	})
-	fn("close", 0, func(_ []vm.Value) (vm.Value, error) {
+	fn("close", 1, func(args []vm.Value) (vm.Value, error) {
 		h.close()
+		if cb := argAt(args, 0); cb.IsCallable() {
+			h.schedule(func() { callJSCallback(vmInst, cb) })
+		}
 		return vm.Undefined, nil
 	})
 	fn("ref", 0, func(_ []vm.Value) (vm.Value, error) {
@@ -550,6 +566,9 @@ func installDgramBinding(vmInst *vm.VM, g *vm.PlainObject) {
 	b.SetOwn("newHandle", vm.NewNativeFunction(1, false, "newHandle", func(args []vm.Value) (vm.Value, error) {
 		ipv6 := len(args) > 0 && args[0].ToString() == "udp6"
 		return vm.NewValueFromPlainObject(newDgramHandle(vmInst, ipv6).obj), nil
+	}))
+	b.SetOwn("openFd", vm.NewNativeFunction(1, false, "openFd", func(args []vm.Value) (vm.Value, error) {
+		return adoptDescriptor(vmInst, int(argAt(args, 0).ToFloat()), "udp", "open"), nil
 	}))
 	g.SetOwn("__noderatiDgramBinding", vm.NewValueFromPlainObject(b))
 }

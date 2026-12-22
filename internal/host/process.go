@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -79,12 +80,17 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 	}
 
 	envObj := vm.NewObject(vmInstance.ObjectPrototype).AsPlainObject()
-	for _, env := range os.Environ() {
-		for i := 0; i < len(env); i++ {
-			if env[i] == '=' {
-				envObj.SetOwn(env[:i], vm.NewString(env[i+1:]))
-				break
+	if w := optionsOf(vmInstance).worker; w == nil {
+		for _, env := range os.Environ() {
+			if name, value, ok := strings.Cut(env, "="); ok {
+				envObj.SetOwn(name, vm.NewString(value))
 			}
+		}
+	} else if w.sharedEnv != nil {
+		joinEnv(envObj, w.sharedEnv)
+	} else {
+		for _, kv := range w.env {
+			envObj.SetOwn(kv[0], vm.NewString(kv[1]))
 		}
 	}
 
@@ -106,7 +112,7 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 	processObj := newEventEmitterObject(vmInstance)
 	processObj.SetOwn("argv", argvArray)
 	execArgvArr := vm.NewArray()
-	for _, a := range ExecArgv {
+	for _, a := range optionsOf(vmInstance).execArgv {
 		execArgvArr.AsArray().Append(vm.NewString(a))
 	}
 	processObj.SetOwn("execArgv", execArgvArr)
@@ -121,7 +127,13 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 	processObj.SetOwn("env", vm.NewValueFromPlainObject(envObj))
 	processObj.SetOwn("stdout", vm.NewValueFromPlainObject(stdoutObj))
 	processObj.SetOwn("stderr", vm.NewValueFromPlainObject(stderrObj))
-	processObj.SetOwn("title", vm.NewString("noderati"))
+	title := "noderati"
+	for _, option := range optionsOf(vmInstance).all() {
+		if value, ok := strings.CutPrefix(option, "--title="); ok {
+			title = value
+		}
+	}
+	processObj.SetOwn("title", vm.NewString(title))
 	processObj.SetOwn("emitWarning", vm.NewNativeFunction(1, false, "emitWarning", func(args []vm.Value) (vm.Value, error) {
 		return vm.Undefined, nil
 	}))
@@ -132,10 +144,10 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 		}
 		return vm.NewString(cwd), nil
 	}))
-	for name, fn := range map[string]func() int{
+	for name, fn := range inOrder(map[string]func() int{
 		"getuid": syscall.Getuid, "geteuid": syscall.Geteuid,
 		"getgid": syscall.Getgid, "getegid": syscall.Getegid,
-	} {
+	}) {
 		get := fn
 		processObj.SetOwn(name, vm.NewNativeFunction(0, false, name, func(_ []vm.Value) (vm.Value, error) {
 			return vm.NumberValue(float64(get())), nil
@@ -217,11 +229,7 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 		if len(args) > 0 && args[0].IsNumber() {
 			code = int(args[0].ToFloat())
 		}
-		if workerProcessExit(vmInstance, code) {
-			return vm.Undefined, nil
-		}
-		os.Exit(code)
-		return vm.Undefined, nil
+		return vm.Undefined, endProgram(vmInstance, code)
 	}))
 	hrtimeFn := vm.NewNativeFunctionWithProps(1, false, "hrtime", func(args []vm.Value) (vm.Value, error) {
 		if t := argAt(args, 0); !t.IsUndefined() {
@@ -308,10 +316,10 @@ func (p *ProcessInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 		return vm.NewValueFromPlainObject(out), nil
 	}))
 	installProcessKill(vmInstance, processObj)
-	startSignalBridge(vmInstance, processObj)
-	// After startSignalBridge: the IPC channel wraps the listener methods
-	// it installs.
-	setupChildIPCFromEnv(vmInstance, processObj, envObj)
+	if optionsOf(vmInstance).worker == nil { // signals are the main thread's
+		startSignalBridge(vmInstance, processObj)
+	}
+	optionsOf(vmInstance).channel = takeInheritedChannel(envObj)
 
 	if err := ctx.DefineGlobal("process", vm.NewValueFromPlainObject(processObj)); err != nil {
 		return err

@@ -38,13 +38,36 @@ var osExit = os.Exit
 // pulling #484 - the crash never reached webpack because it never went
 // through paserati's fixed code path.
 func reportUncaughtCallbackException(vmInst *vm.VM, err error) {
-	if err == nil || workerUncaught(vmInst, err) {
+	if err == nil || vmInst.Cancelled() {
 		return
 	}
 	if ee, ok := err.(vm.ExceptionError); ok && HandleUncaughtException(vmInst, ee.GetExceptionValue()) {
 		return
 	}
-	fmt.Fprintln(os.Stderr, vmInst.FormatUncaughtCallError(err))
+	if !reportWorkerError(vmInst, vmInst.ExceptionValueFromError(err)) {
+		fmt.Fprintln(os.Stderr, vmInst.FormatUncaughtCallError(err))
+	}
 	emitProcessExit(vmInst, 1)
-	osExit(1)
+	_ = endProgram(vmInst, ProcessExitCodeVM(vmInst))
+}
+
+// endProgram ends the program with this status: the process, or inside a
+// worker that thread. What it returns there is what a native function must
+// return, so that the code that called it does not go on.
+func endProgram(vmInst *vm.VM, code int) error {
+	if ts := threadOf(vmInst); ts != nil && ts.worker != nil {
+		ts.worker.exit(code)
+		return vmInst.CheckCancelled()
+	}
+	osExit(code)
+	return nil
+}
+
+// exitCodeOfHandler is the status after an exception in the handler of
+// another one.
+func exitCodeOfHandler(vmInst *vm.VM) int {
+	if ts := threadOf(vmInst); ts != nil && ts.worker != nil {
+		return 1
+	}
+	return 7
 }

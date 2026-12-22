@@ -44,7 +44,7 @@ func declareVM(p *driver.Paserati) {
 	vmInst := p.GetVM()
 
 	shim := vmShim
-	modules := hasExecArg("--experimental-vm-modules")
+	modules := hasExecArg(vmInst, "--experimental-vm-modules")
 	if modules {
 		shim += "export { Module, SourceTextModule, SyntheticModule };\n"
 	}

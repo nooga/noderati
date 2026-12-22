@@ -46,8 +46,10 @@ type asyncContextRuntime struct {
 	hooks   atomic.Bool
 	parked  atomic.Bool // the VM thread is blocked waiting for events
 	inHook  bool
-	cur     atomic.Pointer[asyncFrame]
-	nextID  atomic.Int64
+	// For loopTimes, in nanoseconds since processStartTime.
+	loopStart, waitingSince, idle atomic.Int64
+	cur                           atomic.Pointer[asyncFrame]
+	nextID                        atomic.Int64
 	// dispatch is the shim's hook dispatcher: (event, asyncId, type,
 	// triggerAsyncId, resource).
 	dispatch vm.Value
@@ -62,22 +64,44 @@ type asyncContextRuntime struct {
 }
 
 func (r *asyncContextRuntime) WaitForIdleProgress() {
-	r.parked.Store(true)
-	defer r.parked.Store(false)
-	r.AsyncRuntime.WaitForIdleProgress()
+	r.wait(r.AsyncRuntime.WaitForIdleProgress)
 }
 
-// WaitForExternalOp parks until work arrives. paserati's own version
-// waits on its condition variable without first checking, under the
-// lock, whether a host goroutine already queued work, so a nextTick
-// scheduled between the loop's last check and the wait is lost and the
-// loop sleeps until some unrelated operation ends (nooga/paserati#746).
-// WaitForIdleProgress makes that check, and also counts pending
-// external operations as work worth waiting for.
 func (r *asyncContextRuntime) WaitForExternalOp() {
+	r.wait(r.AsyncRuntime.WaitForExternalOp)
+}
+
+func (r *asyncContextRuntime) wait(forWork func()) {
+	start := time.Since(processStartTime)
+	r.waitingSince.Store(int64(start))
 	r.parked.Store(true)
-	defer r.parked.Store(false)
-	r.AsyncRuntime.WaitForIdleProgress()
+	forWork()
+	r.parked.Store(false)
+	r.waitingSince.Store(0)
+	r.idle.Add(int64(time.Since(processStartTime) - start))
+}
+
+// loopTimes is how long the thread has been waiting for events and how long
+// it has been running, in milliseconds, since loopStart. Safe from any
+// goroutine.
+func (r *asyncContextRuntime) loopTimes() (idle, active float64) {
+	start := r.loopStart.Load()
+	if start == 0 {
+		return 0, 0
+	}
+	now := int64(time.Since(processStartTime))
+	waited := r.idle.Load()
+	if since := r.waitingSince.Load(); since > 0 {
+		waited += now - since
+	}
+	waited = min(waited, now-start)
+	return float64(waited) / 1e6, float64(now-start-waited) / 1e6
+}
+
+// startLoopClock begins the time loopTimes counts.
+func (r *asyncContextRuntime) startLoopClock() {
+	r.idle.Store(0)
+	r.loopStart.CompareAndSwap(0, int64(time.Since(processStartTime)))
 }
 
 func (r *asyncContextRuntime) wrap(kind string, cb func()) func() {
@@ -129,6 +153,52 @@ func (r *asyncContextRuntime) emit(event string, f *asyncFrame) {
 		vm.NewString(event), vm.NumberValue(float64(f.id)), vm.NewString(f.kind),
 		vm.NumberValue(float64(f.trigger)), r.resourceOf(f),
 	})
+}
+
+// newResource makes the frame of a long-lived resource (a MessagePort, a
+// Worker) and reports it to the hooks.
+func (r *asyncContextRuntime) newResource(kind string, resource vm.Value) *asyncFrame {
+	f := &asyncFrame{id: r.nextID.Add(1), trigger: r.cur.Load().id, kind: kind, store: vm.Undefined, resource: resource}
+	if r.hooks.Load() {
+		r.emit("init", f)
+	}
+	return f
+}
+
+// runIn runs one callback of the resource f stands for.
+func (r *asyncContextRuntime) runIn(f *asyncFrame, cb func()) {
+	prev := r.cur.Swap(f)
+	defer r.cur.Store(prev)
+	if !r.hooks.Load() {
+		cb()
+		return
+	}
+	r.emit("before", f)
+	cb()
+	r.emit("after", f)
+}
+
+// destroyResource reports the end of f to the hooks.
+func (r *asyncContextRuntime) destroyResource(f *asyncFrame) {
+	if r.hooks.Load() {
+		r.emit("destroy", f)
+	}
+}
+
+// contextRuntime is the runtime of a VM as host.New set it up.
+func contextRuntime(vmInst *vm.VM) *asyncContextRuntime {
+	return vmInst.GetAsyncRuntime().(*asyncContextRuntime)
+}
+
+// runTicks empties the nextTick and microtask queues, as Node does when a
+// callback returns to the event loop.
+func (r *asyncContextRuntime) runTicks() {
+	for i := 0; i < 10000 && !r.vmInst.Cancelled(); i++ {
+		ticks := r.RunNextTicks()
+		if micro := r.RunUntilIdle(); !ticks && !micro {
+			break
+		}
+	}
 }
 
 func (r *asyncContextRuntime) resourceOf(f *asyncFrame) vm.Value {
@@ -217,16 +287,17 @@ func (r *asyncContextRuntime) ScheduleUnrefTimer(d time.Duration, cb func()) uin
 // asyncContextInitializer wraps the VM's async runtime before any other
 // initializer can capture it (process.nextTick, timers and others keep
 // the runtime they saw at init time).
-type asyncContextInitializer struct{}
+type asyncContextInitializer struct{ options *sessionOptions }
 
 func (asyncContextInitializer) Name() string                          { return "noderati-async-context" }
 func (asyncContextInitializer) Priority() int                         { return -1000 }
 func (asyncContextInitializer) InitTypes(*builtins.TypeContext) error { return nil }
-func (asyncContextInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
+func (i asyncContextInitializer) InitRuntime(ctx *builtins.RuntimeContext) error {
 	vmInst := ctx.VM
 	if _, ok := vmInst.GetAsyncRuntime().(*asyncContextRuntime); ok {
 		return nil
 	}
+	processStateFor(vmInst).options = i.options
 	r := &asyncContextRuntime{AsyncRuntime: vmInst.GetAsyncRuntime(), vmInst: vmInst, dispatch: vm.Undefined}
 	r.nextID.Store(1)
 	r.cur.Store(&asyncFrame{id: 1, trigger: 0, store: vm.Undefined, resource: vm.Undefined})
@@ -269,6 +340,14 @@ func installAsyncContextAPI(p *driver.Paserati) {
 		next.store = argAt(args, 0)
 		r.cur.Store(&next)
 		return vm.Undefined
+	})
+	fn("startLoopClock", 0, func([]vm.Value) vm.Value {
+		r.startLoopClock()
+		return vm.Undefined
+	})
+	fn("loopTimes", 0, func([]vm.Value) vm.Value {
+		idle, active := r.loopTimes()
+		return vm.NewArrayWithArgs([]vm.Value{vm.NumberValue(idle), vm.NumberValue(active)})
 	})
 	fn("executionAsyncId", 0, func(_ []vm.Value) vm.Value { return vm.NumberValue(float64(r.cur.Load().id)) })
 	fn("triggerAsyncId", 0, func(_ []vm.Value) vm.Value { return vm.NumberValue(float64(r.cur.Load().trigger)) })

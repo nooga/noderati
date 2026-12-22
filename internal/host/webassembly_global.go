@@ -351,12 +351,30 @@ func compileWasmModule(vmInst *vm.VM, moduleProtoVal vm.Value, errs wasmErrorCto
 		return vm.Undefined, throwWasmError(vmInst, errs.compileError, "WebAssembly.Module: "+err.Error())
 	}
 
+	return newWasmModuleValue(moduleProtoVal, data), nil
+}
+
+func newWasmModuleValue(moduleProtoVal vm.Value, data []byte) vm.Value {
 	id := wasmModuleSeq.Add(1)
 	wasmModuleRegistry.Store(id, data)
-
 	obj := vm.NewObject(moduleProtoVal).AsPlainObject()
 	obj.SetOwnNonEnumerable(wasmModuleHandleMarker, vm.NumberValue(float64(id)))
-	return vm.NewValueFromPlainObject(obj), nil
+	return vm.NewValueFromPlainObject(obj)
+}
+
+// wasmModuleFromBytes is the Module of bytes that have been validated,
+// for one that was posted to this thread.
+func wasmModuleFromBytes(vmInst *vm.VM, data []byte) (vm.Value, error) {
+	ns, _ := globalValue(vmInst, "WebAssembly")
+	ctor, err := vmInst.GetProperty(ns, "Module")
+	if err != nil {
+		return vm.Undefined, err
+	}
+	proto, err := vmInst.GetProperty(ctor, "prototype")
+	if err != nil {
+		return vm.Undefined, err
+	}
+	return newWasmModuleValue(proto, data), nil
 }
 
 // buildWasmModuleConstructor implements `new WebAssembly.Module(bytes)`.

@@ -22,6 +22,9 @@ Files derived from Node.js:
 - `internal/host/console.js`: follows `lib/internal/console/constructor.js`
   and `lib/internal/cli_table.js`.
 - `internal/host/inspect.js`: a port of `lib/internal/util/inspect.js`.
+- `internal/host/ipc.js` and `internal/host/cluster.js`: written for noderati,
+  but follow the protocol and structure of `lib/internal/child_process.js`,
+  `lib/internal/child_process/serialization.js` and `lib/internal/cluster/`.
 
 Licence text, from Node.js's `LICENSE` file:
 

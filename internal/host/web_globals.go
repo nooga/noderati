@@ -362,7 +362,7 @@ func installWebGlobals(p *driver.Paserati) {
 		}
 		// --no-experimental-websocket removes WebSocket and CloseEvent,
 		// as in Node.
-		if g.name == "CloseEvent" && hasExecArg("--no-experimental-websocket") {
+		if g.name == "CloseEvent" && hasExecArg(p.GetVM(), "--no-experimental-websocket") {
 			continue
 		}
 		defineLazyGlobal(p, "noderati-internal:webglobals", g.name, g.getter, g.getter && g.name != "navigator")

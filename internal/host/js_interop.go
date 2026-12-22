@@ -3,7 +3,10 @@ package host
 import (
 	"bytes"
 	"encoding/json"
+	"iter"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -131,4 +134,17 @@ func jsDefineAccessorFree(vmInst *vm.VM, target vm.Value, name string, value vm.
 	_, err := vmInst.Call(jsGlobalMethod(vmInst, "Object", "defineProperty"), vm.Undefined,
 		[]vm.Value{target, vm.NewString(name), vm.NewValueFromPlainObject(desc)})
 	return err
+}
+
+// inOrder ranges over a map by key. What builds JS objects from a map has to:
+// in Go's random order, each VM would add a new chain of hidden classes to
+// the engine's table of them, which all VMs share and nothing empties.
+func inOrder[V any](m map[string]V) iter.Seq2[string, V] {
+	return func(yield func(string, V) bool) {
+		for _, key := range slices.Sorted(maps.Keys(m)) {
+			if !yield(key, m[key]) {
+				return
+			}
+		}
+	}
 }

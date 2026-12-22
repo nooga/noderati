@@ -293,6 +293,11 @@ function adoptStdio(child) {
     stdio[0] = child.stdin;
     stdio[1] = child.stdout;
     stdio[2] = child.stderr;
+    for (let i = 3; i < stdio.length; i++) {
+      if (stdio[i] !== null) {
+        stdio[i] = new (process.getBuiltinModule("net").Socket)({ handle: stdio[i], readable: true, writable: true });
+      }
+    }
   }
 }
 
@@ -633,13 +638,14 @@ export function fork(modulePath, args, options) {
   }
   const argv = [...execArgv, modulePath, ...args.map(String)];
   // The rest of spawn's checks, as Node's fork goes through spawn.
-  normalizeSpawnArguments(options.execPath, argv, options);
+  const n = normalizeSpawnArguments(options.execPath, argv, options);
   validateTimeout(options.timeout);
   validateAbortSignal(options.signal, "options.signal");
   const killSignal = sanitizeKillSignal(options.killSignal);
   validateStdio(stdio, false);
   validateOneOf(options.serialization, "options.serialization", [undefined, "json", "advanced"]);
-  const child = asChildProcess(globalThis.__noderatiFork(options.execPath, argv, options));
+  n.options.stdio = stdio;
+  const child = startChild(n);
   watchChild(child, options, killSignal);
   return child;
 }
@@ -651,5 +657,6 @@ export default { ChildProcess, spawn, spawnSync, fork, exec, execSync, execFile,
 `
 
 func declareChildProcess() {
+	registerJSShim("noderati-internal:ipc", ipcShim)
 	registerJSShim("child_process", childProcessShim)
 }

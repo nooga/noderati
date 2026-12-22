@@ -51,10 +51,12 @@ func SplitNodeOptions(s string) []string {
 	return out
 }
 
-// Preload loads the --require modules, then installs the
+// Preload is what comes before the program: a forked process gets its channel.
+// Then Preload loads the --require modules, then installs the
 // --experimental-loader hooks, then loads the --import modules, each after
 // the one before has finished.
 func Preload(p *driver.Paserati, requires, loaders, imports []string) []perrors.PaseratiError {
+	startForkedProcess(p)
 	l := loaderFor(p)
 	l.requires = requires
 	if len(requires) > 0 {
@@ -198,6 +200,7 @@ func RunEvalSource(p *driver.Paserati, name, source string, esm bool) (vm.Value,
 	if strings.HasPrefix(name, "[eval") {
 		ExposeBuiltinGlobals(p)
 	}
+	keepDeclaredGlobals(p.GetVM(), source)
 	return p.RunCode(source, driver.RunOptions{Filename: name, Script: !esm, ModuleName: name})
 }
 
@@ -247,6 +250,10 @@ func ReportFatal(p *driver.Paserati, errs []perrors.PaseratiError, source string
 		thrown = ex.GetExceptionValue()
 	} else if rt, ok := err.(*perrors.RuntimeError); ok && rt.Thrown != nil {
 		thrown, _ = rt.Thrown.(vm.Value)
+	}
+	if ts := threadOf(vmInst); ts != nil && ts.worker != nil {
+		reportWorkerError(vmInst, thrownValue(vmInst, err))
+		return false, ExitAfterUncaught(p)
 	}
 	if !thrown.IsObject() {
 		perrors.DisplayErrors(errs, source)
@@ -304,12 +311,12 @@ func exitUnsettled(p *driver.Paserati, err perrors.PaseratiError, source string)
 	state := processStateFor(vmInst)
 	if state.exitCode.Type() == vm.TypeUndefined || state.exitCode.Type() == vm.TypeNull {
 		state.exitCode = vm.NumberValue(13)
-		if !warningsDisabled() {
+		if !warningsDisabled(vmInst) {
 			if frame := sourceFrame(err, source); frame != "" {
 				if strings.HasPrefix(frame, "/") {
 					frame = pathToFileHref(modulePathOf(frame[:strings.IndexByte(frame, '\n')])) + frame[strings.IndexByte(frame, '\n'):]
 				}
-				fmt.Fprintf(os.Stderr, "Warning: Detected unsettled top-level await at %s\n\n\n", frame)
+				fmt.Fprintf(programStderr(vmInst), "Warning: Detected unsettled top-level await at %s\n\n\n", frame)
 			}
 		}
 	}
@@ -317,8 +324,8 @@ func exitUnsettled(p *driver.Paserati, err perrors.PaseratiError, source string)
 	return ProcessExitCodeVM(vmInst)
 }
 
-func warningsDisabled() bool {
-	return hasExecArg("--no-warnings") || os.Getenv("NODE_NO_WARNINGS") == "1"
+func warningsDisabled(vmInst *vm.VM) bool {
+	return hasExecArg(vmInst, "--no-warnings") || os.Getenv("NODE_NO_WARNINGS") == "1"
 }
 
 // CheckSyntax is --check: it parses the file without running it.

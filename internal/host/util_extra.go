@@ -101,14 +101,14 @@ func addUtilTypePredicates(typesObj *vm.PlainObject) {
 	pred("isExternal", func(vm.Value) bool { return false })
 	pred("isKeyObject", func(vm.Value) bool { return false })
 	pred("isCryptoKey", func(vm.Value) bool { return false })
-	for name, kind := range map[string]vm.TypedArrayKind{
+	for name, kind := range inOrder(map[string]vm.TypedArrayKind{
 		"isInt8Array": vm.TypedArrayInt8, "isUint8ClampedArray": vm.TypedArrayUint8Clamped,
 		"isInt16Array": vm.TypedArrayInt16, "isUint16Array": vm.TypedArrayUint16,
 		"isInt32Array": vm.TypedArrayInt32, "isUint32Array": vm.TypedArrayUint32,
 		"isFloat16Array": vm.TypedArrayFloat16, "isFloat32Array": vm.TypedArrayFloat32,
 		"isFloat64Array": vm.TypedArrayFloat64, "isBigInt64Array": vm.TypedArrayBigInt64,
 		"isBigUint64Array": vm.TypedArrayBigUint64,
-	} {
+	}) {
 		pred(name, typedKind(kind))
 	}
 }

@@ -12,7 +12,7 @@ import (
 // closest thing noderati has to V8's. gc({ execution: 'async' }) returns
 // a promise, as Node's does.
 func installExposeGC(p *driver.Paserati) {
-	if !exposeGCRequested() {
+	if !exposeGCRequested(p.GetVM()) {
 		return
 	}
 	vmInst := p.GetVM()
@@ -38,8 +38,8 @@ func installExposeGC(p *driver.Paserati) {
 	}))
 }
 
-func exposeGCRequested() bool {
-	for _, a := range ExecArgv {
+func exposeGCRequested(vmInst *vm.VM) bool {
+	for _, a := range optionsOf(vmInst).execArgv {
 		if a == "--expose-gc" || a == "--expose_gc" {
 			return true
 		}

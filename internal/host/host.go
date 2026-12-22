@@ -8,14 +8,15 @@ import (
 	"github.com/nooga/paserati/pkg/driver"
 )
 
-// New builds a Paserati session with Node-like process, timers, and builtins.
-func New(argv []string) *driver.Paserati {
-	inits := append([]builtins.BuiltinInitializer{asyncContextInitializer{}}, builtins.GetStandardInitializers()...)
+// newSession is New for any thread.
+func newSession(argv []string, options *sessionOptions) *driver.Paserati {
+	inits := append([]builtins.BuiltinInitializer{asyncContextInitializer{options}}, builtins.GetStandardInitializers()...)
 	inits = append(inits,
 		NewProcessInitializer(argv),
 		driver.NewHostTimerInitializer(),
 	)
 	p := driver.NewPaseratiWithInitializers(inits)
+	newThreadState(p, options.worker)
 	startNativeExportSweep(p)
 	installModules(p)
 	registerIPCDriver(p)
@@ -40,7 +41,7 @@ func New(argv []string) *driver.Paserati {
 	installFileGlobal(p)
 	installEscapeGlobals(p)
 	installStreamWebGlobals(p)
-	installMessagePortGlobal(p)
+	installMessagingGlobals(p)
 	installEventGlobals(p)
 	installAbortGlobals(p)
 	installWebAssemblyGlobal(p)
@@ -53,7 +54,6 @@ func New(argv []string) *driver.Paserati {
 	installWorkerThreadsExports(p)
 	installPerfHooksGlobals(p)
 	installAsyncContextAPI(p)
-	wrapStructuredClone(p)
 	p.AddResolver(NewJSShimResolver())
 	p.AddResolver(NewESMResolver(p))
 	p.AddResolver(NewHookResolver(p))

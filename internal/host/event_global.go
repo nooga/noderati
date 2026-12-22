@@ -1,6 +1,7 @@
 package host
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/nooga/paserati/pkg/driver"
@@ -87,6 +88,30 @@ func buildMessageEventConstructor(vmInst *vm.VM, eventCtor vm.Value) vm.Value {
 			for name := range fields {
 				if v, ok := objOption(init, name); ok && !v.IsUndefined() {
 					fields[name] = v
+				}
+			}
+			for _, name := range []string{"origin", "lastEventId"} {
+				fields[name] = vm.NewString(fields[name].ToString())
+			}
+			port := func(where string, v vm.Value) error {
+				if portOf(v) != nil {
+					return nil
+				}
+				return vmInst.NewTypeError(fmt.Sprintf(`MessageEvent constructor: Expected eventInitDict.%s ("%s") to be an instance of MessagePort.`, where, inspectForMessage(vmInst, v)))
+			}
+			if !isNullish(fields["source"]) {
+				if err := port("source", fields["source"]); err != nil {
+					return vm.Undefined, err
+				}
+			}
+			list, err := vmInst.Call(jsGlobalMethod(vmInst, "Array", "from"), vm.Undefined, []vm.Value{fields["ports"]})
+			if err != nil || !fields["ports"].IsObject() {
+				return vm.Undefined, vmInst.NewTypeError(fmt.Sprintf("MessageEvent constructor: eventInitDict.ports (%s) is not iterable.", inspectForMessage(vmInst, fields["ports"])))
+			}
+			fields["ports"] = list
+			for i, v := range arrayValues(list.AsArray()) {
+				if err := port(fmt.Sprintf("ports[%d]", i), v); err != nil {
+					return vm.Undefined, err
 				}
 			}
 		}

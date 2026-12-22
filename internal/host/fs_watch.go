@@ -157,11 +157,13 @@ func fsWatch(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
 		addListener(vmInst, obj, "change", listener, false, false)
 	}
 	hold := newKeepAlive(vmInst, persistent)
+	atThreadEnd(vmInst, w, func() { _ = w.Close() })
 	installRefUnref(obj, hold)
 	rt := vmInst.GetAsyncRuntime()
 	obj.SetOwn("close", vm.NewNativeFunction(0, false, "close", func(_ []vm.Value) (vm.Value, error) {
 		if hold.release() {
 			_ = w.Close()
+			forgetAtThreadEnd(vmInst, w)
 			scheduleEmit(vmInst, obj, "close")
 		}
 		return vm.Undefined, nil
@@ -362,6 +364,7 @@ func fsWatchFile(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
 		return vm.NewValueFromPlainObject(sw.obj), nil
 	}
 	sw := &statWatcher{obj: newEventEmitterObject(vmInst), hold: newKeepAlive(vmInst, persistent), stop: make(chan struct{})}
+	atThreadEnd(vmInst, sw, func() { close(sw.stop) })
 	installRefUnref(sw.obj, sw.hold)
 	addListener(vmInst, sw.obj, "change", listener, false, false)
 	watchers.Store(abs, sw)
@@ -392,6 +395,7 @@ func fsUnwatchFile(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
 	if listenerCount(sw.obj, "change") == 0 {
 		watchers.Delete(abs)
 		close(sw.stop)
+		forgetAtThreadEnd(vmInst, sw)
 		if sw.hold.release() {
 			scheduleEmit(vmInst, sw.obj, "stop")
 		}

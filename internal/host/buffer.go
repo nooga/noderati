@@ -97,7 +97,7 @@ func installBufferGlobal(p *driver.Paserati) {
 		proto = vmInst.ObjectPrototype
 	}
 	ns := vm.NewObject(proto).AsPlainObject()
-	for name, val := range exports {
+	for name, val := range inOrder(exports) {
 		if name == "default" {
 			continue
 		}
@@ -117,21 +117,11 @@ func installBufferGlobal(p *driver.Paserati) {
 // backing ArrayBuffer). A copy, not a view, so callers are safe to keep
 // the result past any later detach/resize of the source.
 func typedArrayBytes(ta *vm.TypedArrayObject) []byte {
-	if ta == nil {
+	live := typedArrayLiveBytes(ta)
+	if live == nil {
 		return nil
 	}
-	buf := ta.GetBuffer()
-	if buf == nil || buf.IsDetached() {
-		return nil
-	}
-	data := buf.GetData()
-	off, ln := ta.GetByteOffset(), ta.GetByteLength()
-	if off < 0 || ln < 0 || off+ln > len(data) {
-		return nil
-	}
-	out := make([]byte, ln)
-	copy(out, data[off:off+ln])
-	return out
+	return append(make([]byte, 0, len(live)), live...)
 }
 
 // typedArrayLiveBytes is typedArrayBytes without the copy: the returned
@@ -141,11 +131,14 @@ func typedArrayLiveBytes(ta *vm.TypedArrayObject) []byte {
 	if ta == nil {
 		return nil
 	}
-	buf := ta.GetBuffer()
-	if buf == nil || buf.IsDetached() {
+	var data []byte
+	if ta.IsSharedBuffer() {
+		data = ta.GetSharedBuffer().GetData()
+	} else if buf := ta.GetBuffer(); buf != nil && !buf.IsDetached() {
+		data = buf.GetData()
+	} else {
 		return nil
 	}
-	data := buf.GetData()
 	off, ln := ta.GetByteOffset(), ta.GetByteLength()
 	if off < 0 || ln < 0 || off+ln > len(data) {
 		return nil
@@ -479,7 +472,7 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 	ctor := vm.NewConstructorWithProps(1, true, "Buffer", func(args []vm.Value) (vm.Value, error) {
 		if !warned {
 			checks++
-			if checks <= 10000 && (pendingDeprecation() || !callerInNodeModules(vmInst, 3)) {
+			if checks <= 10000 && (pendingDeprecation(vmInst) || !callerInNodeModules(vmInst, 3)) {
 				warned = true
 				emitProcessWarning(vmInst, "Buffer() is deprecated due to security and usability issues. "+
 					"Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.",
@@ -959,8 +952,8 @@ func newBufferWithProto(data []byte, protoVal vm.Value) vm.Value {
 }
 
 // pendingDeprecation is --pending-deprecation, or NODE_PENDING_DEPRECATION=1.
-func pendingDeprecation() bool {
-	return hasExecArg("--pending-deprecation") || os.Getenv("NODE_PENDING_DEPRECATION") == "1"
+func pendingDeprecation(vmInst *vm.VM) bool {
+	return hasExecArg(vmInst, "--pending-deprecation") || os.Getenv("NODE_PENDING_DEPRECATION") == "1"
 }
 
 // callerInNodeModules is Node's isInsideNodeModules(frameLimit): whether

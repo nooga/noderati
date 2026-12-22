@@ -19,48 +19,50 @@ import (
 // Built with the real legacy numeric `.code` table the WHATWG spec still
 // defines (an instance whose `name` matches one of the 25 legacy names
 // gets the matching code, everything else gets 0) - a real, if small,
-// static lookup, not a stand-in. Per spec, DOMException does NOT extend
-// Error (checked directly against the spec, not assumed) - it's its own
-// interface with just message/name/code - so this doesn't pretend it's
-// an Error subclass either. Native Go constructor with a real
-// `.prototype`, not JS run through EvalCode/RunCode, for the same reason
-// file_global.go is (see its own doc comment - paserati#298).
+// static lookup, not a stand-in. As in Node, an instance is a real error: its
+// prototype chain goes through Error.prototype and it has a stack, while
+// name, message and code are accessors on DOMException.prototype. Native Go
+// constructor with a real `.prototype`, not JS run through
+// EvalCode/RunCode, for the same reason file_global.go is (see its own doc
+// comment - paserati#298).
+const domExceptionName, domExceptionMessage = "[[DOMExceptionName]]", "[[DOMExceptionMessage]]"
+
 var domExceptionLegacyCodes = map[string]int{
-	"IndexSizeError":              1,
-	"DOMStringSizeError":          2,
-	"HierarchyRequestError":       3,
-	"WrongDocumentError":          4,
-	"InvalidCharacterError":       5,
-	"NoDataAllowedError":          6,
-	"NoModificationAllowedError":  7,
-	"NotFoundError":               8,
-	"NotSupportedError":           9,
-	"InUseAttributeError":         10,
-	"InvalidStateError":           11,
-	"SyntaxError":                 12,
-	"InvalidModificationError":    13,
-	"NamespaceError":              14,
-	"InvalidAccessError":          15,
-	"ValidationError":             16,
-	"TypeMismatchError":           17,
-	"SecurityError":               18,
-	"NetworkError":                19,
-	"AbortError":                  20,
-	"URLMismatchError":            21,
-	"QuotaExceededError":          22,
-	"TimeoutError":                23,
-	"InvalidNodeTypeError":        24,
-	"DataCloneError":              25,
-	"EncodingError":               0,
-	"NotReadableError":            0,
-	"UnknownError":                0,
-	"ConstraintError":             0,
-	"DataError":                   0,
-	"TransactionInactiveError":    0,
-	"ReadOnlyError":               0,
-	"VersionError":                0,
-	"OperationError":              0,
-	"NotAllowedError":             0,
+	"IndexSizeError":             1,
+	"DOMStringSizeError":         2,
+	"HierarchyRequestError":      3,
+	"WrongDocumentError":         4,
+	"InvalidCharacterError":      5,
+	"NoDataAllowedError":         6,
+	"NoModificationAllowedError": 7,
+	"NotFoundError":              8,
+	"NotSupportedError":          9,
+	"InUseAttributeError":        10,
+	"InvalidStateError":          11,
+	"SyntaxError":                12,
+	"InvalidModificationError":   13,
+	"NamespaceError":             14,
+	"InvalidAccessError":         15,
+	"ValidationError":            16,
+	"TypeMismatchError":          17,
+	"SecurityError":              18,
+	"NetworkError":               19,
+	"AbortError":                 20,
+	"URLMismatchError":           21,
+	"QuotaExceededError":         22,
+	"TimeoutError":               23,
+	"InvalidNodeTypeError":       24,
+	"DataCloneError":             25,
+	"EncodingError":              0,
+	"NotReadableError":           0,
+	"UnknownError":               0,
+	"ConstraintError":            0,
+	"DataError":                  0,
+	"TransactionInactiveError":   0,
+	"ReadOnlyError":              0,
+	"VersionError":               0,
+	"OperationError":             0,
+	"NotAllowedError":            0,
 }
 
 func installDOMExceptionGlobal(p *driver.Paserati) {
@@ -80,28 +82,75 @@ func installDOMExceptionGlobal(p *driver.Paserati) {
 		return
 	}
 
-	proto := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+	errorCtor := mustGlobal(vmInst, "Error")
+	errorProto, _ := vmInst.GetProperty(errorCtor, "prototype")
+	proto := vm.NewObject(errorProto).AsPlainObject()
 
-	ctor := vm.NewConstructorWithProps(2, false, "DOMException", func(args []vm.Value) (vm.Value, error) {
-		obj := vm.NewObject(vm.NewValueFromPlainObject(proto)).AsPlainObject()
-		self := vm.NewValueFromPlainObject(obj)
-
-		message := ""
-		if len(args) > 0 && !args[0].IsUndefined() {
-			message = args[0].ToString()
+	ctor := vm.NewConstructorWithProps(0, false, "DOMException", func(args []vm.Value) (vm.Value, error) {
+		text := func(i int, def string) (string, error) {
+			v := argAt(args, i)
+			if v.IsUndefined() {
+				return def, nil
+			}
+			if v.Type() == vm.TypeSymbol {
+				return "", vmInst.NewTypeError("Cannot convert a Symbol value to a string")
+			}
+			s, err := vmInst.Call(mustGlobal(vmInst, "String"), vm.Undefined, []vm.Value{v})
+			return s.ToString(), err
 		}
-		name := "Error"
-		if len(args) > 1 && !args[1].IsUndefined() {
-			name = args[1].ToString()
+		message, err := text(0, "")
+		if err != nil {
+			return vm.Undefined, err
 		}
-		code := domExceptionLegacyCodes[name]
-
-		obj.SetOwn("message", vm.NewString(message))
-		obj.SetOwn("name", vm.NewString(name))
-		obj.SetOwn("code", vm.NumberValue(float64(code)))
-
+		name, cause := "Error", vm.Undefined
+		if options := argAt(args, 1); options.IsObject() {
+			n, err := vmInst.GetProperty(options, "name")
+			if err != nil {
+				return vm.Undefined, err
+			}
+			if !n.IsUndefined() {
+				name = n.ToString()
+			}
+			if c, ok := objOption(options, "cause"); ok {
+				cause = c
+			}
+		} else if name, err = text(1, "Error"); err != nil {
+			return vm.Undefined, err
+		}
+		self, err := vmInst.Construct(errorCtor, []vm.Value{vm.NewString(message)})
+		if err != nil {
+			return vm.Undefined, err
+		}
+		obj := self.AsPlainObject()
+		obj.DeleteOwn("message")
+		obj.SetInternal(domExceptionMessage, vm.NewString(message))
+		obj.SetInternal(domExceptionName, vm.NewString(name))
+		obj.SetPrototype(vm.NewValueFromPlainObject(proto))
+		if !cause.IsUndefined() {
+			obj.SetOwnNonEnumerable("cause", cause)
+		}
 		return self, nil
 	})
+	accessor := func(name string, get func(obj *vm.PlainObject) (vm.Value, bool)) {
+		yes := true
+		proto.DefineAccessorProperty(name, vm.NewNativeFunction(0, false, "get "+name, func([]vm.Value) (vm.Value, error) {
+			if this := vmInst.GetThis(); this.Type() == vm.TypeObject {
+				if v, ok := get(this.AsPlainObject()); ok {
+					return v, nil
+				}
+			}
+			return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_THIS", `Value of "this" must be of type DOMException`)
+		}), true, vm.Undefined, false, &yes, &yes)
+	}
+	accessor("name", func(obj *vm.PlainObject) (vm.Value, bool) { return obj.GetInternal(domExceptionName) })
+	accessor("message", func(obj *vm.PlainObject) (vm.Value, bool) { return obj.GetInternal(domExceptionMessage) })
+	accessor("code", func(obj *vm.PlainObject) (vm.Value, bool) {
+		name, ok := obj.GetInternal(domExceptionName)
+		return vm.NumberValue(float64(domExceptionLegacyCodes[name.ToString()])), ok
+	})
+	if tag, err := vmInst.GetProperty(mustGlobal(vmInst, "Symbol"), "toStringTag"); err == nil {
+		_ = jsDefineHidden(vmInst, vm.NewValueFromPlainObject(proto), tag, vm.NewString("DOMException"))
+	}
 	if props := ctor.AsNativeFunctionWithProps(); props != nil && props.Properties != nil {
 		props.Properties.DefineFixedProperty("prototype", vm.NewValueFromPlainObject(proto))
 		// Legacy static/instance code constants (DOMException.SYNTAX_ERR
@@ -117,12 +166,25 @@ func installDOMExceptionGlobal(p *driver.Paserati) {
 			"QUOTA_EXCEEDED_ERR": 22, "TIMEOUT_ERR": 23, "INVALID_NODE_TYPE_ERR": 24,
 			"DATA_CLONE_ERR": 25,
 		}
-		for constName, code := range legacyConstantNames {
+		for constName, code := range inOrder(legacyConstantNames) {
 			props.Properties.DefineFixedProperty(constName, vm.NumberValue(float64(code)))
 			proto.DefineFixedProperty(constName, vm.NumberValue(float64(code)))
 		}
 	}
 	proto.SetOwnNonEnumerable("constructor", ctor)
+	// paserati's Error.prototype.toString does not see accessors.
+	proto.SetOwnNonEnumerable("toString", vm.NewNativeFunction(0, false, "toString", func([]vm.Value) (vm.Value, error) {
+		this := vmInst.GetThis()
+		name, err := vmInst.GetProperty(this, "name")
+		if err != nil {
+			return vm.Undefined, err
+		}
+		message, err := vmInst.GetProperty(this, "message")
+		if err != nil || message.ToString() == "" {
+			return name, err
+		}
+		return vm.NewString(name.ToString() + ": " + message.ToString()), nil
+	}))
 
 	gobj.SetOwn("DOMException", ctor)
 }

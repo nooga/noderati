@@ -20,6 +20,8 @@ import { resolve as resolvePath, dirname, join } from "path";
 const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
 const kFd = Symbol("kFd");
 const kPending = Symbol("kPending");
+const kTransferred = Symbol("kTransferred");
+const messaging = globalThis.__noderatiMessaging;
 const kDirEntries = Symbol("kDirEntries");
 const kDirClosed = Symbol("kDirClosed");
 
@@ -550,8 +552,24 @@ class FileHandle extends EventEmitter {
   }
   get fd() { return this[kFd]; }
   _fd(syscall) {
+    if (this[kTransferred]) {
+      const err = fileClosed(syscall);
+      err.message = "The FileHandle has been transferred";
+      throw err;
+    }
     if (this[kFd] === -1) throw fileClosed(syscall);
     return this[kFd];
+  }
+  // What another thread gets when this is on a transfer list.
+  [messaging.transferSymbol]() {
+    if (this[kFd] === -1 || this[kPending].size > 0) {
+      throw new DOMException("Cannot transfer FileHandle while in use", "DataCloneError");
+    }
+    const fd = this[kFd];
+    this[kFd] = -1;
+    this[kTransferred] = true;
+    messaging.fdMoved(fd, false);
+    return { data: { fd }, deserializeInfo: "internal/fs/promises:FileHandle" };
   }
   async appendFile(data, options) { return this.writeFile(data, options); }
   async chmod(mode) { fs.fchmodSync(this._fd("fchmod"), mode); }
@@ -682,6 +700,10 @@ class FileHandle extends EventEmitter {
 
 export const promises_open = async function open(path, flags, mode) {
   return new FileHandle(await call("open", path, flags == null ? "r" : flags, mode == null ? 0o666 : mode));
+};
+messaging.restorers["internal/fs/promises:FileHandle"] = ({ fd }) => {
+  messaging.fdMoved(fd, true);
+  return new FileHandle(fd);
 };
 // fs.promises.writeFile(fileHandle | path, data, options): a FileHandle is
 // written through its own writeFile (the Go-native version below it takes

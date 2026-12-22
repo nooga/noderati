@@ -5,9 +5,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/nooga/paserati/pkg/driver"
 	"github.com/nooga/paserati/pkg/vm"
@@ -61,13 +63,6 @@ func installChildProcessNatives(p *driver.Paserati) {
 		return spawnSyncNative(vmInst, args[0].ToString(), stringArrayFromValue(argAt(args, 1)), argAt(args, 2)), nil
 	}))
 
-	obj.SetOwn("__noderatiFork", vm.NewNativeFunction(3, false, "__noderatiFork", func(args []vm.Value) (vm.Value, error) {
-		if len(args) < 2 {
-			return vm.Undefined, nil
-		}
-		return forkChild(vmInst, args[0].ToString(), stringArrayFromValue(args[1]), argAt(args, 2))
-	}))
-
 	obj.SetOwn("__noderatiSpawn", vm.NewNativeFunction(3, false, "__noderatiSpawn", func(args []vm.Value) (vm.Value, error) {
 		if len(args) < 1 {
 			return vm.Undefined, nil
@@ -83,25 +78,10 @@ func installChildProcessNatives(p *driver.Paserati) {
 		// started), which the shim publishes on child_process.spawn.
 		if t := argAt(args, 3); t.Type() == vm.TypeObject {
 			spawnErr := vm.Undefined
-			extras := spawnExtras{target: t.AsPlainObject(), spawnErr: &spawnErr}
-			if slot := ipcSlot(opts); slot >= 0 {
-				if _, err := spawnWithIPC(vmInst, command, cmdArgs, opts, slot, extras); err != nil {
-					return vm.Undefined, err
-				}
-			} else {
-				spawnProcessWith(vmInst, command, cmdArgs, opts, extras)
-			}
+			spawnProcessWith(vmInst, command, cmdArgs, opts, spawnExtras{target: t.AsPlainObject(), spawnErr: &spawnErr})
 			return spawnErr, nil
 		}
-		if slot := ipcSlot(opts); slot >= 0 {
-			child, err := spawnWithIPC(vmInst, command, cmdArgs, opts, slot, spawnExtras{})
-			if err != nil {
-				return vm.Undefined, err
-			}
-			return vm.NewValueFromPlainObject(child), nil
-		}
-		child, _ := spawnProcessWith(vmInst, command, cmdArgs, opts, spawnExtras{})
-		return vm.NewValueFromPlainObject(child), nil
+		return spawnProcess(vmInst, command, cmdArgs, opts), nil
 	}))
 }
 
@@ -135,14 +115,17 @@ type spawnOptions struct {
 	env      []string // nil means "inherit noderati's own environment" (Go's default); non-nil replaces it entirely, matching Node's own spawn(): passing an env object replaces, never merges.
 	detached bool
 	stdio    [3]stdioSpec
+	extra    []stdioSpec // descriptor 3 and up
+	advanced bool        // the IPC channel's serialization
 }
 
 // stdioSpec is one of options.stdio's first three slots: a pipe (the
 // default), the parent's own fd (inherit, a number, or a stream with an
 // fd), or /dev/null (ignore).
 type stdioSpec struct {
-	mode string // "pipe", "inherit", "ignore"
+	mode string // "pipe", "inherit", "ignore"; past the first three also "ipc"
 	file *os.File
+	ours bool // file is a copy, to be closed once the child has it
 }
 
 func stdioFileForFd(fd int) *os.File {
@@ -160,6 +143,56 @@ func stdioFileForFd(fd int) *os.File {
 	return nil
 }
 
+// inheritedFd is a slot that gives the child a descriptor of this process.
+func inheritedFd(fd int) stdioSpec {
+	if f := stdioFileForFd(fd); f != nil {
+		return stdioSpec{mode: "inherit", file: f}
+	}
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	copied, err := syscall.Dup(fd)
+	if err != nil {
+		return stdioSpec{mode: "ignore"}
+	}
+	syscall.CloseOnExec(copied)
+	return stdioSpec{mode: "inherit", file: os.NewFile(uintptr(copied), "stdio"), ours: true}
+}
+
+// socketOf is the socket of a handle, or of a net.Socket or net.Server.
+func socketOf(v vm.Value) syscall.Conn {
+	if h, ok := objOption(v, "_handle"); ok && h.Type() == vm.TypeObject {
+		v = h
+	}
+	sc, _ := passableSocket(v)
+	return sc
+}
+
+// parseExtraStdioEntry is parseStdioEntry for descriptor 3 and up, where
+// nothing is the default.
+func parseExtraStdioEntry(v vm.Value, index int) stdioSpec {
+	switch {
+	case isNullish(v):
+		return stdioSpec{mode: "ignore"}
+	case v.IsString():
+		switch s := v.ToString(); s {
+		case "ignore", "ipc":
+			return stdioSpec{mode: s}
+		case "inherit":
+			return inheritedFd(index)
+		}
+		return stdioSpec{mode: "pipe"}
+	case v.IsNumber():
+		return inheritedFd(int(v.ToFloat()))
+	}
+	if sc := socketOf(v); sc != nil {
+		return inheritedFd(descriptorOf(sc))
+	}
+	if fd, ok := objOption(v, "fd"); ok && fd.IsNumber() {
+		return inheritedFd(int(fd.ToFloat()))
+	}
+	return stdioSpec{mode: "ignore"}
+}
+
 func parseStdioEntry(v vm.Value, index int) stdioSpec {
 	switch {
 	case isNullish(v):
@@ -168,8 +201,8 @@ func parseStdioEntry(v vm.Value, index int) stdioSpec {
 		switch v.ToString() {
 		case "inherit":
 			return stdioSpec{mode: "inherit", file: stdioFileForFd(index)}
-		case "ignore":
-			return stdioSpec{mode: "ignore"}
+		case "ignore", "ipc":
+			return stdioSpec{mode: v.ToString()}
 		default: // "pipe", "overlapped"
 			return stdioSpec{mode: "pipe"}
 		}
@@ -178,6 +211,9 @@ func parseStdioEntry(v vm.Value, index int) stdioSpec {
 			return stdioSpec{mode: "inherit", file: f}
 		}
 	case v.Type() == vm.TypeObject:
+		if sc := socketOf(v); sc != nil {
+			return inheritedFd(descriptorOf(sc))
+		}
 		// A stream: process.stdout & co. carry an fd.
 		if fdVal, ok := objOption(v, "fd"); ok && fdVal.IsNumber() {
 			if f := stdioFileForFd(int(fdVal.ToFloat())); f != nil {
@@ -213,11 +249,17 @@ func parseSpawnOptions(v vm.Value) spawnOptions {
 	if detachedVal, ok := obj.GetOwn("detached"); ok {
 		opts.detached = detachedVal.IsTruthy()
 	}
+	if v, ok := obj.GetOwn("serialization"); ok {
+		opts.advanced = v.IsString() && v.ToString() == "advanced"
+	}
 	if stdioVal, ok := obj.GetOwn("stdio"); ok {
 		if stdioVal.Type() == vm.TypeArray {
 			arr := stdioVal.AsArray()
 			for i := 0; i < 3; i++ {
 				opts.stdio[i] = parseStdioEntry(argAt(arrayValues(arr), i), i)
+			}
+			for i := 3; i < arr.Length(); i++ {
+				opts.extra = append(opts.extra, parseExtraStdioEntry(arr.Get(i), i))
 			}
 		} else if !isNullish(stdioVal) {
 			for i := 0; i < 3; i++ {
@@ -236,21 +278,18 @@ func arrayValues(arr *vm.ArrayObject) []vm.Value {
 	return out
 }
 
-// spawnExtras carries what an IPC channel adds to a plain spawn: the socket
-// handed to the child as descriptor ipcSlot (ipcFile is nil without a
-// channel), and the env vars announcing it.
+// spawnExtras is what ChildProcess.prototype.spawn adds to a plain spawn.
 type spawnExtras struct {
-	ipcSlot  int
-	ipcFile  *os.File
-	extraEnv []string
-	// beforeClose, when set, is given what emits 'close' and runs it once the
-	// channel is gone: like the output pipes, 'close' waits for it.
-	beforeClose func(emitClose func())
 	// target, when set, becomes the child object (a ChildProcess whose
 	// spawn() was called) instead of a fresh emitter.
 	target *vm.PlainObject
 	// spawnErr, when set, receives the error a failed start emits.
 	spawnErr *vm.Value
+}
+
+func spawnProcess(vmInst *vm.VM, command string, args []string, optsVal vm.Value) vm.Value {
+	child, _ := spawnProcessWith(vmInst, command, args, optsVal, spawnExtras{})
+	return vm.NewValueFromPlainObject(child)
 }
 
 func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.Value, extras spawnExtras) (*vm.PlainObject, bool) {
@@ -266,20 +305,12 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 	if cmd.Env == nil {
 		cmd.Env = os.Environ()
 	}
-	if len(extras.extraEnv) > 0 {
-		if cmd.Env == nil {
-			cmd.Env = os.Environ()
-		}
-		cmd.Env = append(cmd.Env, extras.extraEnv...)
+	more := &extraStdio{mode: "json"}
+	if opts.advanced {
+		more.mode = "advanced"
 	}
-	if extras.ipcFile != nil {
-		if slot := extras.ipcSlot; slot < len(opts.stdio) {
-			opts.stdio[slot] = stdioSpec{mode: "inherit", file: extras.ipcFile}
-		} else {
-			cmd.ExtraFiles = make([]*os.File, slot-len(opts.stdio)+1)
-			cmd.ExtraFiles[slot-len(opts.stdio)] = extras.ipcFile
-		}
-	}
+	more.open(vmInst, opts, cmd)
+	defer more.closeChildEnds()
 	if opts.detached {
 		setDetached(cmd)
 	}
@@ -309,6 +340,18 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 			}
 			return vm.Null
 		case "ignore":
+			return vm.Null
+		case "ipc":
+			if f := more.openChannel(cmd, i); f != nil {
+				switch i {
+				case 0:
+					cmd.Stdin = f
+				case 1:
+					cmd.Stdout = f
+				case 2:
+					cmd.Stderr = f
+				}
+			}
 			return vm.Null
 		}
 		if i == 0 {
@@ -373,10 +416,8 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 	for _, v := range []vm.Value{stdinVal, stdoutVal, stderrVal} {
 		stdioArr.AsArray().Append(v)
 	}
-	if extras.ipcFile != nil {
-		for stdioArr.AsArray().Length() <= extras.ipcSlot {
-			stdioArr.AsArray().Append(vm.Null)
-		}
+	for _, v := range more.values {
+		stdioArr.AsArray().Append(v)
 	}
 	child.SetOwn("stdio", stdioArr)
 	child.SetOwn("pid", vm.Undefined)
@@ -463,6 +504,15 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 
 	rt.BeginExternalOp()
 
+	var channelEnded chan struct{}
+	if more.channel != nil {
+		c, err := setupIPCChannel(vmInst, child, more.channel, more.channelFd, more.mode, false)
+		if err != nil {
+			scheduleEmit(vmInst, child, "error", newJSError(vmInst, err.Error()))
+		} else {
+			channelEnded = c.ended
+		}
+	}
 	if err := cmd.Start(); err != nil {
 		rt.EndExternalOp()
 		errVal := spawnErrorValue(vmInst, command, args, err)
@@ -500,9 +550,70 @@ func spawnProcessWith(vmInst *vm.VM, command string, args []string, optsVal vm.V
 	for _, pmp := range pumps {
 		go pumpSpawnStream(vmInst, pmp.r, pmp.stream, &pumpDone)
 	}
-	go waitSpawnProcess(vmInst, child, cmd, rt, &pumpDone, extras.beforeClose)
+	go waitSpawnProcess(vmInst, child, cmd, rt, &pumpDone, channelEnded)
 
 	return child, true
+}
+
+// extraStdio is descriptor 3 and up of a child that is being started.
+type extraStdio struct {
+	values    []vm.Value // child.stdio[3...]: a handle object, or null
+	childEnds []*os.File
+	channel   *os.File // this side of the IPC channel
+	channelFd int
+	mode      string
+}
+
+func (e *extraStdio) closeChildEnds() {
+	for _, f := range e.childEnds {
+		_ = f.Close()
+	}
+}
+
+// openChannel makes the IPC channel, which the child has as descriptor fd.
+func (e *extraStdio) openChannel(cmd *exec.Cmd, fd int) *os.File {
+	ours, theirs, ourFd, err := ipcPair()
+	if err != nil {
+		return nil
+	}
+	e.childEnds = append(e.childEnds, theirs)
+	e.channel, e.channelFd = ours, ourFd
+	cmd.Env = append(cmd.Env, "NODE_CHANNEL_FD="+strconv.Itoa(fd), "NODE_CHANNEL_SERIALIZATION_MODE="+e.mode)
+	return theirs
+}
+
+func (e *extraStdio) open(vmInst *vm.VM, opts spawnOptions, cmd *exec.Cmd) {
+	for _, spec := range opts.stdio {
+		if spec.ours {
+			e.childEnds = append(e.childEnds, spec.file)
+		}
+	}
+	for i, spec := range opts.extra {
+		value := vm.Null
+		var file *os.File
+		switch spec.mode {
+		case "inherit":
+			file = spec.file
+			if spec.ours {
+				e.childEnds = append(e.childEnds, file)
+			}
+		case "ipc":
+			file = e.openChannel(cmd, 3+i)
+		case "pipe":
+			ours, theirs, fd, err := ipcPair()
+			if err != nil {
+				break
+			}
+			file = theirs
+			e.childEnds = append(e.childEnds, theirs)
+			if h, err := adoptSocket(vmInst, fd, "connection"); err == nil {
+				value = h
+			}
+			_ = ours.Close()
+		}
+		cmd.ExtraFiles = append(cmd.ExtraFiles, file)
+		e.values = append(e.values, value)
+	}
 }
 
 func loadSpawnHandle(child *vm.PlainObject) *spawnHandle {
@@ -550,7 +661,7 @@ func pumpSpawnStream(vmInst *vm.VM, r io.ReadCloser, stream *vm.PlainObject, wg 
 
 func waitSpawnProcess(vmInst *vm.VM, child *vm.PlainObject, cmd *exec.Cmd, rt interface {
 	EndExternalOp()
-}, pumpDone *sync.WaitGroup, beforeClose func(func())) {
+}, pumpDone *sync.WaitGroup, channelEnded <-chan struct{}) {
 	// Must not call cmd.Wait() until both pipe-reading goroutines have
 	// actually finished draining stdout/stderr - see spawnProcess's own
 	// comment on pumpDone for why racing this (the previous shape) was a
@@ -570,17 +681,27 @@ func waitSpawnProcess(vmInst *vm.VM, child *vm.PlainObject, cmd *exec.Cmd, rt in
 			scheduleEmit(vmInst, child, "error", vm.NewString(err.Error()))
 		}
 	}
-	vmInst.GetAsyncRuntime().ScheduleNextTick(func() {
+	onExit := func() {
 		child.SetOwn("exitCode", codeVal)
 		child.SetOwn("signalCode", sigVal)
 		emitOnObject(vmInst, child, "exit", codeVal, sigVal)
-		emitClose := func() { emitOnObject(vmInst, child, "close", codeVal, sigVal) }
-		if beforeClose != nil {
-			beforeClose(emitClose)
-		} else {
-			emitClose()
+		emitOnObject(vmInst, child, "close", codeVal, sigVal)
+	}
+	if channelEnded != nil {
+		// The last messages and the 'disconnect' of a child come before its
+		// 'exit', unless something it started still has the channel open.
+		select {
+		case <-channelEnded:
+		case <-time.After(100 * time.Millisecond):
 		}
-	})
+		// The end of the channel is a macrotask that is already queued, and
+		// 'disconnect' comes some ticks after it, so 'exit' is for the turn
+		// after that one.
+		async := vmInst.GetAsyncRuntime()
+		async.ScheduleMacrotask(func() { async.ScheduleMacrotask(onExit) })
+	} else {
+		vmInst.GetAsyncRuntime().ScheduleNextTick(onExit)
+	}
 	// Only balance the original spawn-time BeginExternalOp() if this
 	// child is still ref'd - an unref() that already ran (see
 	// spawnProcess's own unref/ref natives) already called EndExternalOp()

@@ -145,7 +145,7 @@ func installFSPromisesAlias(p *driver.Paserati) {
 	// whole-module value (what real code actually destructures
 	// `.promises` off of) would never see the addition.
 	ns := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-	for name, val := range fsExports {
+	for name, val := range inOrder(fsExports) {
 		if name == "default" {
 			continue
 		}

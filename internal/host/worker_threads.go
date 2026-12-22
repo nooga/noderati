@@ -1,16 +1,24 @@
 package host
 
 import (
+	_ "embed"
+
 	"github.com/nooga/paserati/pkg/driver"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
-// uncloneableMarker is a hidden own-property structuredclone.go's own
-// structuredCloneValue checks for before cloning an object - shared here
-// so markAsUncloneable (below) and the actual clone-time check agree on
-// the same name without either file needing to know the other's
-// internals beyond this one constant.
-const uncloneableMarker = "__noderatiUncloneable"
+// workerShim is the JS half of worker_threads: the Worker class, what a
+// worker thread sets up before its program runs, environment data,
+// postMessageToThread and an in-process Web Locks LockManager. It is loaded
+// on first use: undici requires worker_threads at startup, and none of this
+// is needed until then.
+//
+//go:embed worker_threads.js
+var workerShim string
+
+const workerShimSpec = "noderati-internal:worker"
+
+func init() { registerJSShim(workerShimSpec, workerShim) }
 
 func declareWorkerThreads(p *driver.Paserati) {
 	p.DeclareModule("worker_threads", func(m *driver.ModuleBuilder) {
@@ -28,32 +36,19 @@ func installWorkerThreadsExports(p *driver.Paserati) {
 		return
 	}
 	installWorkerNative(p)
+	ts := threadOf(vmInst)
 	exports := rec.GetExportValues()
-	api := messageChannelFor(vmInst)
-	exports["MessageChannel"] = api.channel
-	exports["MessagePort"] = api.port
-	exports["receiveMessageOnPort"] = api.receive
-	exports["threadId"] = vm.NumberValue(0)
+	exports["isMainThread"] = vm.BooleanValue(ts.worker == nil)
+	exports["parentPort"] = vm.Null
+	exports["threadId"] = vm.NumberValue(float64(ts.id))
 	exports["threadName"] = vm.NewString("")
 	exports["isInternalThread"] = vm.False
 	exports["workerData"] = vm.Null
 	exports["SHARE_ENV"] = workerShareEnvSymbol(vmInst)
-	exports["resourceLimits"] = vm.NewValueFromPlainObject(vm.NewObject(vmInst.ObjectPrototype).AsPlainObject())
-	// markAsUncloneable(obj): real Node marks obj so a later
-	// structuredClone()/postMessage attempt on it throws DataCloneError.
-	// Real undici's webidl marks its Request/Response/Cache objects with it;
-	// structuredclone.go's structuredCloneValue checks the marker.
-	exports["markAsUncloneable"] = vm.NewNativeFunction(1, false, "markAsUncloneable", func(args []vm.Value) (vm.Value, error) {
-		if len(args) > 0 && args[0].Type() == vm.TypeObject {
-			if obj := args[0].AsPlainObject(); obj != nil {
-				obj.SetOwnNonEnumerable(uncloneableMarker, vm.True)
-			}
-		}
-		return vm.Undefined, nil
-	})
+	exports["resourceLimits"] = vm.NewObject(vmInst.ObjectPrototype)
 
 	ns := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-	for name, val := range exports {
+	for name, val := range inOrder(exports) {
 		if name == "default" {
 			continue
 		}
@@ -61,27 +56,26 @@ func installWorkerThreadsExports(p *driver.Paserati) {
 	}
 	exports["default"] = vm.NewValueFromPlainObject(ns)
 
-	// Worker, BroadcastChannel and the rest live in the JS shim
-	// (worker_threads_shim.go), loaded on first use.
-	lazy := threadOf(vmInst).lazy
-	installLazyJSExportsFrom(p, "worker_threads", lazy,
-		[]string{"getEnvironmentData", "setEnvironmentData", "markAsUntransferable", "isMarkedAsUntransferable", "moveMessagePortToContext", "postMessageToThread"},
-		[]string{"Worker", "BroadcastChannel"})
+	installLazyJSExportsFrom(p, "worker_threads", ts.messaging,
+		[]string{"markAsUncloneable", "markAsUntransferable", "isMarkedAsUntransferable", "moveMessagePortToContext", "receiveMessageOnPort"},
+		[]string{"MessageChannel", "MessagePort", "BroadcastChannel"})
+	installLazyJSExportsFrom(p, "worker_threads", ts.lazy,
+		[]string{"getEnvironmentData", "setEnvironmentData", "postMessageToThread"},
+		[]string{"Worker"})
 	// locks is an object, resolved on first read of the default export.
 	yes := true
 	ns.DefineAccessorProperty("locks", vm.NewNativeFunction(0, false, "get locks", func(_ []vm.Value) (vm.Value, error) {
-		return lazy.get("locks")
+		return ts.lazy.get("locks")
 	}), true, vm.Undefined, false, &yes, &yes)
 	exports["locks"] = vm.Undefined
-	// BroadcastChannel is also a global, resolved to the real class on
-	// first read so it's identical to the module's.
-	g := vmInst.GlobalObject
-	no := false
-	g.DefineAccessorProperty("BroadcastChannel", vm.NewNativeFunction(0, false, "get BroadcastChannel", func(_ []vm.Value) (vm.Value, error) {
-		return lazy.get("BroadcastChannel")
-	}), true, vm.NewNativeFunction(1, false, "set BroadcastChannel", func(args []vm.Value) (vm.Value, error) {
-		g.DeleteOwn("BroadcastChannel")
-		g.SetOwnNonEnumerable("BroadcastChannel", argAt(args, 0))
+	// A worker's shim says what the exports are there.
+	set := vm.NewNativeFunction(2, false, "setExport", func(args []vm.Value) (vm.Value, error) {
+		name := argAt(args, 0).ToString()
+		exports[name] = argAt(args, 1)
+		ns.SetOwn(name, argAt(args, 1))
 		return vm.Undefined, nil
-	}), true, &no, &yes)
+	})
+	if native, ok := vmInst.GlobalObject.GetOwn("__noderatiWorkerNative"); ok {
+		native.AsPlainObject().SetOwn("setExport", set)
+	}
 }

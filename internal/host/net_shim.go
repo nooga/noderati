@@ -12,7 +12,7 @@ import { channel as dcChannel, tracingChannel as dcTracingChannel } from "diagno
 const netClientSocketChannel = dcChannel("net.client.socket");
 const netServerSocketChannel = dcChannel("net.server.socket");
 const netServerListen = dcTracingChannel("net.server.listen");
-import { inspect as __inspect } from "node:util";
+import { getSystemErrorName, inspect as __inspect } from "node:util";
 
 const binding = globalThis.__noderatiNetBinding;
 const { Readable, Writable } = __stream;
@@ -304,6 +304,10 @@ function undestroy(s) {
   if (w) { w.ended = w.writable === false; w.ending = w.writable === false; w.finished = w.writable === false; w.finalCalled = false; w.prefinished = false; }
 }
 
+function fdType(fd) {
+  return process.getBuiltinModule("fs").fstatSync(fd).isFile() ? "FILE" : "UNKNOWN";
+}
+
 // ---- Socket ---------------------------------------------------------
 class Socket extends DuplexBase {
   constructor(options) {
@@ -336,6 +340,13 @@ class Socket extends DuplexBase {
     this[kBytesWritten] = 0;
     if (options.handle) {
       this._handle = options.handle;
+      initSocketHandle(this);
+    } else if (options.fd !== undefined) {
+      validateInt32(options.fd, "fd", 0);
+      const handle = binding.openFd(options.fd);
+      if (handle === undefined) throw makeErr(TypeError, "ERR_INVALID_FD_TYPE", "Unsupported fd type: " + fdType(options.fd));
+      if (handle.code) throw errnoException(handle, "open");
+      this._handle = handle;
       initSocketHandle(this);
     }
     this.on("end", onReadableStreamEnd);
@@ -910,6 +921,11 @@ class Server extends EventEmitter {
     if (cb !== null) this.once("listening", cb);
     const backlogFromArgs = toNumber(args.length > 1 && args[1]) || toNumber(args.length > 2 && args[2]);
     options = options._handle || options.handle || options;
+    if (binding.isListener(options)) {
+      this._handle = options;
+      this._listen2(null, -1, -1, backlogFromArgs, undefined);
+      return this;
+    }
     if (options.signal) {
       validateAbortSignal(options.signal, "options.signal");
       const signal = options.signal;
@@ -919,6 +935,10 @@ class Server extends EventEmitter {
         signal.addEventListener("abort", onAborted, { once: true });
         this.once("close", () => signal.removeEventListener("abort", onAborted));
       }
+    }
+    if (typeof options.fd === "number" && options.fd >= 0) {
+      listenInCluster(this, null, null, null, backlogFromArgs || options.backlog, options.fd, false, options);
+      return this;
     }
     if (args.length === 0 || typeof args[0] === "function" ||
         (typeof options.port === "undefined" && "port" in options) || options.port === null) {
@@ -930,13 +950,13 @@ class Server extends EventEmitter {
       if (options.host) {
         lookupAndListen(this, options.port | 0, options.host, backlog, options);
       } else {
-        this._listen2(null, options.port | 0, 4, backlog, options);
+        listenInCluster(this, null, options.port | 0, 4, backlog, undefined, options.exclusive || options.reusePort, options);
       }
       return this;
     }
     if (options.path && isPipeName(options.path)) {
       this._pipeName = options.path;
-      this._listen2(options.path, -1, -1, options.backlog || backlogFromArgs, options);
+      listenInCluster(this, options.path, -1, -1, options.backlog || backlogFromArgs, undefined, options.exclusive, options);
       return this;
     }
     if (!("port" in options) && !("path" in options)) {
@@ -945,29 +965,36 @@ class Server extends EventEmitter {
     throw ERR_INVALID_ARG_VALUE("options", options);
   }
 
-  _listen2(address, port, addressType, backlog, options) {
-    const listenOpts = { ipv6Only: !!(options && options.ipv6Only), reusePort: !!(options && options.reusePort) };
-    let rval;
-    if (addressType === -1) {
-      rval = binding.listen({ ...listenOpts, path: address });
-    } else if (!address) {
-      rval = binding.listen({ ...listenOpts, address: "::", port });
-      if (rval && rval.code) {
-        rval = binding.listen({ ...listenOpts, address: "0.0.0.0", port });
-        address = "0.0.0.0";
+  _listen2(address, port, addressType, backlog, options, fd) {
+    if (!this._handle) {
+      const listenOpts = { ipv6Only: !!(options && options.ipv6Only), reusePort: !!(options && options.reusePort) };
+      if (backlog) listenOpts.backlog = backlog;
+      let rval;
+      if (typeof fd === "number" && fd >= 0) {
+        rval = binding.listen({ ...listenOpts, fd });
+        address = null;
+        port = null;
+      } else if (addressType === -1) {
+        rval = binding.listen({ ...listenOpts, path: address });
+      } else if (!address) {
+        rval = binding.listen({ ...listenOpts, address: "::", port });
+        if (rval && rval.code) {
+          rval = binding.listen({ ...listenOpts, address: "0.0.0.0", port });
+          address = "0.0.0.0";
+        } else {
+          address = "::";
+        }
       } else {
-        address = "::";
+        rval = binding.listen({ ...listenOpts, address, port });
       }
-    } else {
-      rval = binding.listen({ ...listenOpts, address, port });
+      if (rval && rval.code) {
+        const error = uvExceptionWithHostPort(rval, "listen", address, port);
+        if (netServerListen.hasSubscribers) netServerListen.error.publish({ server: this, error });
+        process.nextTick(() => this.emit("error", error));
+        return;
+      }
+      this._handle = rval;
     }
-    if (rval && rval.code) {
-      const error = uvExceptionWithHostPort(rval, "listen", address, port);
-      if (netServerListen.hasSubscribers) netServerListen.error.publish({ server: this, error });
-      process.nextTick(() => this.emit("error", error));
-      return;
-    }
-    this._handle = rval;
     this._handle[kOwner] = this;
     this._handle.onconnection = onconnection;
     this._handle.onerror = (info) => this.emit("error", errnoException(info, "accept"));
@@ -995,8 +1022,36 @@ class Server extends EventEmitter {
   }
 
   getConnections(cb) {
-    if (typeof cb === "function") process.nextTick(cb, null, this._connections);
+    const end = (err, count) => { if (typeof cb === "function") process.nextTick(cb, err, count); };
+    if (!this._usingWorkers) {
+      end(null, this._connections);
+      return this;
+    }
+    // Some of the sockets are in other processes: ask them.
+    let left = this._workers.length;
+    let total = this._connections;
+    for (const sent of [...this._workers]) {
+      sent.getConnections((err, count) => {
+        if (left < 0) return;
+        if (err) {
+          left = -1;
+          end(err);
+          return;
+        }
+        total += count;
+        if (--left === 0) end(null, total);
+      });
+    }
     return this;
+  }
+
+  // sent: this server's sockets that went to one child process.
+  _setupWorker(sent) {
+    this._usingWorkers = true;
+    this._workers.push(sent);
+    sent.once("exit", () => {
+      this._workers.splice(this._workers.indexOf(sent), 1);
+    });
   }
 
   close(cb) {
@@ -1009,11 +1064,24 @@ class Server extends EventEmitter {
         this.once("close", cb);
       }
     }
+    this._listeningId++; // a handle that is still asked for comes too late
     if (this._handle) {
       this._handle.close();
       this._handle = null;
     }
-    this._emitCloseIfDrained();
+    if (this._usingWorkers && this._workers.length > 0) {
+      let left = this._workers.length;
+      this._connections++; // no 'close' before every process has answered
+      for (const sent of [...this._workers]) {
+        sent.close(() => {
+          if (--left > 0) return;
+          this._connections--;
+          this._emitCloseIfDrained();
+        });
+      }
+    } else {
+      this._emitCloseIfDrained();
+    }
     return this;
   }
 
@@ -1044,8 +1112,34 @@ function lookupAndListen(self, port, address, backlog, options) {
     if (err) {
       self.emit("error", err);
     } else {
-      self._listen2(ip, port, addressType, backlog, options);
+      listenInCluster(self, ip, port, ip ? addressType : 4, backlog, undefined, options.exclusive || options.reusePort, options);
     }
+  });
+}
+
+// listenInCluster listens, unless this is a cluster worker: there the primary
+// has the socket (see cluster.js), if the server is not to be exclusive.
+function listenInCluster(server, address, port, addressType, backlog, fd, exclusive, options) {
+  const { clusterWorker } = globalThis.__noderatiNetInternals;
+  if (!clusterWorker || exclusive) {
+    server._listen2(address, port, addressType, backlog, options, fd);
+    return;
+  }
+  const query = { address, port, addressType, fd, flags: options.ipv6Only ? 1 : 0, backlog: backlog || undefined };
+  if (options.readableAll) query.readableAll = true;
+  if (options.writableAll) query.writableAll = true;
+  const id = server._listeningId;
+  clusterWorker._getServer(server, query, (errno, handle) => {
+    if (id !== server._listeningId) { // closed in the meantime
+      if (handle) handle.close();
+      return;
+    }
+    if (errno) {
+      server.emit("error", exceptionWithHostPort({ errno, code: getSystemErrorName(errno) }, "bind", address, port));
+      return;
+    }
+    server._handle = handle;
+    server._listen2(address, port, addressType, backlog, options, fd);
   });
 }
 
@@ -1096,8 +1190,14 @@ function createServer(options, connectionListener) {
   return new Server(options, connectionListener);
 }
 
-function _createServerHandle(address, port, addressType, fd, flags) {
-  const rval = addressType === -1 ? binding.listen({ path: address }) : binding.listen({ address: address || "::", port: port | 0 });
+function _createServerHandle(address, port, addressType, fd, flags, backlog) {
+  let options;
+  if (typeof fd === "number" && fd >= 0) options = { fd };
+  else if (addressType === -1 || port === -1) options = { path: address };
+  else options = { address: address || "::", port: port | 0, ipv6Only: !!(flags & 1) };
+  if (backlog) options.backlog = backlog;
+  let rval = binding.listen(options);
+  if (rval && rval.code && !address && options.address === "::") rval = binding.listen({ ...options, address: "0.0.0.0" });
   if (rval && rval.code) return rval.errno;
   return rval;
 }

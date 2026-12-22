@@ -33,12 +33,27 @@ func inMainRealm(vmInst *vm.VM, fn func()) {
 	fn()
 }
 
+// asOrdinaryCall is fn, run as a function called without new. The first use
+// of a shim is often "new" on one of its classes, and the engine lets a module
+// that is evaluated inside a native constructor see that: its own Symbol()
+// then throws "Symbol is not a constructor". A constructor written in JS that
+// a native one constructs sees it too: Boolean(x) there is an object, and so
+// always true (paserati#817).
+func asOrdinaryCall(vmInst *vm.VM, fn func()) func() {
+	return func() {
+		_, _ = vmInst.Call(vm.NewNativeFunction(0, false, "", func([]vm.Value) (vm.Value, error) {
+			fn()
+			return vm.Undefined, nil
+		}), vm.Undefined, nil)
+	}
+}
+
 func (l *lazyJSModule) get(name string) (vm.Value, error) {
 	if !l.loaded {
 		l.loaded = true
 		var vals map[string]vm.Value
 		var err error
-		inMainRealm(l.p.GetVM(), func() {
+		inMainRealm(l.p.GetVM(), asOrdinaryCall(l.p.GetVM(), func() {
 			var rec vm.ModuleRecord
 			if rec, err = l.p.LoadModule(l.spec, "."); err != nil {
 				return
@@ -46,7 +61,7 @@ func (l *lazyJSModule) get(name string) (vm.Value, error) {
 			if err = rec.GetError(); err == nil {
 				vals, err = shimModuleExports(l.p, l.spec, rec)
 			}
-		})
+		}))
 		if err != nil {
 			l.err = fmt.Errorf("noderati: loading %s: %v", l.spec, err)
 		} else {
@@ -148,21 +163,39 @@ func installLazyJSExportsFrom(p *driver.Paserati, module string, lazy *lazyJSMod
 	}
 	for _, name := range classes {
 		name := name
-		var forward vm.Value
-		forward = vm.NewConstructorWithProps(0, true, name, func(args []vm.Value) (vm.Value, error) {
+		var forward, ctor vm.Value
+		ctor = vm.NewConstructorWithProps(0, true, name, func(args []vm.Value) (vm.Value, error) {
 			cls, err := lazy.get(name)
 			if err != nil {
 				return vm.Undefined, err
 			}
-			// Share the real prototype so instanceof against the
-			// forwarder (a named ESM import) holds.
-			if fp := forward.AsNativeFunctionWithProps(); fp != nil && fp.Properties != nil {
-				if proto, err := vmInst.GetProperty(cls, "prototype"); err == nil {
-					fp.Properties.SetOwnNonEnumerable("prototype", proto)
-				}
+			// The new.target of a subclass decides what is made.
+			target := vmInst.GetNewTarget()
+			if target.IsUndefined() {
+				return vmInst.Call(cls, vm.Undefined, args)
 			}
-			return vmInst.Construct(cls, args)
+			if target == forward || target == ctor {
+				target = cls
+			}
+			var made vm.Value
+			asOrdinaryCall(vmInst, func() { made, err = vmInst.ConstructWithNewTarget(cls, args, target) })()
+			return made, err
 		})
+		// The real prototype, so that instanceof and extends work with the
+		// forwarder (a named ESM import).
+		if fp := ctor.AsNativeFunctionWithProps(); fp != nil && fp.Properties != nil {
+			no := false
+			fp.Properties.DefineAccessorProperty("prototype", vm.NewNativeFunction(0, false, "", func([]vm.Value) (vm.Value, error) {
+				cls, err := lazy.get(name)
+				if err != nil {
+					return vm.Undefined, err
+				}
+				return vmInst.GetProperty(cls, "prototype")
+			}), true, vm.Undefined, false, &no, &no)
+		}
+		// Behind a proxy with no traps, because class ... extends reads the
+		// prototype of a native constructor without calling a getter.
+		forward = vm.NewProxy(ctor, vm.NewObject(vm.Null))
 		add(name, forward)
 	}
 }
