@@ -8,11 +8,11 @@ import (
 	"github.com/nooga/paserati/pkg/driver"
 )
 
-// TestImportRelativeCJSFile guards the OSPathResolver fix: a static ESM
+// TestImportRelativeCJSFile: a static ESM
 // `import` of a relative `.cjs` file (or a CJS-shaped `.js` file) must be
-// CJS-wrapped — require/module/exports injected — the same way
-// NodeModulesResolver already wraps a `.cjs` file reached via a bare
-// package specifier. Before this fix, OSPathResolver read the file as
+// CJS-wrapped — require/module/exports injected — as it
+// is the case for a `.cjs` file reached via a bare
+// package specifier. The loader once read the file as
 // plain source with no wrapping at all, so any top-level `require(...)`
 // call inside it threw "require is not defined" — found via jiti's real
 // lib/jiti-static.mjs, which does exactly this

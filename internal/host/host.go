@@ -55,15 +55,14 @@ func New(argv []string) *driver.Paserati {
 	installPerfHooksGlobals(p)
 	installAsyncContextAPI(p)
 	wrapStructuredClone(p)
-	p.AddResolver(NewNodeModulesResolver())
-	p.AddResolver(NewPackageImportsResolver())
 	p.AddResolver(NewJSShimResolver())
-	p.AddResolver(NewOSPathResolver())
-	p.AddResolver(NewNodeMissingResolver())
+	p.AddResolver(NewESMResolver(p))
+	p.AddResolver(NewHookResolver(p))
 	installWHATWGURL(p)
 	installUnhandledRejections(p)
 	installNativeExportSweep(p)
 	installImportMeta(p)
+	installShadowRealmImport(p)
 	hideHostGlobals(p.GetVM())
 	return p
 }

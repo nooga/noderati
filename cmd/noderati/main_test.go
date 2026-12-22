@@ -31,3 +31,15 @@ func TestParseNodeArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLoaderArgs(t *testing.T) {
+	got := parseNodeArgs([]string{"-r", "a", "--require=b", "--import", "c", "--loader", "d", "--experimental-loader=e",
+		"--input-type=module", "--entry-url", "file:///s.mjs"})
+	if !reflect.DeepEqual(got.requires, []string{"a", "b"}) || !reflect.DeepEqual(got.imports, []string{"c"}) ||
+		!reflect.DeepEqual(got.loaders, []string{"d", "e"}) || got.inputType != "module" || !got.entryURL || got.script != "file:///s.mjs" {
+		t.Errorf("got %+v", got)
+	}
+	if got := parseNodeArgs([]string{"--import"}); got.usage == "" {
+		t.Error("--import without a value is accepted")
+	}
+}

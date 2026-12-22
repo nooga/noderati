@@ -75,7 +75,6 @@ These names exist, so feature detection passes, but calling them fails.
 | `WebAssembly.Memory`, `WebAssembly.Global` constructors | throw; only instances from `instance.exports` work. Table imports are also unsupported |
 | `diagnostics_channel` `AsyncLocalStorage` binding (`bindStore`/`runStores`) | no-op |
 | `new net.Socket()` with no arguments | dials `[::1]:0` immediately and emits `error`; in Node an unconnected socket does nothing until `.connect()` |
-| `require()` of an ES module | the file is compiled as CommonJS, so `import`/`import.meta` in it is a compile error. Node 22+ supports `require(esm)` |
 
 ---
 

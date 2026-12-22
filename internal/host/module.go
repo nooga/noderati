@@ -13,10 +13,15 @@ const moduleShim = `import { dirname, resolve as pathResolve, join as pathJoin, 
 import { fileURLToPath, pathToFileURL } from "url";
 import { inspect } from "util";
 import * as native from "noderati-internal-cjs";
+import {
+  HooksThread, defaultLoad, defaultResolve, loadOnThisThread, onHooksThread, registerOnThisThread,
+  resolveOnThisThread, sourceText,
+} from "noderati-internal:hooks";
 
 const kParent = new WeakMap();
 const kFormat = Symbol("kFormat");
 const kForceCJS = Symbol("kForceCJS");
+const kIsESM = Symbol("kIsESM");
 
 function nodeError(Ctor, code, message) {
   const err = new Ctor(message);
@@ -111,11 +116,14 @@ function isRelativeRequest(request) {
 }
 
 function moduleNotFound(request, parent) {
+  return withRequireStack("Cannot find module '" + request + "'", parent);
+}
+
+function withRequireStack(message, parent) {
   const requireStack = [];
   for (let cursor = parent; cursor; cursor = kParent.get(cursor)) {
     requireStack.push(cursor.filename || cursor.id);
   }
-  let message = "Cannot find module '" + request + "'";
   if (requireStack.length > 0) {
     message = message + "\nRequire stack:\n- " + requireStack.join("\n- ");
   }
@@ -123,6 +131,23 @@ function moduleNotFound(request, parent) {
   err.code = "MODULE_NOT_FOUND";
   err.requireStack = requireStack;
   return err;
+}
+
+// resolveFrom is the native resolver with the extensions registered now.
+// A miss it can explain (an exports target that does not exist, a broken
+// "main") gets the require stack here, where the parents are known.
+function resolveFrom(request, from, parent) {
+  try {
+    return native.resolve(request, from, Object.keys(Module._extensions));
+  } catch (err) {
+    if (err.code !== "MODULE_NOT_FOUND") throw err;
+    const found = withRequireStack(err.message, parent);
+    if (err.path) {
+      found.path = err.path;
+      found.requestPath = request;
+    }
+    throw found;
+  }
 }
 
 function unknownBuiltin(request) {
@@ -151,15 +176,15 @@ Module._resolveFilename = function _resolveFilename(request, parent, isMain, opt
         "The property 'options.paths' is invalid." + received(options.paths));
     }
     for (const dir of options.paths) {
-      filename = native.resolve(request, pathJoin(pathResolve(dir), "_"));
+      filename = resolveFrom(request, pathJoin(pathResolve(dir), "_"), parent);
       if (filename) break;
     }
   } else {
-    filename = native.resolve(request, parentPath(parent));
+    filename = resolveFrom(request, parentPath(parent), parent);
   }
   if (!filename && !isRelativeRequest(request) && !request.startsWith("#")) {
     for (const dir of Module.globalPaths) {
-      filename = native.resolve(pathJoin(dir, request), "");
+      filename = resolveFrom(pathJoin(dir, request), "", parent);
       if (filename) break;
     }
   }
@@ -187,7 +212,7 @@ Module._findPath = function _findPath(request, paths, isMain) {
   const dirs = absolute ? [""] : (paths || []);
   for (const dir of dirs) {
     const candidate = absolute ? request : pathResolve(dir, request);
-    const filename = native.resolve(candidate, "");
+    const filename = resolveFrom(candidate, "");
     if (filename) return filename;
   }
   return false;
@@ -243,10 +268,7 @@ Module._load = function _load(request, parent, isMain) {
     const filename = relativeResolveCache[relResolveCacheIdentifier];
     if (filename !== undefined) {
       const cachedModule = Module._cache[filename];
-      if (cachedModule !== undefined) {
-        updateChildren(parent, cachedModule, true);
-        return cachedModule.exports;
-      }
+      if (cachedModule !== undefined) return cachedExports(cachedModule, parent);
       delete relativeResolveCache[relResolveCacheIdentifier];
     }
   }
@@ -257,14 +279,22 @@ Module._load = function _load(request, parent, isMain) {
   if (hooks.length > 0) return loadWithHooks(request, parent, isMain, relResolveCacheIdentifier);
   const filename = Module._resolveFilename(request, parent, isMain);
   const cached = Module._cache[filename];
-  if (cached !== undefined) {
-    updateChildren(parent, cached, true);
-    return cached.exports;
-  }
-  if (native.builtinKind(filename) === 1) return loadBuiltin(filename);
+  if (cached !== undefined) return cachedExports(cached, parent);
+  if (native.isBuiltin(filename) && !isAbsolute(filename)) return loadBuiltin(filename.replace(/^node:/, ""));
   if (relResolveCacheIdentifier !== undefined) relativeResolveCache[relResolveCacheIdentifier] = filename;
   return loadNew(filename, parent, isMain, undefined);
 };
+
+// cachedExports is require() of a module already in the cache. A CommonJS
+// module still running shares what it has exported so far; an ES module's
+// exports do not exist yet.
+function cachedExports(cached, parent) {
+  updateChildren(parent, cached, true);
+  if (cached.loaded === false && cached[kIsESM]) {
+    native.requireCycleError(cached.filename, parentPath(kParent.get(cached)));
+  }
+  return cached.exports;
+}
 
 function loadNew(filename, parent, isMain, prepare) {
   const module = new Module(filename, parent);
@@ -325,7 +355,7 @@ function useCustomWrapper() {
 
 Module.prototype._compile = function _compile(content, filename, format) {
   if (format === "module") {
-    this.exports = requireESM(filename, kParent.get(this));
+    this.exports = requireESM(filename, kParent.get(this), this);
     return;
   }
   let compiled;
@@ -352,7 +382,7 @@ Module._extensions[".js"] = function (module, filename) {
   const content = native.readFile(filename);
   const format = module[kForceCJS] ? "commonjs" : native.format(filename, content);
   if (format === "module") {
-    module.exports = requireESM(filename, kParent.get(module));
+    module.exports = requireESM(filename, kParent.get(module), module);
     return;
   }
   module._compile(content, filename, "commonjs");
@@ -393,44 +423,129 @@ function makeRequireFunction(mod) {
   return require;
 }
 
-function asyncModuleError(parent, filename) {
-  let message = "require() cannot be used on an ESM graph with top-level await. Use import() instead. " +
-    "To see where the top-level await comes from, use --experimental-print-required-tla.";
-  const from = parentPath(parent);
-  if (from) message += "\n  From " + from + " ";
-  if (filename) message += "\n  Requiring " + filename + " ";
-  return nodeError(Error, "ERR_REQUIRE_ASYNC_MODULE", message);
+// importNow is import(url) for a graph known to evaluate synchronously:
+// its namespace, or what it threw.
+function importNow(url, filename, parent) {
+  const promise = import(url);
+  const settled = native.promiseState(promise);
+  if (settled[0] === "fulfilled") return settled[1];
+  promise.then(undefined, () => {});
+  if (settled[0] === "pending") native.asyncModuleError(filename, parentPath(parent));
+  native.explainESMScope(settled[1], filename);
+  throw settled[1];
 }
 
-function requireESM(filename, parent) {
-  if (native.hasTopLevelAwait(filename)) throw asyncModuleError(parent, filename);
-  const promise = import(filename);
-  const settled = native.promiseState(promise);
-  if (settled[0] === "pending") {
-    promise.then(undefined, () => {});
-    throw asyncModuleError(parent, filename);
+// requireESM evaluates the ES module in filename for require(), on behalf
+// of module, its entry in the CommonJS cache.
+function requireESM(filename, parent, module) {
+  const from = parentPath(parent);
+  module[kIsESM] = true;
+  const running = [];
+  for (const key of Object.keys(Module._cache)) {
+    const m = Module._cache[key];
+    if (m && m.loaded === false && !m[kIsESM]) running.push(m.filename);
   }
-  if (settled[0] === "rejected") {
-    promise.then(undefined, () => {});
-    throw settled[1];
-  }
-  const namespace = settled[1];
+  // The caller is an ES module, still evaluating, when it got its require
+  // from createRequire and its body is on the stack.
+  const inBody = from && new Error().stack.includes("<script> (" + from + ":");
+  native.checkRequire(filename, from, running, inBody ? [from] : []);
+  warnRequireESM(filename, from);
+  const url = native.pathToFileHref(filename);
+  const namespace = importNow(url, filename, parent);
   if ("module.exports" in namespace) return namespace["module.exports"];
   if (!("default" in namespace) || "__esModule" in namespace) return namespace;
-  const wrapped = Object.create(null);
-  Object.defineProperty(wrapped, "__esModule", { value: true, enumerable: true });
-  for (const key of Object.keys(namespace)) {
-    Object.defineProperty(wrapped, key, { get: () => namespace[key], enumerable: true });
-  }
-  Object.defineProperty(wrapped, Symbol.toStringTag, { value: "Module" });
-  return Object.preventExtensions(wrapped);
+  return importNow("noderati-required:" + url, filename, parent);
 }
 
-// registerHooks({ resolve, load }): synchronous customization hooks.
-// They apply to require() (CommonJS); static and dynamic import()
-// resolution is done by the engine's own resolver chain and does not
-// consult them.
+// --trace-require-module: say, once, which require() loaded an ES module.
+let warnedRequireESM = false;
+function warnRequireESM(filename, from) {
+  if (warnedRequireESM) return;
+  const mode = native.traceRequireModule();
+  if (!mode || (mode === "no-node-modules" && /[\\/]node_modules[\\/]/.test(from))) return;
+  warnedRequireESM = true;
+  process.emitWarning((from ? "CommonJS module " + from : "") + " is loading ES Module " + filename +
+    " using require().\nSupport for loading ES Module in require() is an experimental feature " +
+    "and might change at any time", "ExperimentalWarning");
+}
+
+// registerHooks({ resolve, load }): synchronous customization hooks, for
+// require() (loadWithHooks) and import (hookLoad).
 const hooks = [];
+// The thread that runs the hooks of register() and --experimental-loader,
+// once there are any. They apply to import only.
+let hooksThread;
+const importsResolved = new Map();
+
+function updateImportHooks() {
+  native.setImportHooks(hooks.length > 0 || hooksThread !== undefined || onHooksThread());
+}
+
+function resolveForImport(specifier, context) {
+  if (onHooksThread()) return resolveOnThisThread(specifier, context);
+  const resolved = runChain("resolve", specifier, context, (value, ctx) =>
+    hooksThread ? hooksThread.call("resolve", [value, ctx]) : defaultResolve(value, ctx));
+  if (typeof resolved.url !== "string") throw badResolvedURL(resolved.url);
+  return resolved;
+}
+
+function badResolvedURL(url) {
+  return nodeError(TypeError, "ERR_INVALID_RETURN_PROPERTY_VALUE",
+    "Expected a URL string to be returned for the \"url\" from the \"resolve\" hook but got " + typeof url + ".");
+}
+
+// hookLoad is the resolve and load steps of an import while hooks are
+// installed: { url, format, source }.
+function hookLoad(specifier, parentURL, importAttributes) {
+  const conditions = native.importConditions();
+  // A module resolves a specifier once, however often it is imported.
+  const key = JSON.stringify([parentURL, specifier, importAttributes]);
+  let resolved = importsResolved.get(key);
+  if (resolved === undefined) {
+    resolved = resolveForImport(specifier, { conditions, importAttributes, parentURL });
+    importsResolved.set(key, resolved);
+  }
+  const url = resolved.url;
+  if (native.moduleLoaded(url)) return { url };
+  const context = { format: resolved.format, importAttributes: resolved.importAttributes ?? importAttributes };
+  const loaded = onHooksThread()
+    ? loadOnThisThread(url, context, parentURL)
+    : runChain("load", url, { conditions, ...context }, (value, ctx) => {
+      const { format, importAttributes } = ctx;
+      return hooksThread
+        ? hooksThread.call("load", [value, { format, importAttributes }])
+        : defaultLoad(value, ctx);
+    });
+  const format = loaded.format ?? native.esmFormat(url);
+  return { url, format, source: sourceText(loaded.source, format) };
+}
+
+// addAsyncHooks installs a hooks module on the hooks thread, starting the
+// thread for the first one.
+function addAsyncHooks(specifier, parentURL, data, transferList) {
+  if (onHooksThread()) {
+    registerOnThisThread(specifier, parentURL, data);
+    return;
+  }
+  if (!hooksThread) {
+    const thread = new HooksThread(importNow("noderati-internal:worker"));
+    const requires = native.preloadRequires();
+    if (requires.length > 0) thread.call("preload", [requires]);
+    hooksThread = thread;
+  }
+  hooksThread.call("register", [specifier, parentURL, data], transferList);
+  updateImportHooks();
+}
+
+// --experimental-loader
+function addLoaders(specifiers) {
+  const quoted = specifiers.map((s) => 'register(' + JSON.stringify(s) + ', pathToFileURL("./"));');
+  process.emitWarning("` + "`--experimental-loader` may be removed in the future; instead use `register()`" + `:\n" +
+    "--import 'data:text/javascript,import { register } from \"node:module\"; " +
+    "import { pathToFileURL } from \"node:url\"; " + quoted.join(" ") + "'", "ExperimentalWarning");
+  const base = pathToFileURL(process.cwd() + "/").href;
+  for (const specifier of specifiers) addAsyncHooks(specifier, base);
+}
 
 export function registerHooks(options) {
   if (options == null || typeof options !== "object") {
@@ -448,10 +563,12 @@ export function registerHooks(options) {
   }
   const entry = { resolve, load };
   hooks.push(entry);
+  updateImportHooks();
   return {
     deregister() {
       const index = hooks.indexOf(entry);
       if (index !== -1) hooks.splice(index, 1);
+      updateImportHooks();
     },
   };
 }
@@ -491,11 +608,7 @@ function loadWithHooks(request, parent, isMain, relResolveCacheIdentifier) {
     }
     return { url: pathToFileURL(filename).href };
   });
-  if (typeof resolved.url !== "string") {
-    throw nodeError(TypeError, "ERR_INVALID_RETURN_PROPERTY_VALUE",
-      "Expected a URL string to be returned for the \"url\" from the \"resolve\" hook but got " +
-      typeof resolved.url + ".");
-  }
+  if (typeof resolved.url !== "string") throw badResolvedURL(resolved.url);
   const url = resolved.url;
   const loaded = runChain("load", url, {
     format: resolved.format,
@@ -514,10 +627,7 @@ function loadWithHooks(request, parent, isMain, relResolveCacheIdentifier) {
   }
   const filename = urlToFilename(url);
   const cached = Module._cache[filename];
-  if (cached !== undefined) {
-    updateChildren(parent, cached, true);
-    return cached.exports;
-  }
+  if (cached !== undefined) return cachedExports(cached, parent);
   if (relResolveCacheIdentifier !== undefined) relativeResolveCache[relResolveCacheIdentifier] = filename;
   return loadNew(filename, parent, isMain, (module) => {
     module.filename = filename;
@@ -527,7 +637,7 @@ function loadWithHooks(request, parent, isMain, relResolveCacheIdentifier) {
     if (format === "json") {
       setOwn(module, "exports", JSON.parse(stripBOM(source)));
     } else if (format === "module") {
-      module.exports = requireESM(filename, parent);
+      module.exports = requireESM(filename, parent, module);
     } else {
       module._compile(source, filename, "commonjs");
     }
@@ -535,11 +645,21 @@ function loadWithHooks(request, parent, isMain, relResolveCacheIdentifier) {
   });
 }
 
+// register(specifier[, parentURL][, options]): install the possibly
+// asynchronous hooks that the module at specifier exports.
+let warnedRegister = false;
 export function register(specifier, parentURL, options) {
-  process.emitWarning(
-    "module.register() is not supported by noderati; the hooks in " + String(specifier) +
-    " were not installed. Use module.registerHooks() for synchronous require() hooks.",
-    "ExperimentalWarning");
+  if (!warnedRegister) {
+    warnedRegister = true;
+    process.emitWarning("` + "`module.register()` is deprecated. Use `module.registerHooks()` instead." + `",
+      "DeprecationWarning", "DEP0205");
+  }
+  if (parentURL != null && typeof parentURL === "object" && typeof parentURL.href !== "string") {
+    options = parentURL;
+    parentURL = options.parentURL;
+  }
+  addAsyncHooks(String(specifier), parentURL == null ? "data:" : String(parentURL),
+    options?.data, options?.transferList);
 }
 
 export function createRequire(filename) {
@@ -580,7 +700,7 @@ export function runMain(main = process.argv[1]) {
   const filename = Module._findPath(pathResolve(main), null, true) || pathResolve(main);
   const format = native.format(filename, native.exists(filename) ? native.readFile(filename) : "");
   if (format === "module") {
-    import(filename);
+    import(native.pathToFileHref(filename));
     return;
   }
   Module._load(filename, null, true);
@@ -887,12 +1007,34 @@ native.register({
   loadForESM(filename) {
     const cached = Module._cache[filename];
     if (cached !== undefined) return cached.exports;
-    return loadNew(filename, undefined, false, (module) => {
+    const source = native.hookSource(filename);
+    return loadNew(filename, undefined, native.isMainFile(filename), (module) => {
+      if (source !== undefined) {
+        module.filename = filename;
+        module.paths = Module._nodeModulePaths(isAbsolute(filename) ? dirname(filename) : process.cwd());
+        module._compile(source, filename, "commonjs");
+        module.loaded = true;
+        return;
+      }
       module[kForceCJS] = true;
       module.load(filename);
     });
   },
+  hookLoad,
+  hookResolve(specifier, parentURL) {
+    const context = { conditions: native.importConditions(), importAttributes: {}, parentURL };
+    try {
+      return resolveForImport(specifier, context).url;
+    } catch (err) {
+      // import.meta.resolve does not mind that there is nothing there.
+      if (typeof err?.url === "string" &&
+          (err.code === "ERR_MODULE_NOT_FOUND" || err.code === "ERR_UNSUPPORTED_DIR_IMPORT")) return err.url;
+      throw err;
+    }
+  },
+  addLoaders,
   createRequire,
+  preload: Module._preloadModules,
   // node -e / -p: the code runs as a script with require, module,
   // exports, __filename and __dirname as globals.
   prepareEval(name) {

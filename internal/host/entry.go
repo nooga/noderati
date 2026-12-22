@@ -1,0 +1,322 @@
+package host
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	whatwg "github.com/nlnwa/whatwg-url/url"
+	"github.com/nooga/paserati/pkg/driver"
+	perrors "github.com/nooga/paserati/pkg/errors"
+	"github.com/nooga/paserati/pkg/source"
+	"github.com/nooga/paserati/pkg/vm"
+)
+
+// entry.go starts a program: it runs the modules preloaded with --require
+// and --import, finds and runs the entry point, and reports what stopped it.
+
+// SplitNodeOptions splits NODE_OPTIONS as Node does: on spaces, with double
+// quotes grouping and a backslash escaping inside them.
+func SplitNodeOptions(s string) []string {
+	var out []string
+	var cur strings.Builder
+	inString, started := false, false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' && inString && i+1 < len(s):
+			i++
+			cur.WriteByte(s[i])
+		case c == '"':
+			inString, started = !inString, true
+		case c == ' ' && !inString:
+			if started {
+				out = append(out, cur.String())
+			}
+			cur.Reset()
+			started = false
+		default:
+			cur.WriteByte(c)
+			started = true
+		}
+	}
+	if started {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+// Preload loads the --require modules, then installs the
+// --experimental-loader hooks, then loads the --import modules, each after
+// the one before has finished.
+func Preload(p *driver.Paserati, requires, loaders, imports []string) []perrors.PaseratiError {
+	l := loaderFor(p)
+	l.requires = requires
+	if len(requires) > 0 {
+		if _, err := l.callInternal("preload", stringArray(requires)); err != nil {
+			return []perrors.PaseratiError{newModuleThrow(err)}
+		}
+	}
+	if len(loaders) > 0 {
+		if _, err := l.callInternal("addLoaders", stringArray(loaders)); err != nil {
+			return []perrors.PaseratiError{newModuleThrow(err)}
+		}
+	}
+	if len(imports) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	for _, specifier := range imports {
+		quoted, _ := json.Marshal(specifier)
+		fmt.Fprintf(&b, "await import(%s);\n", quoted)
+	}
+	_, errs := p.RunCode(b.String(), driver.RunOptions{ModuleName: "noderati:preload"})
+	return errs
+}
+
+// RunEntryFile runs the program in file, a path as given on the command
+// line: completed the way require() would, and an ES module or CommonJS by
+// Node's format rules.
+func RunEntryFile(p *driver.Paserati, file string) (string, []perrors.PaseratiError) {
+	l := loaderFor(p)
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		abs = file
+	}
+	preserve := l.flags.preserveSymlinks
+	l.flags.preserveSymlinks = l.flags.preserveSymlinksMain
+	found, err := l.resolveCJSPath(abs, file, strings.HasSuffix(file, "/"), defaultRequireExtensions)
+	l.flags.preserveSymlinks = preserve
+	if err == nil && found == "" {
+		err = &moduleError{code: "MODULE_NOT_FOUND", message: fmt.Sprintf("Cannot find module '%s'", abs)}
+	}
+	if err != nil {
+		return "", l.thrown(err)
+	}
+	data, err := os.ReadFile(found)
+	if err != nil {
+		return "", l.thrown(fmt.Errorf("%s", err))
+	}
+	source := StripShebang(string(data))
+	ext := strings.ToLower(filepath.Ext(found))
+	esm := ext == ".ts" || ext == ".mts" || IsESMEntry(found, source)
+	if _, err := l.fileFormat(found); err != nil && packageTypeFor(filepath.Dir(found)) == "module" {
+		esm = true // an unknown extension: the ES module loader rejects it
+	}
+	if esm || l.hooked() {
+		return source, RunEntryURL(p, pathToFileHref(found))
+	}
+	_, errs := RunCJS(p, source, found)
+	return source, errs
+}
+
+// ResolveEntryURL is the URL --entry-url names, relative to the working
+// directory.
+func ResolveEntryURL(entry string) string {
+	if u, err := whatwg.ParseRef(pathToFileHref(mustCwd()+"/"), entry); err == nil {
+		return u.Href(false)
+	}
+	return entry
+}
+
+// RunEntryURL runs the module at url as the program's entry point.
+//
+// It is loaded through the module loader rather than compiled as the
+// session's own code: paserati keeps a session module's top-level
+// declarations under their bare names in the global heap, so an entry's
+// `const src` showed up in `for (k in globalThis)` (Node's leaked-globals
+// check), while a loaded module's declarations are keyed by its path.
+func RunEntryURL(p *driver.Paserati, url string) []perrors.PaseratiError {
+	PrepareESMEntry(p)
+	l := loaderFor(p)
+	l.mainURL = url
+	// Load everything the entry point statically imports before running any
+	// of it, so that a missing module is reported first. RunModuleWithValue
+	// reports the engine's own errors.
+	_, _ = p.LoadModule(url, ".")
+	if failed := l.linkFailure(moduleKey(url), map[string]bool{}); failed != nil {
+		return []perrors.PaseratiError{failed}
+	}
+	_, compileErrs, runErrs := p.RunModuleWithValue(url)
+	return append(compileErrs, runErrs...)
+}
+
+// linkFailure is the error of the first import that failed among those that
+// the loaded module key makes, itself or through others, placed at the
+// import declaration. Type-only imports do not count, nor do those of
+// TypeScript, which may turn out to be of types.
+func (l *cjsLoader) linkFailure(key string, seen map[string]bool) perrors.PaseratiError {
+	if seen[key] || tsImporter(moduleURL(key)) {
+		return nil
+	}
+	seen[key] = true
+	for _, e := range l.imports[key] {
+		if !l.isStatic(key, e) {
+			continue
+		}
+		var index int
+		if n, _ := fmt.Sscanf(e.to, failedPrefix+"%d", &index); n == 1 {
+			thrown := newModuleThrow(jsModuleError(l.p.GetVM(), l.failures[index]))
+			syntax := l.staticImports(key)
+			thrown.Position = perrors.Position{Line: syntax.lines[e.specifier], Column: 1,
+				Source: source.NewSourceFile(key, key, syntax.source)}
+			return thrown
+		}
+		if failed := l.linkFailure(e.to, seen); failed != nil {
+			return failed
+		}
+	}
+	return nil
+}
+
+// RunEvalSource runs code that has no file: -e, or a script on stdin.
+func RunEvalSource(p *driver.Paserati, name, source string, esm bool) (vm.Value, []perrors.PaseratiError) {
+	l := loaderFor(p)
+	l.evalSources[name] = source
+	if esm {
+		l.mainURL = moduleURL(name)
+	} else if err := PrepareEval(p, name); err != nil {
+		return vm.Undefined, l.thrown(err)
+	}
+	// -e and -p (not a script on stdin) see the built-in modules as globals,
+	// after the module and require that PrepareEval sets.
+	if strings.HasPrefix(name, "[eval") {
+		ExposeBuiltinGlobals(p)
+	}
+	return p.RunCode(source, driver.RunOptions{Filename: name, Script: !esm, ModuleName: name})
+}
+
+// EntryError builds the loader error with this class, code and message, in
+// the form the Run functions return.
+func EntryError(p *driver.Paserati, code, message string) []perrors.PaseratiError {
+	return loaderFor(p).thrown(&moduleError{ctor: "SyntaxError", code: code, message: message})
+}
+
+// WarnExperimental warns that feature is experimental, in Node's words.
+func WarnExperimental(p *driver.Paserati, feature string) {
+	vmInst := p.GetVM()
+	proc, _ := vmInst.GetGlobal("process")
+	if fn, err := vmInst.GetProperty(proc, "emitWarning"); err == nil && fn.IsCallable() {
+		_, _ = vmInst.Call(fn, proc, []vm.Value{
+			vm.NewString(feature + " is an experimental feature and might change at any time"), vm.NewString("ExperimentalWarning")})
+	}
+}
+
+func (l *cjsLoader) thrown(err error) []perrors.PaseratiError {
+	return []perrors.PaseratiError{newModuleThrow(jsModuleError(l.p.GetVM(), err))}
+}
+
+// ReportFatal gives the errors that ended the program to the process's
+// uncaught exception handlers, and when they do not take it, prints the
+// first one. It returns whether the process goes on, and if not the status
+// to exit with.
+func ReportFatal(p *driver.Paserati, errs []perrors.PaseratiError, source string) (carryOn bool, status int) {
+	if len(errs) == 0 {
+		return true, 0
+	}
+	vmInst := p.GetVM()
+	err := errs[0]
+	if strings.HasPrefix(err.Message(), "Top-level await: promise remains pending") {
+		return false, exitUnsettled(p, err, source)
+	}
+	if HandleTopLevelErrors(p, errs) {
+		return true, 0
+	}
+	thrown := vm.Undefined
+	if ex, ok := err.(vm.ExceptionError); ok {
+		thrown = ex.GetExceptionValue()
+	} else if rt, ok := err.(*perrors.RuntimeError); ok && rt.Thrown != nil {
+		thrown, _ = rt.Thrown.(vm.Value)
+	}
+	if !thrown.IsObject() {
+		perrors.DisplayErrors(errs, source)
+		return false, ExitAfterUncaught(p)
+	}
+	if file := modulePathOf(loaderFor(p).mainURL); file != "" {
+		explainESMScope(vmInst, thrown, file)
+	}
+	if frame := sourceFrame(err, source); frame != "" {
+		fmt.Fprintln(os.Stderr, frame)
+	}
+	fmt.Fprintf(os.Stderr, "%s\n\nNode.js %s\n", describeThrown(vmInst, thrown), nodeVersion(vmInst))
+	return false, ExitAfterUncaught(p)
+}
+
+func nodeVersion(vmInst *vm.VM) string {
+	if proc, ok := vmInst.GetGlobal("process"); ok {
+		if v, err := vmInst.GetProperty(proc, "version"); err == nil {
+			return v.ToString()
+		}
+	}
+	return ""
+}
+
+// sourceFrame quotes the line an error is at, under the file's name.
+func sourceFrame(err perrors.PaseratiError, source string) string {
+	pos := err.Pos()
+	name, lines := "", strings.Split(source, "\n")
+	if pos.Source != nil {
+		name, lines = pos.Source.Path, pos.Source.Lines()
+	}
+	if name == "" || pos.Line < 1 || pos.Line > len(lines) {
+		return ""
+	}
+	caret := ""
+	if pos.Column > 0 {
+		caret = strings.Repeat(" ", pos.Column-1) + "^"
+	}
+	return fmt.Sprintf("%s:%d\n%s\n%s\n", name, pos.Line, strings.TrimRight(lines[pos.Line-1], "\r\n"), caret)
+}
+
+// exitUnsettled ends a program whose event loop ran dry while its entry
+// point was still awaiting: status 13, with a warning saying where, unless
+// the program chose a status itself.
+func exitUnsettled(p *driver.Paserati, err perrors.PaseratiError, source string) int {
+	vmInst := p.GetVM()
+	state := processStateFor(vmInst)
+	if state.exitCode.Type() == vm.TypeUndefined || state.exitCode.Type() == vm.TypeNull {
+		state.exitCode = vm.NumberValue(13)
+		if !warningsDisabled() {
+			if frame := sourceFrame(err, source); frame != "" {
+				if strings.HasPrefix(frame, "/") {
+					frame = pathToFileHref(modulePathOf(frame[:strings.IndexByte(frame, '\n')])) + frame[strings.IndexByte(frame, '\n'):]
+				}
+				fmt.Fprintf(os.Stderr, "Warning: Detected unsettled top-level await at %s\n\n\n", frame)
+			}
+		}
+	}
+	emitProcessExit(vmInst, ProcessExitCodeVM(vmInst))
+	return ProcessExitCodeVM(vmInst)
+}
+
+func warningsDisabled() bool {
+	return hasExecArg("--no-warnings") || os.Getenv("NODE_NO_WARNINGS") == "1"
+}
+
+// CheckSyntax is --check: it parses the file without running it.
+func CheckSyntax(p *driver.Paserati, file string, stderr io.Writer) int {
+	l := loaderFor(p)
+	abs, _ := filepath.Abs(file)
+	found, err := l.resolveCJSPath(abs, file, false, defaultRequireExtensions)
+	if err != nil || found == "" {
+		fmt.Fprintf(stderr, "Error: Cannot find module '%s'\n", abs)
+		return 1
+	}
+	data, err := os.ReadFile(found)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	source := StripShebang(string(data))
+	if !IsESMEntry(found, source) {
+		source = "(function (exports, require, module, __filename, __dirname) {" + source + "\n})"
+	}
+	if msg, _, ok := syntaxCheck(source); !ok {
+		fmt.Fprintf(stderr, "%s\n\nSyntaxError: %s\n", found, msg)
+		return 1
+	}
+	return 0
+}

@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"os/user"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -135,7 +136,7 @@ func installProcessExtras(p *driver.Paserati) {
 	}{
 		{"inspector", vm.False}, {"debug", vm.False}, {"uv", vm.True}, {"ipv6", vm.True},
 		{"tls_alpn", vm.True}, {"tls_sni", vm.True}, {"tls_ocsp", vm.False}, {"tls", vm.True},
-		{"openssl_is_boringssl", vm.False}, {"cached_builtins", vm.False}, {"require_module", vm.True},
+		{"openssl_is_boringssl", vm.False}, {"cached_builtins", vm.False}, {"require_module", vm.BooleanValue(!loaderFor(p).flags.noRequireModule)},
 		{"quic", vm.False}, {"typescript", vm.NewString("strip")},
 	} {
 		features.SetOwn(kv.k, kv.v)
@@ -532,12 +533,7 @@ func emitProcessWarning(vmInst *vm.VM, message, typ string, code ...string) {
 }
 
 func hasExecArg(flag string) bool {
-	for _, a := range ExecArgv {
-		if a == flag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ExecArgv, flag) || slices.Contains(NodeOptions, flag)
 }
 
 // installEmitWarning is process.emitWarning: builds the warning Error,

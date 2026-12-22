@@ -24,9 +24,24 @@ func main() {
 	}
 
 	cli := parseNodeArgs(os.Args[1:])
+	// NODE_OPTIONS count as if given first on the command line, but stay
+	// out of process.execArgv.
+	env := parseNodeArgs(host.SplitNodeOptions(os.Getenv("NODE_OPTIONS")))
+	cli.conditions = append(env.conditions, cli.conditions...)
+	cli.requires = append(env.requires, cli.requires...)
+	cli.loaders = append(env.loaders, cli.loaders...)
+	cli.imports = append(env.imports, cli.imports...)
+	if cli.inputType == "" {
+		cli.inputType = env.inputType
+	}
 	host.ExecArgv = cli.execArgv
+	host.NodeOptions = env.execArgv
 	host.UserConditions = cli.conditions
 	startMemoryGuard(cli.execArgv)
+	if cli.usage != "" {
+		fmt.Fprintf(os.Stderr, "%s: %s\n", os.Args[0], cli.usage)
+		os.Exit(9)
+	}
 
 	execPath, err := os.Executable()
 	if err != nil {
@@ -42,18 +57,16 @@ func main() {
 			patterns = append([]string{cli.script}, cli.rest...)
 		}
 		const src = `import { __cliMain } from "node:test"; await __cliMain(process.argv.slice(1));`
-		os.Exit(runSource(execPath, "[test]", src, false, patterns))
+		os.Exit(runSource(execPath, "[test]", src, patterns, nodeArgs{}))
 	case cli.interactive() && cli.script == "":
 		// -i: the REPL even when stdin is not a terminal, after any -e code.
-		os.Exit(runREPL(execPath, true, cli.eval))
-	case cli.hasEval && cli.print:
-		os.Exit(runEval(execPath, cli.eval, true, cli.rest))
+		os.Exit(runREPL(execPath, cli))
 	case cli.hasEval:
-		os.Exit(runEval(execPath, cli.eval, false, cli.rest))
-	case cli.script != "":
-		os.Exit(runFile(execPath, cli.script, cli.rest))
+		os.Exit(runSource(execPath, "[eval]", cli.eval, cli.rest, cli))
+	case cli.script != "" && cli.script != "-":
+		os.Exit(runFile(execPath, cli))
 	default:
-		os.Exit(runREPL(execPath, false, ""))
+		os.Exit(runREPL(execPath, cli))
 	}
 }
 
@@ -69,11 +82,18 @@ func (n nodeArgs) interactive() bool {
 type nodeArgs struct {
 	execArgv   []string
 	conditions []string
+	requires   []string
+	loaders    []string
+	imports    []string
+	inputType  string
+	entryURL   bool
+	check      bool
 	eval       string
 	hasEval    bool
 	print      bool
 	script     string
 	rest       []string
+	usage      string // what is wrong with the command line, if anything
 }
 
 func (n nodeArgs) hasTestFlag() bool {
@@ -106,38 +126,66 @@ func parseNodeArgs(args []string) nodeArgs {
 	var out nodeArgs
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--" {
-			if i+1 < len(args) {
-				out.script = args[i+1]
-				out.rest = args[i+2:]
+		dashes := a == "--"
+		if dashes || !strings.HasPrefix(a, "-") || a == "-" {
+			rest := args[i:]
+			if dashes {
+				rest = args[i+1:]
 			}
-			return out
-		}
-		if !strings.HasPrefix(a, "-") || a == "-" {
-			out.script = a
-			out.rest = args[i+1:]
+			// With -e there is no script: what is left is its arguments.
+			if !out.hasEval && len(rest) > 0 {
+				out.script, rest = rest[0], rest[1:]
+			}
+			out.rest = rest
 			return out
 		}
 		name, value, hasValue := strings.Cut(a, "=")
 		switch name {
-		case "-e", "--eval", "-p", "--print":
-			out.print = out.print || name == "-p" || name == "--print"
-			if !hasValue && i+1 < len(args) {
+		case "-e", "--eval", "-p", "--print", "-pe":
+			out.print = out.print || name != "-e" && name != "--eval"
+			if !hasValue && i+1 < len(args) && !(name != "-e" && name != "--eval" && strings.HasPrefix(args[i+1], "-")) {
 				i++
-				value = args[i]
+				value, hasValue = args[i], true
 			}
-			out.eval, out.hasEval = value, true
-			out.rest = args[i+1:]
-			return out
+			if hasValue {
+				out.eval, out.hasEval = value, true
+			}
+			continue
 		}
 		out.execArgv = append(out.execArgv, a)
-		if !hasValue && nodeValueOptions[name] && i+1 < len(args) {
+		if !hasValue && nodeValueOptions[name] {
+			if i+1 == len(args) {
+				out.usage = name + " requires an argument"
+				return out
+			}
 			i++
 			value = args[i]
 			out.execArgv = append(out.execArgv, value)
 		}
-		if name == "-C" || name == "--conditions" {
+		switch name {
+		case "-C", "--conditions":
 			out.conditions = append(out.conditions, value)
+		case "-r", "--require":
+			out.requires = append(out.requires, value)
+		case "--loader", "--experimental-loader":
+			out.loaders = append(out.loaders, value)
+		case "--import":
+			out.imports = append(out.imports, value)
+		case "--input-type":
+			out.inputType = value
+			switch value {
+			case "module", "commonjs", "module-typescript", "commonjs-typescript":
+			default:
+				out.usage = `--input-type must be "module", "commonjs", "module-typescript" or "commonjs-typescript"`
+			}
+		case "--trace-require-module":
+			if hasValue && value != "all" && value != "no-node-modules" {
+				out.usage = "invalid value for --trace-require-module"
+			}
+		case "--entry-url", "--experimental-entry-url":
+			out.entryURL = true
+		case "-c", "--check":
+			out.check = true
 		}
 	}
 	return out
@@ -147,88 +195,89 @@ func newHost(argv []string) *driver.Paserati {
 	return host.New(argv)
 }
 
-func runEval(execPath, source string, print bool, rest []string) int {
-	return runSource(execPath, "[eval]", source, print, rest)
-}
-
 // runSource runs -e/-p code or a script piped on stdin. Like Node: code
 // with import/export runs as an ES module, anything else as a script
-// with CommonJS's require/module/exports globals.
-func runSource(execPath, name, source string, print bool, rest []string) int {
+// with CommonJS's require/module/exports globals, unless --input-type says.
+func runSource(execPath, name, source string, rest []string, cli nodeArgs) int {
 	// Node's process.argv for -e/-p is [execPath, ...args]: the flag and
 	// the source aren't part of it.
 	argv := append([]string{execPath}, rest...)
 	p := newHost(argv)
 	p.SetSkipTypeCheck(true)
-	script := !host.IsESMEntry(name+".js", source)
-	if script {
-		if err := host.PrepareEval(p, name); err != nil {
-			fmt.Fprintf(os.Stderr, "noderati: %s\n", err)
-			return 1
+	esm := host.IsESMEntry(name+".js", source)
+	if cli.inputType != "" {
+		esm = strings.HasPrefix(cli.inputType, "module")
+		if esm && cli.print {
+			return end(p, host.EntryError(p, "ERR_EVAL_ESM_CANNOT_PRINT", "--print cannot be used with ESM input"), "")
 		}
 	}
-	// -e and -p (not a script on stdin) see the built-in modules as globals.
-	if name == "[eval]" {
-		host.ExposeBuiltinGlobals(p)
+	if esm && name == "[eval]" {
+		name = "[eval1]" // as Node names it
 	}
-	val, errs := p.RunCode(source, driver.RunOptions{Filename: name, Script: script, ModuleName: name})
-	if len(errs) > 0 && !host.HandleTopLevelErrors(p, errs) {
-		errors.DisplayErrors(errs, source)
-		return host.ExitAfterUncaught(p)
+	if errs := host.Preload(p, cli.requires, cli.loaders, cli.imports); len(errs) > 0 {
+		return end(p, errs, "")
 	}
-	if print && val != vm.Undefined {
+	val, errs := host.RunEvalSource(p, name, source, esm)
+	if len(errs) == 0 && cli.print && val != vm.Undefined {
 		fmt.Println(val.Inspect())
+	}
+	return end(p, errs, source)
+}
+
+// end reports what stopped the program, if anything did, or runs the event
+// loop to completion. It returns the status to exit with.
+func end(p *driver.Paserati, errs []errors.PaseratiError, source string) int {
+	if carryOn, status := host.ReportFatal(p, errs, source); !carryOn {
+		return status
 	}
 	return host.Finish(p)
 }
 
-func runFile(execPath, filename string, extra []string) int {
-	abs, err := filepath.Abs(filename)
-	if err != nil {
-		abs = filename
+func runFile(execPath string, cli nodeArgs) int {
+	script := cli.script
+	if !cli.entryURL {
+		if abs, err := filepath.Abs(script); err == nil {
+			script = abs
+		}
 	}
-	srcBytes, err := os.ReadFile(filename)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "noderati: %s\n", err)
-		return 1
-	}
-	source := host.StripShebang(string(srcBytes))
-
-	argv := append([]string{execPath, abs}, extra...)
-	p := newHost(argv)
+	p := newHost(append([]string{execPath, script}, cli.rest...))
 	// Native builtins (variadic Go funcs) and npm JS are not fully typed yet.
 	p.SetSkipTypeCheck(true)
-	ext := strings.ToLower(filepath.Ext(filename))
-
-	var val vm.Value
-	var errs []errors.PaseratiError
-	if ext == ".ts" || ext == ".mts" || host.IsESMEntry(abs, source) {
-		host.PrepareESMEntry(p)
-		val, errs = host.RunESMEntry(p, source, abs)
-	} else {
-		val, errs = host.RunCJS(p, source, abs)
+	if cli.inputType != "" {
+		return end(p, host.EntryError(p, "ERR_INPUT_TYPE_NOT_ALLOWED",
+			"--input-type can only be used with string input via --eval, --print, or STDIN"), "")
 	}
-	_ = val
-	if len(errs) > 0 && !host.HandleTopLevelErrors(p, errs) {
-		errors.DisplayErrors(errs, source)
-		return host.ExitAfterUncaught(p)
+	if errs := host.Preload(p, cli.requires, cli.loaders, cli.imports); len(errs) > 0 {
+		return end(p, errs, "")
 	}
-	return host.Finish(p)
+	if cli.check {
+		return host.CheckSyntax(p, cli.script, os.Stderr)
+	}
+	if cli.entryURL {
+		host.WarnExperimental(p, "--entry-url")
+		return end(p, host.RunEntryURL(p, host.ResolveEntryURL(cli.script)), "")
+	}
+	source, errs := host.RunEntryFile(p, cli.script)
+	return end(p, errs, source)
 }
 
 // runREPL is what a bare "noderati" does: like Node, a piped stdin is read
-// and run as a script, and a terminal (or -i) gets node:repl's REPL.
-func runREPL(execPath string, interactive bool, eval string) int {
-	if fi, err := os.Stdin.Stat(); !interactive && err == nil && fi.Mode()&os.ModeCharDevice == 0 {
+// and run as a script, and a terminal (or -i) gets node:repl's REPL. "-" is
+// stdin whatever it is.
+func runREPL(execPath string, cli nodeArgs) int {
+	if fi, err := os.Stdin.Stat(); cli.script == "-" || !cli.interactive() && err == nil && fi.Mode()&os.ModeCharDevice == 0 {
 		src, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "noderati: %s\n", err)
 			return 1
 		}
-		return runSource(execPath, "[stdin]", host.StripShebang(string(src)), false, nil)
+		return runSource(execPath, "[stdin]", host.StripShebang(string(src)), append([]string{"-"}[:min(1, len(cli.script))], cli.rest...), cli)
 	}
 	p := newHost([]string{execPath})
 	p.SetSkipTypeCheck(true)
+	if errs := host.Preload(p, cli.requires, cli.loaders, cli.imports); len(errs) > 0 {
+		return end(p, errs, "")
+	}
 	if err := host.PrepareEval(p, "<repl>"); err != nil {
 		fmt.Fprintf(os.Stderr, "noderati: %s\n", err)
 		return 1
@@ -237,8 +286,8 @@ func runREPL(execPath string, interactive bool, eval string) int {
 	start := `console.log("Welcome to Node.js " + process.version + ".\nType \".help\" for more information.");
 const repl = require("repl"); repl._standalone = true; repl.repl = repl.start({ useGlobal: true });
 repl.repl.on("exit", () => process.exit());`
-	if eval != "" {
-		start = eval + "\n;" + start
+	if cli.eval != "" {
+		start = cli.eval + "\n;" + start
 	}
 	start = "{" + start + "}"
 	if _, errs := p.RunCode(start, driver.RunOptions{Filename: "[repl]", Script: true, ModuleName: "[repl]"}); len(errs) > 0 {

@@ -1,11 +1,11 @@
 package host
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -131,6 +131,28 @@ type cjsLoader struct {
 	internals vm.Value
 	loading   bool
 	importer  vm.Value // (specifier) => import(specifier)
+
+	flags loaderFlags
+	// failures are the errors failingModule's modules throw.
+	failures []error
+	// evalSources is the source of code run without a file, by the name the
+	// engine knows it under.
+	evalSources map[string]string
+	mainURL     string // the entry point, for import.meta.main
+	warned      map[string]bool
+
+	// The static import graph seen so far, by engine module key.
+	imports       map[string][]importEdge
+	topLevelAwait map[string]bool
+	importSyntax  map[string]*importSyntax
+
+	// Customization hooks (module_hooks.go).
+	importHooks    bool                  // import goes through hookLoad
+	loadingNative  bool                  // in requireNative, which hooks have no part in
+	loaded         map[string]*esmModule // by URL
+	hookConditions []string
+	hookSources    map[string]hookedSource // CommonJS source by filename
+	requires       []string                // the --require modules
 }
 
 var cjsLoaders sync.Map // *driver.Paserati -> *cjsLoader
@@ -141,7 +163,9 @@ func loaderFor(p *driver.Paserati) *cjsLoader {
 	if l, ok := cjsLoaders.Load(p); ok {
 		return l.(*cjsLoader)
 	}
-	l, _ := cjsLoaders.LoadOrStore(p, &cjsLoader{p: p, cache: make(map[string]vm.Value)})
+	l, _ := cjsLoaders.LoadOrStore(p, &cjsLoader{p: p, cache: make(map[string]vm.Value),
+		flags:       parseLoaderFlags(append(append([]string(nil), NodeOptions...), ExecArgv...)),
+		evalSources: make(map[string]string)})
 	return l.(*cjsLoader)
 }
 
@@ -238,6 +262,9 @@ func declareCJSInterop(p *driver.Paserati) {
 		}
 		return l.callInternal("loadForESM", args[0])
 	}))
+	hidden("__noderatiThrowLoadError", vm.NewNativeFunction(1, false, "__noderatiThrowLoadError", func(args []vm.Value) (vm.Value, error) {
+		return vm.Undefined, jsModuleError(vmInst, l.failures[int(argAt(args, 0).ToFloat())])
+	}))
 	hidden("__noderatiCreateRequire", vm.NewNativeFunction(1, false, "__noderatiCreateRequire", func(args []vm.Value) (vm.Value, error) {
 		return l.callInternal("createRequire", argAt(args, 0))
 	}))
@@ -261,6 +288,7 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 			l.internals = argAt(args, 0)
 			return vm.Undefined, nil
 		}))
+		declareHookNatives(m, l)
 		m.Const("builtinModules", builtinModulesArray())
 		m.Const("isBuiltin", fn("isBuiltin", 1, func(args []vm.Value) (vm.Value, error) {
 			return vm.BooleanValue(isBuiltinSpecifier(str(args, 0))), nil
@@ -279,24 +307,22 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 		m.Const("loadBuiltin", fn("loadBuiltin", 1, func(args []vm.Value) (vm.Value, error) {
 			return l.requireNative(str(args, 0))
 		}))
-		// resolve(request, parentFilename) -> absolute filename, or "" when
-		// nothing matches (the JS side builds Node's MODULE_NOT_FOUND).
-		m.Const("resolve", fn("resolve", 2, func(args []vm.Value) (vm.Value, error) {
+		// resolve(request, parentFilename, extensions) -> absolute filename,
+		// or "" when nothing matches (the JS side builds Node's
+		// MODULE_NOT_FOUND).
+		m.Const("resolve", fn("resolve", 3, func(args []vm.Value) (vm.Value, error) {
 			from := str(args, 1)
 			if from == "" {
-				cwd, _ := os.Getwd()
-				from = filepath.Join(cwd, "[eval]")
+				from = filepath.Join(mustCwd(), "[eval]")
 			}
-			resolved, err := l.resolveFile(str(args, 0), from)
+			resolved, err := l.resolveCJS(str(args, 0), from, stringItems(argAt(args, 2)))
 			if err != nil {
-				return vm.NewString(""), nil
-			}
-			// Node's realpath: one cache entry per real file, however
-			// many symlinked paths reach it.
-			if real, err := canonicalPath(resolved); err == nil {
-				resolved = real
+				return vm.Undefined, jsModuleError(vmInst, err)
 			}
 			return vm.NewString(resolved), nil
+		}))
+		m.Const("pathToFileHref", fn("pathToFileHref", 1, func(args []vm.Value) (vm.Value, error) {
+			return vm.NewString(pathToFileHref(str(args, 0))), nil
 		}))
 		m.Const("readFile", fn("readFile", 1, func(args []vm.Value) (vm.Value, error) {
 			data, err := os.ReadFile(str(args, 0))
@@ -319,6 +345,16 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 				wrapped = args[2].ToString()
 			} else {
 				source := patchCJSSource(StripShebang(str(args, 0)), filename)
+				if looksLikeESMSource(source) {
+					// Inside the wrapper function the engine reports these
+					// in its own words, or not at all.
+					switch keyword, _ := esmDeclaration(source); keyword {
+					case "import":
+						return vm.Undefined, simpleSyntaxError(vmInst, "Cannot use import statement outside a module")
+					case "export":
+						return vm.Undefined, simpleSyntaxError(vmInst, "Unexpected token 'export'")
+					}
+				}
 				// No newline between the wrapper's opening brace and the
 				// source, so reported line numbers stay the file's own.
 				wrapped = "(function (exports, require, module, __filename, __dirname) {" + source + "\n})"
@@ -330,12 +366,19 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 				}
 				return vm.Undefined, simpleSyntaxError(vmInst, errs[0].Error())
 			}
+			stampModulePath(fnVal, filename)
 			return fnVal, nil
 		}))
 		// format(filename, source) -> "module" | "commonjs" | "json" |
 		// "addon" | "wasm", Node's format for a file require() loads.
 		m.Const("format", fn("format", 2, func(args []vm.Value) (vm.Value, error) {
-			return vm.NewString(cjsFormat(str(args, 0), str(args, 1))), nil
+			format := cjsFormat(str(args, 0), str(args, 1))
+			if format == "module" && l.flags.noRequireModule && !strings.HasSuffix(str(args, 0), ".mjs") &&
+				packageTypeFor(filepath.Dir(str(args, 0))) != "module" {
+				// Syntax detection only serves require(esm).
+				format = "commonjs"
+			}
+			return vm.NewString(format), nil
 		}))
 		m.Const("promiseState", fn("promiseState", 1, func(args []vm.Value) (vm.Value, error) {
 			p := argAt(args, 0)
@@ -390,12 +433,28 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 			obj.SetOwn("recoverable", vm.BooleanValue(recoverable))
 			return vm.NewValueFromPlainObject(obj), nil
 		}))
-		m.Const("hasTopLevelAwait", fn("hasTopLevelAwait", 1, func(args []vm.Value) (vm.Value, error) {
-			data, err := os.ReadFile(str(args, 0))
+		// checkRequire(filename, parent, runningCJS, runningESM) throws when
+		// require() must not evaluate the ES module at filename.
+		m.Const("checkRequire", fn("checkRequire", 4, func(args []vm.Value) (vm.Value, error) {
+			err := l.checkRequire(str(args, 0), str(args, 1), stringItems(argAt(args, 2)), stringItems(argAt(args, 3)))
 			if err != nil {
-				return vm.False, nil
+				return vm.Undefined, jsModuleError(vmInst, err)
 			}
-			return vm.BooleanValue(hasTopLevelAwait(string(data))), nil
+			return vm.Undefined, nil
+		}))
+		m.Const("requireCycleError", fn("requireCycleError", 2, func(args []vm.Value) (vm.Value, error) {
+			return vm.Undefined, jsModuleError(vmInst, requireCycle(
+				fmt.Sprintf("Cannot require() ES Module %s in a cycle.", str(args, 0)), str(args, 1)))
+		}))
+		m.Const("asyncModuleError", fn("asyncModuleError", 2, func(args []vm.Value) (vm.Value, error) {
+			return vm.Undefined, jsModuleError(vmInst, asyncModuleError(str(args, 0), str(args, 1)))
+		}))
+		m.Const("traceRequireModule", fn("traceRequireModule", 0, func(args []vm.Value) (vm.Value, error) {
+			return vm.NewString(l.flags.traceRequireModule), nil
+		}))
+		m.Const("explainESMScope", fn("explainESMScope", 2, func(args []vm.Value) (vm.Value, error) {
+			explainESMScope(vmInst, argAt(args, 0), str(args, 1))
+			return vm.Undefined, nil
 		}))
 		m.Const("tmpdir", fn("tmpdir", 0, func(args []vm.Value) (vm.Value, error) {
 			return vm.NewString(strings.TrimSuffix(os.TempDir(), string(os.PathSeparator))), nil
@@ -415,8 +474,8 @@ func declareCJSNatives(p *driver.Paserati, l *cjsLoader) {
 		}))
 		m.Const("packageRoot", fn("packageRoot", 2, func(args []vm.Value) (vm.Value, error) {
 			pkgName, _ := splitPackageSpecifier(str(args, 0))
-			dir, err := findPackageDir(filepath.Dir(str(args, 1)), pkgName)
-			if err != nil {
+			dir := findPackageDirFrom(filepath.Dir(str(args, 1)), pkgName)
+			if dir == "" {
 				return vm.Undefined, nil
 			}
 			return vm.NewString(dir), nil
@@ -434,6 +493,46 @@ func simpleSyntaxError(vmInst *vm.VM, message string) error {
 	return &simpleException{exception: exception, message: message}
 }
 
+// stampModulePath marks fn, and every function inside it, as belonging to
+// the file it was compiled from. The engine does this for modules but not
+// for scripts, whose import() would otherwise resolve against whichever
+// module is running when it is called.
+func stampModulePath(fn vm.Value, filename string) {
+	seen := map[*vm.Chunk]bool{}
+	var stamp func(chunk *vm.Chunk)
+	stamp = func(chunk *vm.Chunk) {
+		if chunk == nil || seen[chunk] {
+			return
+		}
+		seen[chunk] = true
+		chunk.ModulePath = filename
+		for _, c := range chunk.Constants {
+			if c.Type() == vm.TypeFunction {
+				stamp(c.AsFunction().Chunk)
+			}
+		}
+	}
+	switch fn.Type() {
+	case vm.TypeFunction:
+		stamp(fn.AsFunction().Chunk)
+	case vm.TypeClosure:
+		stamp(fn.AsClosure().Fn.Chunk)
+	}
+}
+
+// stringItems is the elements of a JS array as strings, nil for anything
+// else.
+func stringItems(v vm.Value) []string {
+	if v.Type() != vm.TypeArray {
+		return nil
+	}
+	out := []string{}
+	for _, item := range arrayValues(v.AsArray()) {
+		out = append(out, item.ToString())
+	}
+	return out
+}
+
 func stringArray(items []string) vm.Value {
 	vals := make([]vm.Value, len(items))
 	for i, s := range items {
@@ -444,7 +543,8 @@ func stringArray(items []string) vm.Value {
 
 // cjsFormat is the format Node's require() picks for filename: by
 // extension, then the nearest package.json "type", then (for an untyped
-// .js) syntax detection - a file that only parses as an ES module is one.
+// .js or extensionless file) syntax detection - a file that only parses as
+// an ES module is one.
 func cjsFormat(filename, source string) string {
 	switch strings.ToLower(filepath.Ext(filename)) {
 	case ".mjs", ".mts":
@@ -457,7 +557,7 @@ func cjsFormat(filename, source string) string {
 		return "addon"
 	case ".wasm":
 		return "wasm"
-	case ".js", ".ts":
+	case ".js", ".ts", "":
 		switch packageTypeFor(filepath.Dir(filename)) {
 		case "module":
 			return "module"
@@ -471,42 +571,50 @@ func cjsFormat(filename, source string) string {
 	return "commonjs"
 }
 
-// hasESMSyntax reports whether source has a top-level import/export
-// declaration (cheap regex pre-check, confirmed with a real parse).
+// hasESMSyntax reports whether source can only be an ES module: it has a
+// top-level import/export declaration, import.meta or top-level await
+// (cheap textual pre-checks, confirmed with a real parse). A declaration
+// ahead of a syntax error still counts, so that the error reported is the
+// one in the module.
 func hasESMSyntax(source string) bool {
+	source = StripShebang(source)
 	if !looksLikeESMSource(source) {
-		return false
+		return strings.Contains(source, "await") && !looksLikeCJSSource(source) && hasTopLevelAwait(source)
 	}
+	keyword, valid := esmDeclaration(source)
+	return keyword != "" || valid && importMetaRe.MatchString(stripCommentsAndStringsForESMDetection(source))
+}
+
+// esmDeclaration is the keyword ("import" or "export") of source's first
+// top-level import or export declaration, "" when it has none, and whether
+// source parses without errors.
+func esmDeclaration(source string) (keyword string, valid bool) {
 	prog, errs := parser.NewParser(lexer.NewLexer(source)).ParseProgram()
-	if len(errs) > 0 || prog == nil {
-		return false
+	if prog == nil {
+		return "", false
 	}
 	for _, stmt := range prog.Statements {
 		switch stmt.(type) {
-		case *parser.ImportDeclaration, *parser.ExportNamedDeclaration,
-			*parser.ExportDefaultDeclaration, *parser.ExportAllDeclaration:
-			return true
+		case *parser.ImportDeclaration:
+			return "import", len(errs) == 0
+		case *parser.ExportNamedDeclaration, *parser.ExportDefaultDeclaration, *parser.ExportAllDeclaration:
+			return "export", len(errs) == 0
 		}
 	}
-	return false
+	return "", len(errs) == 0
 }
 
-var packageTypeCache sync.Map // dir -> "module" | "commonjs" | ""
+var importMetaRe = regexp.MustCompile(`\bimport\s*\.\s*meta\b`)
 
 // packageTypeFor is the "type" field of the package.json nearest to dir
-// (stopping at the first package.json found, as Node does).
+// (stopping at the first package.json found, as Node does): "module",
+// "commonjs" or "" for anything else.
 func packageTypeFor(dir string) string {
-	if v, ok := packageTypeCache.Load(dir); ok {
-		return v.(string)
+	pkg, err := packageScope(dir)
+	if err != nil || pkg == nil || (pkg.typ != "module" && pkg.typ != "commonjs") {
+		return ""
 	}
-	typ := ""
-	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
-		typ = packageJSONType(data)
-	} else if parent := filepath.Dir(dir); parent != dir && filepath.Base(dir) != "node_modules" {
-		typ = packageTypeFor(parent)
-	}
-	packageTypeCache.Store(dir, typ)
-	return typ
+	return pkg.typ
 }
 
 // findPackageJSONFrom walks up from start (a file or directory) to the
@@ -598,6 +706,9 @@ func (l *cjsLoader) requireNative(spec string) (vm.Value, error) {
 		return cached, nil
 	}
 
+	nested := l.loadingNative
+	l.loadingNative = true
+	defer func() { l.loadingNative = nested }()
 	loadSpec := spec
 	if schemeOnlyBuiltins[spec] {
 		loadSpec = "node:" + spec
@@ -677,78 +788,6 @@ func (l *cjsLoader) importNamespace(specifier string) (vm.Value, error) {
 		return vm.Undefined, &simpleException{exception: po.Result, message: po.Result.ToString()}
 	}
 	return vm.Undefined, fmt.Errorf("noderati: module %s did not finish evaluating synchronously", specifier)
-}
-
-func (l *cjsLoader) resolveFile(specifier, fromFile string) (string, error) {
-	// A bare "." or ".." is a relative specifier naming the current or
-	// parent directory, not a package name to look up in node_modules.
-	if specifier == "." || specifier == ".." ||
-		strings.HasPrefix(specifier, "./") || strings.HasPrefix(specifier, "../") {
-		return existingJSFile(filepath.Join(filepath.Dir(fromFile), specifier))
-	}
-	if strings.HasPrefix(specifier, "/") || filepath.IsAbs(specifier) {
-		return existingJSFile(specifier)
-	}
-	if strings.HasPrefix(specifier, "#") {
-		return resolvePackageImport(specifier, fromFile)
-	}
-
-	pkgName, subpath := splitPackageSpecifier(specifier)
-	pkgDir, err := findPackageDir(filepath.Dir(fromFile), pkgName)
-	if err != nil {
-		// A package referring to itself by its own name (Node's
-		// "self-reference" resolution through its own exports map).
-		if own, oerr := findOwnerPackageDir(fromFile); oerr == nil {
-			if pkg, perr := readPackageJSONName(own); perr == nil && pkg == pkgName {
-				return resolvePackageEntry(own, subpath, exportsConditionRequire)
-			}
-		}
-		return "", err
-	}
-	return resolvePackageEntry(pkgDir, subpath, exportsConditionRequire)
-}
-
-func existingJSFile(target string) (string, error) {
-	candidates := []string{
-		target,
-		target + ".js",
-		target + ".json",
-		target + ".node",
-		target + ".cjs",
-	}
-	for _, c := range candidates {
-		info, err := os.Stat(c)
-		if err == nil && !info.IsDir() {
-			return canonicalPath(c)
-		}
-	}
-	// A directory: its package.json "main", then index.*.
-	if info, err := os.Stat(target); err == nil && info.IsDir() {
-		if pkg, err := readPackageJSON(target); err == nil {
-			if main := stringField(pkg.Main); main != "" {
-				if found, err := existingJSFileNoDir(filepath.Join(target, main)); err == nil {
-					return found, nil
-				}
-				if found, err := existingJSFileNoDir(filepath.Join(target, main, "index")); err == nil {
-					return found, nil
-				}
-			}
-		}
-		if found, err := existingJSFileNoDir(filepath.Join(target, "index")); err == nil {
-			return found, nil
-		}
-	}
-	return "", fmt.Errorf("not found: %s", target)
-}
-
-func existingJSFileNoDir(target string) (string, error) {
-	for _, c := range []string{target, target + ".js", target + ".json", target + ".node", target + ".cjs"} {
-		info, err := os.Stat(c)
-		if err == nil && !info.IsDir() {
-			return canonicalPath(c)
-		}
-	}
-	return "", fmt.Errorf("not found: %s", target)
 }
 
 // patchCJSSource applies small source transforms for known third-party CJS quirks.
@@ -833,60 +872,4 @@ func patchCJSClassStaticAccess(source, filename string) string {
 	source = strings.ReplaceAll(source, "__ASSIGN_DIR_YAML__", "Directives.defaultYaml =")
 	source = strings.ReplaceAll(source, "__ASSIGN_DIR_TAGS__", "Directives.defaultTags =")
 	return source
-}
-
-// resolvePackageImport resolves a "#name" specifier through the owning
-// package.json's "imports" map, for require().
-func resolvePackageImport(specifier, fromFile string) (string, error) {
-	pkgDir, err := findOwnerPackageDir(fromFile)
-	if err != nil {
-		return "", err
-	}
-	pkg, err := readPackageJSON(pkgDir)
-	if err != nil {
-		return "", err
-	}
-	entry, ok, err := entryFromImports(pkg.Imports, specifier)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", fmt.Errorf("import %q not defined in %s", specifier, pkgDir)
-	}
-	if !strings.HasPrefix(entry, "./") {
-		// A bare target names another package.
-		pkgName, subpath := splitPackageSpecifier(entry)
-		dep, err := findPackageDir(filepath.Dir(fromFile), pkgName)
-		if err != nil {
-			return "", err
-		}
-		return resolvePackageEntry(dep, subpath, exportsConditionRequire)
-	}
-	return resolveRelativeEntry(pkgDir, entry)
-}
-
-// readPackageJSONName is the "name" field of dir's package.json.
-func readPackageJSONName(dir string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
-	if err != nil {
-		return "", err
-	}
-	var pkg struct {
-		Name json.RawMessage `json:"name"`
-	}
-	if err := json.Unmarshal(data, &pkg); err != nil {
-		return "", err
-	}
-	return stringField(pkg.Name), nil
-}
-
-// packageJSONType is the "type" field of a package.json's content.
-func packageJSONType(data []byte) string {
-	var pkg struct {
-		Type json.RawMessage `json:"type"`
-	}
-	if err := json.Unmarshal(data, &pkg); err != nil {
-		return ""
-	}
-	return stringField(pkg.Type)
 }

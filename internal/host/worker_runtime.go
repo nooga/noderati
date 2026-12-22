@@ -40,6 +40,7 @@ type mailbox struct {
 	rt        prt.AsyncRuntime
 	deliver   func(m mail)
 	queue     []mail
+	arrived   *sync.Cond // set once take is used
 	scheduled bool
 	closed    bool
 	refs      int
@@ -80,7 +81,29 @@ func (m *mailbox) push(kind string, from int, data []byte) bool {
 	}
 	m.queue = append(m.queue, mail{kind: kind, from: from, data: data})
 	m.scheduleLocked()
+	if m.arrived != nil {
+		m.arrived.Broadcast()
+	}
 	return true
+}
+
+// take removes the oldest mail, waiting for one to come. It returns false
+// when the mailbox is closed.
+func (m *mailbox) take() (mail, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.arrived == nil {
+		m.arrived = sync.NewCond(&m.mu)
+	}
+	for len(m.queue) == 0 && !m.closed {
+		m.arrived.Wait()
+	}
+	if m.closed {
+		return mail{}, false
+	}
+	first := m.queue[0]
+	m.queue = m.queue[1:]
+	return first, true
 }
 
 func (m *mailbox) drain() {
@@ -139,6 +162,9 @@ func (m *mailbox) close() {
 	m.mu.Lock()
 	m.closed = true
 	m.queue = nil
+	if m.arrived != nil {
+		m.arrived.Broadcast()
+	}
 	m.updateHoldLocked()
 	m.mu.Unlock()
 }
@@ -378,6 +404,7 @@ func (ws *workerState) run() {
 			source = StripShebang(string(src))
 			ext := strings.ToLower(filepath.Ext(ws.filename))
 			if ext == ".mjs" || ext == ".ts" || ext == ".mts" || (ext != ".cjs" && looksLikeESMSource(source)) {
+				loaderFor(child).mainURL = moduleURL(ws.filename)
 				_, errs = child.RunCode(source, driver.RunOptions{ModuleName: ws.filename})
 			} else {
 				_, errs = RunCJS(child, source, ws.filename)
@@ -685,12 +712,15 @@ func spawnWorker(vmInst *vm.VM, opts vm.Value) vm.Value {
 		}
 	}
 	deliver, _ := objOption(opts, "deliver")
-	ws.toParent.attach(vmInst, func(m mail) {
+	ended := func(m mail) {
 		if m.kind == "exit" {
 			ws.alive = false
 			ws.updateParentHold()
 			ws.toParent.close()
 		}
+	}
+	ws.toParent.attach(vmInst, func(m mail) {
+		ended(m)
 		if _, err := vmInst.Call(deliver, vm.Undefined, []vm.Value{vm.NewString(m.kind), wrapBuffer(vmInst, m.data)}); err != nil {
 			reportUncaughtCallbackException(vmInst, err)
 		}
@@ -702,6 +732,16 @@ func spawnWorker(vmInst *vm.VM, opts vm.Value) vm.Value {
 	h.SetOwn("post", vm.NewNativeFunction(1, false, "post", func(args []vm.Value) (vm.Value, error) {
 		ws.toChild.push("message", 0, append([]byte(nil), valueToBytes(vmInst, argAt(args, 0))...))
 		return vm.Undefined, nil
+	}))
+	// receive waits, without running the event loop, for what the worker
+	// sends next: [kind, bytes], or undefined once it has ended.
+	h.SetOwn("receive", vm.NewNativeFunction(0, false, "receive", func([]vm.Value) (vm.Value, error) {
+		m, ok := ws.toParent.take()
+		if !ok {
+			return vm.Undefined, nil
+		}
+		ended(m)
+		return vm.NewArrayWithArgs([]vm.Value{vm.NewString(m.kind), wrapBuffer(vmInst, m.data)}), nil
 	}))
 	h.SetOwn("terminate", vm.NewNativeFunction(0, false, "terminate", func(_ []vm.Value) (vm.Value, error) {
 		ws.mu.Lock()

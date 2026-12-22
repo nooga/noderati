@@ -18,7 +18,7 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-func TestNodeModulesResolverSearchesEntryScriptDir(t *testing.T) {
+func TestNodeModulesSearchesEntryScriptDir(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "node_modules", "demo-pkg", "package.json"), `{
 		"name": "demo-pkg",
@@ -47,30 +47,7 @@ func TestNodeModulesResolverSearchesEntryScriptDir(t *testing.T) {
 	}
 }
 
-func TestNodeModulesResolverCanResolve(t *testing.T) {
-	r := NewNodeModulesResolver()
-
-	cases := []struct {
-		spec string
-		want bool
-	}{
-		{"demo-pkg", true},
-		{"@scope/pkg", true},
-		{"./relative", false},
-		{"../parent", false},
-		{"/absolute", false},
-		{"node:fs", false},
-		{"https://example.com/pkg", false},
-	}
-
-	for _, tc := range cases {
-		if got := r.CanResolve(tc.spec); got != tc.want {
-			t.Errorf("CanResolve(%q) = %v, want %v", tc.spec, got, tc.want)
-		}
-	}
-}
-
-func TestNodeModulesResolverResolveDemoPkg(t *testing.T) {
+func TestNodeModulesResolveDemoPkg(t *testing.T) {
 	root := t.TempDir()
 
 	writeFile(t, filepath.Join(root, "node_modules", "demo-pkg", "package.json"), `{
@@ -95,7 +72,6 @@ func TestNodeModulesResolverResolveDemoPkg(t *testing.T) {
 	})
 
 	p := New([]string{"noderati"})
-	p.AddResolver(NewNodeModulesResolver())
 	p.SetSkipTypeCheck(true)
 
 	source, err := os.ReadFile(appPath)
@@ -129,34 +105,32 @@ func TestNodeModulesResolverResolveDemoPkg(t *testing.T) {
 // a different crash than real Node's own resolution would ever hit.
 func TestResolveMainEntryIgnoresModuleFieldWithoutExports(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "package.json"), `{
+	pkg := filepath.Join(root, "node_modules", "pkg")
+	writeFile(t, filepath.Join(pkg, "package.json"), `{
 		"name": "pkg",
 		"main": "./main.js",
 		"module": "./module.js"
 	}`)
-	writeFile(t, filepath.Join(root, "main.js"), `module.exports = "from-main";`)
-	writeFile(t, filepath.Join(root, "module.js"), `module.exports = "from-module";`)
+	writeFile(t, filepath.Join(pkg, "main.js"), `module.exports = "from-main";`)
+	writeFile(t, filepath.Join(pkg, "module.js"), `module.exports = "from-module";`)
 
-	for _, cond := range []exportsCondition{exportsConditionRequire, exportsConditionImport} {
-		entry, err := resolveMainEntry(root, cond)
-		if err != nil {
-			t.Fatalf("resolveMainEntry(%v): %v", cond, err)
-		}
-		want, err := canonicalPath(filepath.Join(root, "main.js"))
-		if err != nil {
-			t.Fatalf("canonicalPath: %v", err)
-		}
-		gotAbs, err := canonicalPath(entry)
-		if err != nil {
-			t.Fatalf("canonicalPath(entry): %v", err)
-		}
-		if gotAbs != want {
-			t.Errorf("resolveMainEntry(cond=%v) = %q, want %q (the \"main\" field, matching real Node - not \"module\")", cond, entry, want)
-		}
+	want, err := canonicalPath(filepath.Join(pkg, "main.js"))
+	if err != nil {
+		t.Fatalf("canonicalPath: %v", err)
+	}
+	l := loaderFor(New([]string{"noderati"}))
+	from := filepath.Join(root, "app.js")
+	required, err := l.resolveCJS("pkg", from, defaultRequireExtensions)
+	if err != nil || required != want {
+		t.Errorf("require resolves to %q, %v; want %q", required, err, want)
+	}
+	imported, err := l.resolveESM("pkg", pathToFileHref(from), from)
+	if err != nil || imported != pathToFileHref(want) {
+		t.Errorf("import resolves to %q, %v; want %q", imported, err, pathToFileHref(want))
 	}
 }
 
-func TestNodeModulesResolverResolveScopedPkg(t *testing.T) {
+func TestNodeModulesResolveScopedPkg(t *testing.T) {
 	root := t.TempDir()
 
 	writeFile(t, filepath.Join(root, "node_modules", "@scope", "pkg", "package.json"), `{
@@ -180,14 +154,14 @@ func TestNodeModulesResolverResolveScopedPkg(t *testing.T) {
 		_ = os.Chdir(origWD)
 	})
 
-	r := NewNodeModulesResolver()
+	r := NewESMResolver(New([]string{"noderati"}))
 	resolved, err := r.Resolve("@scope/pkg", appPath)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
 	defer resolved.Source.Close()
 
-	// canonicalPath (nodemodules.go) now resolves symlinks in the final
+	// canonicalPath resolves symlinks in the final
 	// path - t.TempDir() itself sits under a symlink on macOS (/var ->
 	// /private/var), so "want" needs the same canonicalization applied
 	// here, or this compares a resolved, symlink-free path against a
@@ -204,17 +178,17 @@ func TestNodeModulesResolverResolveScopedPkg(t *testing.T) {
 	}
 }
 
-// TestShouldWrapCJSIgnoresDynamicImportCall guards the exact bug found
+// TestFormatDetectionIgnoresDynamicImportCall guards the exact bug found
 // chasing the Bedrock "@smithy/core/protocols" blocker: a real CJS file
 // (@smithy/core's own dist-cjs submodules/protocols/index.js) doing
 // `const { X } = await import('@smithy/core/event-streams')` among
 // otherwise unambiguous require()/module.exports CJS. A dynamic
 // `import(...)` call is legal in CommonJS too - it must not, by itself,
-// flip shouldWrapCJS's ESM-or-not verdict the way a static `import ...
+// flip the ESM-or-not verdict the way a static `import ...
 // from`/bare `export ...` declaration does. Genuine ESM (with a static
 // import) must still be detected as ESM - not wrapped - so both
 // directions are asserted here, not just the false-positive fix.
-func TestShouldWrapCJSIgnoresDynamicImportCall(t *testing.T) {
+func TestFormatDetectionIgnoresDynamicImportCall(t *testing.T) {
 	cjsWithDynamicImport := `'use strict';
 var fs = require('fs');
 async function loadExtra() {
@@ -223,19 +197,19 @@ async function loadExtra() {
 }
 module.exports = { loadExtra };
 `
-	if !shouldWrapCJS("/virtual/protocols.js", cjsWithDynamicImport) {
+	if detectedFormat(t, cjsWithDynamicImport) != "commonjs" {
 		t.Error("a CJS file using dynamic import() should still be wrapped as CJS, not treated as ESM")
 	}
 
 	genuineESM := `import fs from "fs";
 export const value = 42;
 `
-	if shouldWrapCJS("/virtual/esm.js", genuineESM) {
+	if detectedFormat(t, genuineESM) != "module" {
 		t.Error("a genuine ESM file (static import/export) should not be wrapped as CJS")
 	}
 }
 
-// TestShouldWrapCJSIgnoresImportExportWordsInCommentsAndStrings guards
+// TestFormatDetectionIgnoresImportExportWordsInCommentsAndStrings guards
 // the exact bug found running real, unmodified sql.js@1.13.0
 // (docs/real-node-plan.md, Round 115): its own real, bundled
 // dist/sql-wasm.js (`module.exports = initSqlJs` at top level, ordinary
@@ -243,21 +217,21 @@ export const value = 42;
 // word "export" ("...it still expects to export a global object called
 // `Module`...") - esmKeywordRe's own word-boundary match can't tell that
 // apart from a real `export` statement keyword, so this one word alone
-// flipped shouldWrapCJS's verdict to "this is ESM," skipping CJS-
+// flipped the verdict to "this is ESM," skipping CJS-
 // wrapping entirely and leaving `import initSqlJs from "sql.js"`
 // resolving to `undefined` (the raw source, loaded as if already ESM,
 // declares no real exports of its own). A string literal containing the
 // same word must not trip it either. Genuine ESM must still be detected
 // correctly even when comments/strings elsewhere also happen to contain
 // the words "import"/"export" as plain text.
-func TestShouldWrapCJSIgnoresImportExportWordsInCommentsAndStrings(t *testing.T) {
+func TestFormatDetectionIgnoresImportExportWordsInCommentsAndStrings(t *testing.T) {
 	cjsWithExportInComment := `// it still expects to export a global object
 // see also: the string below mentions import too
 var greeting = "please import this responsibly";
 /* another comment that could export the wrong verdict */
 module.exports = function factory() { return 42; };
 `
-	if !shouldWrapCJS("/virtual/sql-wasm.js", cjsWithExportInComment) {
+	if detectedFormat(t, cjsWithExportInComment) != "commonjs" {
 		t.Error("a CJS file whose comments/strings merely contain the words import/export should still be wrapped as CJS, not treated as ESM")
 	}
 
@@ -265,12 +239,12 @@ module.exports = function factory() { return 42; };
 import fs from "fs";
 export const value = 42;
 `
-	if shouldWrapCJS("/virtual/esm-with-comment.js", genuineESMWithMisleadingComment) {
+	if detectedFormat(t, genuineESMWithMisleadingComment) != "module" {
 		t.Error("a genuine ESM file (static import/export) should not be wrapped as CJS, even with import/export words also appearing in its own comments")
 	}
 }
 
-// TestNodeModulesResolverCircularRequireThroughSelfSymlink guards the
+// TestNodeModulesCircularRequireThroughSelfSymlink guards the
 // second bug found in the same investigation: a real npm/homebrew global
 // install (@earendil-works/pi-coding-agent's own node_modules) had a
 // stray self-referential `node_modules/node_modules -> node_modules`
@@ -288,7 +262,7 @@ export const value = 42;
 // reproduces the self-symlink directly (no external package needed) and
 // asserts a value set by one side of the cycle is visible, synchronously
 // and via the *same* cached module object, to the other side.
-func TestNodeModulesResolverCircularRequireThroughSelfSymlink(t *testing.T) {
+func TestNodeModulesCircularRequireThroughSelfSymlink(t *testing.T) {
 	root := t.TempDir()
 
 	// Bare package specifiers, not relative ones: findPackageDir's
@@ -332,7 +306,7 @@ func TestNodeModulesResolverCircularRequireThroughSelfSymlink(t *testing.T) {
 	}
 }
 
-func TestNodeModulesResolverResolveSubpath(t *testing.T) {
+func TestNodeModulesResolveSubpath(t *testing.T) {
 	root := t.TempDir()
 
 	writeFile(t, filepath.Join(root, "node_modules", "demo-pkg", "package.json"), `{
@@ -357,7 +331,6 @@ func TestNodeModulesResolverResolveSubpath(t *testing.T) {
 	})
 
 	p := New([]string{"noderati"})
-	p.AddResolver(NewNodeModulesResolver())
 	p.SetSkipTypeCheck(true)
 
 	source, err := os.ReadFile(appPath)
@@ -374,7 +347,7 @@ func TestNodeModulesResolverResolveSubpath(t *testing.T) {
 	}
 }
 
-// TestNodeModulesResolverResolveJSONSubpath guards real Node's own
+// TestNodeModulesResolveJSONSubpath guards real Node's own
 // require()/import extension-resolution order (.js/.json/.node, checked
 // in exactly that order) reaching a real .json file at a bare subpath
 // with no matching .js/.mjs/.ts sibling and no package.json "exports"
@@ -382,11 +355,11 @@ func TestNodeModulesResolverResolveSubpath(t *testing.T) {
 // @babel/preset-env@7.28.3 (docs/real-node-plan.md, Round 123): its own
 // bundled `require("core-js-compat/data")` resolves to real
 // core-js-compat's own `data.json` (no `data.js` exists at all) - this
-// resolver's own candidate list (tryExistingFile, nodemodules.go) never
+// resolver's own candidate list never
 // tried a .json extension, so a subpath specifier landing on a real
 // .json sibling with no other match failed with "Cannot find module"
 // even though the file genuinely exists on disk.
-func TestNodeModulesResolverResolveJSONSubpath(t *testing.T) {
+func TestNodeModulesResolveJSONSubpath(t *testing.T) {
 	root := t.TempDir()
 
 	writeFile(t, filepath.Join(root, "node_modules", "demo-pkg", "package.json"), `{

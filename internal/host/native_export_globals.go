@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/nooga/paserati/pkg/driver"
-	perrors "github.com/nooga/paserati/pkg/errors"
 	"github.com/nooga/paserati/pkg/vm"
 )
 
@@ -178,16 +177,4 @@ func clearLeakedExport(vmInst *vm.VM, name string, old vm.Value) {
 	if cur, ok := heap.Get(idx); ok && cur.Is(old) {
 		heap.Delete(idx)
 	}
-}
-
-// RunESMEntry runs an ES module as the program's entry point. The module is
-// loaded through the module loader, from a one-line bootstrap that imports
-// it, rather than compiled as the session's own code: paserati keeps a
-// session module's top-level declarations under their bare names in the
-// global heap, so an entry's `const src` showed up in `for (k in
-// globalThis)` (Node's leaked-globals check), while a loaded module's
-// declarations are keyed by its path.
-func RunESMEntry(p *driver.Paserati, source, abs string) (vm.Value, []perrors.PaseratiError) {
-	val, compileErrs, runErrs := p.RunModuleWithValue(abs)
-	return val, append(compileErrs, runErrs...)
 }

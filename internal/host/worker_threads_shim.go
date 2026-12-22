@@ -174,6 +174,7 @@ class Worker extends EventEmitter {
     this.stdout = null;
     this.stderr = null;
     this.performance = { eventLoopUtilization: () => ({ idle: 0, active: 0, utilization: 0 }) };
+    if (isEval && code === hooksThreadCode) return; // not the program's worker
     process.nextTick(() => process.emit("worker", this));
     if (workerThreadsChannel.hasSubscribers) workerThreadsChannel.publish({ worker: this });
   }
@@ -230,6 +231,25 @@ class Worker extends EventEmitter {
   getHeapSnapshot() { return Promise.resolve(v8.getHeapSnapshot()); }
   getHeapStatistics() { return Promise.resolve(v8.getHeapStatistics()); }
   [Symbol.asyncDispose]() { return this.terminate(); }
+}
+
+// The thread module customization hooks run on (module_hooks.go), and how
+// the thread that needs their answer waits for it: the next thing the
+// worker sends, as [kind, value].
+const hooksThreadCode = "import { serve } from 'noderati-internal:hooks'; serve();";
+function startHooksThread() {
+  const worker = new Worker(hooksThreadCode, { eval: true });
+  worker.unref();
+  return worker;
+}
+function receiveSync(worker) {
+  for (;;) {
+    const received = worker[kHandle].receive();
+    if (received === undefined) return ["exit", 1];
+    const [kind, buf] = received;
+    if (kind === "exit") return [kind, Number(buf.toString())];
+    if (kind !== "online") return [kind, decode(buf)];
+  }
 }
 
 // --- the worker's own end: parentPort ---
@@ -484,7 +504,7 @@ const locks = new LockManager();
 export {
   Worker, BroadcastChannel, getEnvironmentData, setEnvironmentData, markAsUntransferable,
   isMarkedAsUntransferable, moveMessagePortToContext, postMessageToThread, locks, LockManager, Lock,
-  initChild, encodeError, deliverThreadMessage,
+  initChild, encodeError, deliverThreadMessage, startHooksThread, receiveSync,
 };
 export default {
   Worker, BroadcastChannel, getEnvironmentData, setEnvironmentData, markAsUntransferable,

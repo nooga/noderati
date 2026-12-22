@@ -185,16 +185,10 @@ func inspectForMessage(vmInst *vm.VM, v vm.Value) string {
 	return v.Inspect()
 }
 
-// describeThrown is what a fatal exception prints: its stack when it has
-// one, else its inspection.
+// describeThrown is what a fatal exception prints: its inspection, which for
+// an error is the stack followed by its own properties (code and the like).
 func describeThrown(vmInst *vm.VM, v vm.Value) string {
-	shown := inspectForMessage(vmInst, v)
-	if v.IsObject() {
-		if st, err := vmInst.GetProperty(v, "stack"); err == nil && st.IsString() && st.ToString() != "" {
-			shown = st.ToString()
-		}
-	}
-	return shown
+	return inspectForMessage(vmInst, v)
 }
 
 // emitUnhandledRejectionWarning is Node's: the reason (its stack when it is
