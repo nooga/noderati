@@ -15,7 +15,9 @@ import (
 
 const fsExtraShim = `import fs, { Dir as DirForward, Utf8Stream as Utf8StreamForward } from "fs";
 import { EventEmitter } from "events";
+import { resolve as resolvePath, dirname, join } from "path";
 
+const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
 const kFd = Symbol("kFd");
 const kDirEntries = Symbol("kDirEntries");
 const kDirClosed = Symbol("kDirClosed");
@@ -202,99 +204,166 @@ export function opendir(path, ...rest) { callbackify((p, o) => opendirImpl(p, o)
 
 // ---------- cp ----------
 
-function cpError(code, message, extra) {
-  const isSys = code === "ERR_FS_CP_EEXIST" || code === "ERR_FS_EISDIR_SYS";
-  const err = new Error(message);
-  err.code = code;
-  if (extra) Object.assign(err, extra);
-  if (isSys) Object.defineProperty(err, "name", { value: "SystemError", enumerable: false, writable: true, configurable: true });
+// cp fails with the shape of Node's SystemError:
+// "<what>: cp returned <errno name> (<detail>) <path>".
+const cpFailures = {
+  ERR_FS_CP_DIR_TO_NON_DIR: ["Cannot overwrite non-directory with directory", "EISDIR"],
+  ERR_FS_CP_NON_DIR_TO_DIR: ["Cannot overwrite directory with non-directory", "ENOTDIR"],
+  ERR_FS_CP_EEXIST: ["Target already exists", "EEXIST"],
+  ERR_FS_CP_EINVAL: ["Invalid src or dest", "EINVAL"],
+  ERR_FS_CP_FIFO_PIPE: ["Cannot copy a FIFO pipe", "EINVAL"],
+  ERR_FS_CP_SOCKET: ["Cannot copy a socket file", "EINVAL"],
+  ERR_FS_CP_UNKNOWN: ["Cannot copy an unknown file type", "EINVAL"],
+  ERR_FS_CP_SYMLINK_TO_SUBDIRECTORY: ["Cannot overwrite symlink in subdirectory of self", "EINVAL"],
+  ERR_FS_EISDIR: ["Path is a directory", "EISDIR"],
+};
+function cpError(code, detail, path) {
+  const [what, name] = cpFailures[code];
+  const errno = -(constants.errno[name]);
+  const message = what + ": cp returned " + name + " (" + detail + ") " + path;
+  const err = codeError(Error, code, message, { errno, syscall: "cp", path, info: { code: name, message: detail, path, syscall: "cp", errno: -errno } });
+  Object.defineProperty(err, "name", { value: "SystemError", enumerable: false, writable: true, configurable: true });
   return err;
 }
+// isSrcSubdir reports that dest is src or lies under it.
 function isSrcSubdir(src, dest) {
-  const pathMod = { resolve: (p) => p };
-  const s = src.split("/").filter(Boolean), d = dest.split("/").filter(Boolean);
-  return s.every((cur, i) => d[i] === cur);
+  const s = resolvePath(src).split("/").filter(Boolean);
+  const d = resolvePath(dest).split("/").filter(Boolean);
+  return s.every((part, i) => d[i] === part);
 }
-function resolvePath(p) {
-  if (p.startsWith("/")) return p;
-  return process.cwd().replace(/\/$/, "") + "/" + p;
+function statOrNull(path, opts) {
+  try {
+    return opts.dereference ? fs.statSync(path) : fs.lstatSync(path);
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  }
 }
-// cpGen holds cp's logic once for cpSync, cp and fs.promises.cp: it
-// yields each filter() result, which the sync driver uses as-is and the
-// async drivers await.
+const sameFile = (a, b) => a.ino === b.ino && a.dev === b.dev;
+
+// cpFilter yields what the filter returned, which the sync driver refuses
+// if it is a promise and the async driver awaits.
+function* cpFilter(src, dest, opts) {
+  return !opts.filter || (yield opts.filter(src, dest));
+}
+
+// cpGen holds cp's logic once for cpSync, cp and fs.promises.cp.
 function* cpGen(src, dest, opts) {
   src = toPath(src); dest = toPath(dest);
-  if (opts.filter) {
-    const keep = yield opts.filter(src, dest);
-    if (!keep) return;
-  }
+  if (!(yield* cpFilter(src, dest, opts))) return;
   const srcStat = opts.dereference ? fs.statSync(src) : fs.lstatSync(src);
-  let destStat = null;
-  try { destStat = fs.statSync(dest); } catch (e) { if (e.code !== "ENOENT") throw e; }
-  if (srcStat.isDirectory() && !opts.recursive) {
-    throw cpError("ERR_FS_EISDIR", "Recursive option not enabled, cannot copy a directory: " + src + "/");
+  const destStat = statOrNull(dest, opts);
+  checkPair(srcStat, destStat, src, dest);
+  // A link somewhere above dest can lead back into src.
+  for (let parent = dirname(resolvePath(dest)); parent !== dirname(resolvePath(src)) && parent !== dirname(parent); parent = dirname(parent)) {
+    let st = null;
+    try { st = fs.statSync(parent); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    if (st && sameFile(st, srcStat)) throw cpError("ERR_FS_CP_EINVAL", "cannot copy " + src + " to a subdirectory of self " + dest, dest);
   }
+  if (!fs.existsSync(dirname(dest))) fs.mkdirSync(dirname(dest), { recursive: true });
+  yield* cpEntry(srcStat, destStat, src, dest, opts);
+}
+function checkPair(srcStat, destStat, src, dest) {
   if (destStat) {
-    if (srcStat.ino === destStat.ino && srcStat.dev === destStat.dev) {
-      throw cpError("ERR_FS_CP_EINVAL", "src and dest cannot be the same " + dest);
-    }
+    if (sameFile(srcStat, destStat)) throw cpError("ERR_FS_CP_EINVAL", "src and dest cannot be the same", dest);
     if (srcStat.isDirectory() && !destStat.isDirectory()) {
-      throw cpError("ERR_FS_CP_DIR_TO_NON_DIR", "Cannot overwrite non-directory " + dest + " with directory " + src);
+      throw cpError("ERR_FS_CP_DIR_TO_NON_DIR", "cannot overwrite non-directory " + dest + " with directory " + src, dest);
     }
     if (!srcStat.isDirectory() && destStat.isDirectory()) {
-      throw cpError("ERR_FS_CP_NON_DIR_TO_DIR", "Cannot overwrite directory " + dest + " with non-directory " + src);
+      throw cpError("ERR_FS_CP_NON_DIR_TO_DIR", "cannot overwrite directory " + dest + " with non-directory " + src, dest);
     }
   }
-  if (srcStat.isDirectory() && isSrcSubdir(resolvePath(src), resolvePath(dest))) {
-    throw cpError("ERR_FS_CP_EINVAL", "Cannot copy " + src + "/ to a subdirectory of self " + dest);
+  if (srcStat.isDirectory() && isSrcSubdir(src, dest)) {
+    throw cpError("ERR_FS_CP_EINVAL", "cannot copy " + src + " to a subdirectory of self " + dest, dest);
   }
-  yield* cpEntry(srcStat, destStat, src, dest, opts);
 }
 function* cpEntry(srcStat, destStat, src, dest, opts) {
   if (srcStat.isDirectory()) {
-    if (!destStat) fs.mkdirSync(dest, { mode: srcStat.mode & 0o7777 });
-    for (const name of fs.readdirSync(src)) {
-      const s = src + "/" + name, d = dest + "/" + name;
-      if (opts.filter) {
-        const keep = yield opts.filter(s, d);
-        if (!keep) continue;
-      }
-      const st = opts.dereference ? fs.statSync(s) : fs.lstatSync(s);
-      let dst = null;
-      try { dst = fs.lstatSync(d); } catch (e) { if (e.code !== "ENOENT") throw e; }
-      yield* cpEntry(st, dst, s, d, opts);
+    if (!opts.recursive) throw cpError("ERR_FS_EISDIR", src + " is a directory (not copied)", src);
+    if (destStat && opts.errorOnExist && !opts.force) {
+      throw cpError("ERR_FS_CP_EEXIST", dest + " already exists", dest);
     }
+    if (!destStat) fs.mkdirSync(dest);
+    for (const name of fs.readdirSync(src)) {
+      const from = join(src, name), to = join(dest, name);
+      if (!(yield* cpFilter(from, to, opts))) continue;
+      const fromStat = opts.dereference ? fs.statSync(from) : fs.lstatSync(from);
+      const toStat = statOrNull(to, opts);
+      checkPair(fromStat, toStat, from, to);
+      yield* cpEntry(fromStat, toStat, from, to, opts);
+    }
+    // Set last, so that a read-only directory can still be filled.
+    if (!destStat) fs.chmodSync(dest, srcStat.mode & 0o7777);
     return;
   }
-  if (srcStat.isSymbolicLink()) {
-    let target = fs.readlinkSync(src);
-    if (!opts.verbatimSymlinks && !target.startsWith("/")) {
-      target = resolvePath(src).replace(/\/[^/]*$/, "") + "/" + target;
-    }
-    if (destStat) fs.unlinkSync(dest);
-    fs.symlinkSync(target, dest);
-    return;
+  if (srcStat.isSymbolicLink()) return cpLink(src, dest, destStat, opts);
+  if (srcStat.isSocket()) throw cpError("ERR_FS_CP_SOCKET", "cannot copy a socket file " + src, src);
+  if (srcStat.isFIFO()) throw cpError("ERR_FS_CP_FIFO_PIPE", "cannot copy a FIFO pipe " + src, src);
+  if (!srcStat.isFile() && !srcStat.isCharacterDevice() && !srcStat.isBlockDevice()) {
+    throw cpError("ERR_FS_CP_UNKNOWN", "cannot copy an unknown file type " + src, src);
   }
   if (destStat) {
     if (opts.force) fs.unlinkSync(dest);
-    else if (opts.errorOnExist) {
-      throw cpError("ERR_FS_CP_EEXIST", "Target already exists: cp returned EEXIST (" + dest + " already exists) " + dest,
-        { errno: 17, syscall: "cp", path: dest });
-    } else return;
+    else if (opts.errorOnExist) throw cpError("ERR_FS_CP_EEXIST", dest + " already exists", dest);
+    else return;
   }
-  fs.copyFileSync(src, dest, opts.mode || 0);
-  if (opts.preserveTimestamps) fs.utimesSync(dest, srcStat.atime, srcStat.mtime);
+  fs.copyFileSync(src, dest, opts.mode);
+  if (opts.preserveTimestamps) {
+    if (!(srcStat.mode & 0o200)) fs.chmodSync(dest, srcStat.mode | 0o200);
+    // Copying read the source, which may have moved its access time.
+    const after = fs.statSync(src);
+    fs.utimesSync(dest, after.atime, after.mtime);
+  }
+  fs.chmodSync(dest, srcStat.mode & 0o7777);
 }
-function cpOptions(opts) {
-  if (typeof opts === "function") opts = { filter: opts };
-  opts = Object.assign({ dereference: false, errorOnExist: false, force: true, preserveTimestamps: false, recursive: false, verbatimSymlinks: false }, opts || {});
+function cpLink(src, dest, destStat, opts) {
+  let target = fs.readlinkSync(src);
+  if (!opts.verbatimSymlinks) target = resolvePath(dirname(src), target);
+  if (destStat) {
+    let current;
+    try { current = fs.readlinkSync(dest); } catch (e) {
+      // dest is not a link: making one there fails with EEXIST.
+      if (e.code !== "EINVAL" && e.code !== "UNKNOWN") throw e;
+      fs.symlinkSync(target, dest);
+      return;
+    }
+    current = resolvePath(dirname(dest), current);
+    let isDir = false;
+    try { isDir = fs.statSync(src).isDirectory(); } catch {}
+    if (isDir && isSrcSubdir(target, current)) {
+      throw cpError("ERR_FS_CP_EINVAL", "cannot copy " + target + " to a subdirectory of self " + current, dest);
+    }
+    if (isDir && isSrcSubdir(current, target)) {
+      throw cpError("ERR_FS_CP_SYMLINK_TO_SUBDIRECTORY", "cannot overwrite " + current + " with " + target, dest);
+    }
+    fs.unlinkSync(dest);
+  }
+  fs.symlinkSync(target, dest);
+}
+function cpOptions(options) {
+  if (options !== undefined && (options === null || typeof options !== "object")) {
+    throw codeError(TypeError, "ERR_INVALID_ARG_TYPE", 'The "options" argument must be of type object.' + " Received " + (options === null ? "null" : "type " + typeof options));
+  }
+  const opts = Object.assign({ dereference: false, errorOnExist: false, force: true, preserveTimestamps: false, recursive: false, verbatimSymlinks: false, mode: 0 }, options);
   if (opts.force === undefined) opts.force = true;
+  if (opts.mode == null) opts.mode = 0;
+  if (typeof opts.mode !== "number") {
+    throw codeError(TypeError, "ERR_INVALID_ARG_TYPE", 'The "mode" argument must be of type number. Received type ' + typeof opts.mode);
+  }
+  if (!Number.isInteger(opts.mode) || opts.mode < 0 || opts.mode > 7) {
+    throw codeError(RangeError, "ERR_OUT_OF_RANGE", 'The value of "mode" is out of range. It must be >= 0 && <= 7. Received ' + opts.mode);
+  }
   return opts;
 }
 export function cpSync(src, dest, options) {
   const gen = cpGen(src, dest, cpOptions(options));
   let r = gen.next();
-  while (!r.done) r = gen.next(r.value);
+  while (!r.done) {
+    if (r.value !== null && typeof r.value === "object" && typeof r.value.then === "function") {
+      throw codeError(TypeError, "ERR_INVALID_RETURN_VALUE", 'Expected boolean to be returned from the "filter" function but got an instance of Promise.');
+    }
+    r = gen.next(r.value);
+  }
 }
 async function cpAsync(src, dest, options) {
   const gen = cpGen(src, dest, cpOptions(options));
@@ -304,7 +373,7 @@ async function cpAsync(src, dest, options) {
 export function cp(src, dest, options, cb) {
   if (typeof options === "function") { cb = options; options = undefined; }
   maybeCallback(cb);
-  cpAsync(src, dest, options).then((res) => cb(null, res), (err) => cb(err));
+  cpAsync(src, dest, options).then(() => cb(null), (err) => cb(err));
 }
 
 // ---------- mkdtempDisposable / openAsBlob ----------

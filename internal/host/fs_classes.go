@@ -123,7 +123,7 @@ func buildStatsProto(vmInst *vm.VM, base *vm.PlainObject) *vm.PlainObject {
 				return vm.Undefined, nil
 			}
 			ms, _ := obj.Get(field + "Ms")
-			date := newJSDate(vmInst, math.Trunc(ms.ToFloat()))
+			date := newJSDate(vmInst, math.Trunc(ms.ToFloat()+0.5)) // Node rounds
 			obj.DefineOwnProperty(field, date, &yes, &yes, &yes)
 			return date, nil
 		})

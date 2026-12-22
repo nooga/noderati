@@ -40,8 +40,23 @@ type fsPaths struct {
 	url    *lazyJSModule // node:url, for fileURLToPath and its errors
 }
 
+// plain copies an options object that is a Proxy, whose properties the Go
+// bodies would not see.
+func (c *fsPaths) plain(v vm.Value) (vm.Value, error) {
+	object, ok := c.vmInst.GetGlobal("Object")
+	if !ok {
+		return v, nil
+	}
+	assign, err := c.vmInst.GetProperty(object, "assign")
+	if err != nil {
+		return v, err
+	}
+	return c.vmInst.Call(assign, object, []vm.Value{vm.NewValueFromPlainObject(vm.NewObject(c.vmInst.ObjectPrototype).AsPlainObject()), v})
+}
+
 // convert returns args with every path argument of name as a string, where
-// it was a Buffer or a URL. A URL that names no file is an error.
+// it was a Buffer or a URL, and Proxy options copied. A URL that names no
+// file is an error.
 func (c *fsPaths) convert(name string, args []vm.Value) ([]vm.Value, error) {
 	copied := false
 	set := func(i int, v vm.Value) {
@@ -51,7 +66,17 @@ func (c *fsPaths) convert(name string, args []vm.Value) ([]vm.Value, error) {
 		}
 		args[i] = v
 	}
-	for _, i := range fsPathArgs[name] {
+	paths := fsPathArgs[name]
+	for i := len(paths); i < len(args); i++ {
+		if args[i].Type() == vm.TypeProxy && !args[i].IsCallable() {
+			copied, err := c.plain(args[i])
+			if err != nil {
+				return nil, err
+			}
+			set(i, copied)
+		}
+	}
+	for _, i := range paths {
 		if i >= len(args) || !args[i].IsObject() {
 			continue
 		}
