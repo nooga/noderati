@@ -1,7 +1,7 @@
 package host
 
 import (
-	"io"
+	"bytes"
 	"os"
 	"syscall"
 
@@ -16,7 +16,7 @@ import (
 const fsIOMaxLength = 1<<31 - 1
 
 type fsFileOptions struct {
-	encoding string // "" for none
+	encoding string   // "" for none
 	flag     vm.Value // a string like "w", or O_* bits
 	mode     uint32
 	flush    bool
@@ -77,47 +77,183 @@ func (o fsFileOptions) aborted(vmInst *vm.VM) (vm.Value, bool) {
 	return e, true
 }
 
-// openFor opens path with a Node flag string or number.
-func openFor(path string, flag vm.Value, mode uint32) (*os.File, error) {
-	flags, err := openFlagsArg(flag)
-	if err != nil {
-		return nil, err
-	}
-	return os.OpenFile(path, flags, posixToGoMode(mode))
+// fsTarget is the file of a readFile or writeFile: one that is open, or a
+// path to open.
+type fsTarget struct {
+	file  *os.File
+	path  string
+	flags int
+	mode  os.FileMode
 }
 
-// readWholeFile returns what is left to read in file, an fd or a path.
-func readWholeFile(vmInst *vm.VM, file vm.Value, o fsFileOptions) (vm.Value, error) {
-	var f *os.File
-	path := ""
+// fileTarget reads the first argument of a readFile or writeFile. syscallName
+// is the call that an unknown fd fails in.
+func fileTarget(vmInst *vm.VM, file vm.Value, syscallName string, o fsFileOptions) (fsTarget, error) {
 	if file.IsNumber() {
-		var ok bool
-		if f, ok = fsFile(int64(file.ToFloat())); !ok {
-			return vm.Undefined, wrapFsErr(vmInst, "read", "", syscall.EBADF)
+		f, ok := fsFile(int64(file.ToFloat()))
+		if !ok {
+			return fsTarget{}, wrapFsErr(vmInst, syscallName, "", syscall.EBADF)
 		}
-	} else {
-		var err error
-		if path, err = pathArg(vmInst, file); err != nil {
-			return vm.Undefined, err
-		}
-		fsTouch("read", path)
-		if f, err = openFor(path, o.flag, 0o666); err != nil {
-			return vm.Undefined, wrapFsErr(vmInst, "open", path, err)
-		}
-		defer f.Close()
+		return fsTarget{file: f}, nil
 	}
-	if st, err := f.Stat(); err == nil && st.Mode().IsRegular() && st.Size() > fsIOMaxLength {
-		return vm.Undefined, fileTooLarge(vmInst, st.Size())
-	}
-	b, err := io.ReadAll(f)
+	path, err := pathArg(vmInst, file)
 	if err != nil {
-		return vm.Undefined, wrapFsErr(vmInst, "read", "", err)
+		return fsTarget{}, err
 	}
-	// A Buffer unless an encoding was asked for.
+	flags, err := openFlagsArg(o.flag)
+	if err != nil {
+		return fsTarget{}, wrapFsErr(vmInst, "open", path, err)
+	}
+	return fsTarget{path: path, flags: flags, mode: posixToGoMode(o.mode)}, nil
+}
+
+// order is the target's key in fsQueue, nil if it needs no turn.
+func (t fsTarget) order(writes bool) any {
+	switch {
+	case t.file != nil && writes:
+		return fsWritesTo{t.file}
+	case t.file != nil:
+		return fsReadsFrom{t.file}
+	case writes:
+		return t.path
+	}
+	return nil
+}
+
+func (t fsTarget) open() (f *os.File, done func(), failure *fsFailure) {
+	if t.file != nil {
+		return t.file, func() {}, nil
+	}
+	f, err := os.OpenFile(t.path, t.flags, t.mode)
+	if err != nil {
+		return nil, nil, &fsFailure{syscall: "open", path: t.path, err: err}
+	}
+	return f, func() { _ = f.Close() }, nil
+}
+
+// read returns what is left to read. It does not touch the VM.
+func (t fsTarget) read() ([]byte, *fsFailure) {
+	f, done, failure := t.open()
+	if failure != nil {
+		return nil, failure
+	}
+	defer done()
+	var b bytes.Buffer
+	if st, err := f.Stat(); err == nil && st.Mode().IsRegular() {
+		if st.Size() > fsIOMaxLength {
+			return nil, &fsFailure{tooLarge: st.Size()}
+		}
+		// Room for all of it, and for the read that finds the end.
+		b.Grow(int(st.Size()) + bytes.MinRead)
+	}
+	if _, err := b.ReadFrom(f); err != nil {
+		return nil, &fsFailure{syscall: "read", err: err}
+	}
+	return b.Bytes(), nil
+}
+
+// write writes data to a path, or to an fd at its current position. It does
+// not touch the VM.
+func (t fsTarget) write(data []byte, flush bool) *fsFailure {
+	f, done, failure := t.open()
+	if failure != nil {
+		return failure
+	}
+	defer done()
+	if _, err := f.Write(data); err != nil {
+		return &fsFailure{syscall: "write", err: err}
+	}
+	if flush {
+		if err := f.Sync(); err != nil {
+			return &fsFailure{syscall: "fsync", err: err}
+		}
+	}
+	return nil
+}
+
+// contents is what readFile gives for b: a Buffer unless an encoding was
+// asked for.
+func (o fsFileOptions) contents(vmInst *vm.VM, b []byte) vm.Value {
 	if o.encoding == "" || o.encoding == "buffer" {
-		return wrapBuffer(vmInst, b), nil
+		return wrapBuffer(vmInst, b)
 	}
-	return vm.NewString(encodeBufferBytes(b, o.encoding)), nil
+	return vm.NewString(encodeBufferBytes(b, o.encoding))
+}
+
+// fsFileSettle receives the outcome of an asynchronous readFile or writeFile.
+type fsFileSettle func(result vm.Value, err error)
+
+// readFileAsync reads file off the JS thread and settles on it.
+func readFileAsync(vmInst *vm.VM, file vm.Value, o fsFileOptions, settle fsFileSettle) {
+	var b []byte
+	fileTask(vmInst, file, "read", o, false, settle, func(t fsTarget) (failure *fsFailure) {
+		if t.file == nil {
+			fsTouch("read", t.path)
+		}
+		b, failure = t.read()
+		return failure
+	}, func() vm.Value { return o.contents(vmInst, b) })
+}
+
+// writeFileAsync writes data to file off the JS thread. Like Node it does not
+// copy a buffer first: the program must leave it alone until this settles.
+func writeFileAsync(vmInst *vm.VM, file, data vm.Value, o fsFileOptions, settle fsFileSettle) {
+	b := fsData(vmInst, data, o.encoding)
+	fileTask(vmInst, file, "write", o, true, settle, func(t fsTarget) *fsFailure {
+		return t.write(b, o.flush)
+	}, func() vm.Value { return vm.Undefined })
+}
+
+func fileTask(vmInst *vm.VM, file vm.Value, syscallName string, o fsFileOptions, writes bool,
+	settle fsFileSettle, work func(fsTarget) *fsFailure, result func() vm.Value) {
+	if reason, aborted := o.aborted(vmInst); aborted {
+		startFSTask(vmInst, nil, nil, func() { settle(vm.Undefined, &fsSystemError{exception: reason}) })
+		return
+	}
+	target, err := fileTarget(vmInst, file, syscallName, o)
+	if err != nil {
+		startFSTask(vmInst, nil, nil, func() { settle(vm.Undefined, err) })
+		return
+	}
+	var failure *fsFailure
+	startFSTask(vmInst, target.order(writes), func() { failure = work(target) }, func() {
+		// An abort before the callback's turn still wins.
+		if reason, aborted := o.aborted(vmInst); aborted {
+			settle(vm.Undefined, &fsSystemError{exception: reason})
+		} else if failure != nil {
+			settle(vm.Undefined, failure.toJS(vmInst))
+		} else {
+			settle(result(), nil)
+		}
+	})
+}
+
+// fsFilePromise is a promise for what start settles.
+func fsFilePromise(vmInst *vm.VM, start func(fsFileSettle)) vm.Value {
+	promise := vmInst.NewPendingPromise()
+	start(func(result vm.Value, err error) {
+		if err != nil {
+			vmInst.RejectPromise(promise.AsPromise(), vmInst.ExceptionValueFromError(err))
+		} else {
+			vmInst.ResolvePromise(promise.AsPromise(), result)
+		}
+	})
+	return promise
+}
+
+func readWholeFile(vmInst *vm.VM, file vm.Value, o fsFileOptions) (vm.Value, error) {
+	target, err := fileTarget(vmInst, file, "read", o)
+	if err != nil {
+		return vm.Undefined, err
+	}
+	if target.file == nil {
+		fsTouch("read", target.path)
+	}
+	b, failure := target.read()
+	if failure != nil {
+		return vm.Undefined, failure.toJS(vmInst)
+	}
+	return o.contents(vmInst, b), nil
 }
 
 func fileTooLarge(vmInst *vm.VM, size int64) error {
@@ -143,33 +279,13 @@ func fsData(vmInst *vm.VM, data vm.Value, encoding string) []byte {
 	return valueToBytesWithEncoding(vmInst, data, encoding)
 }
 
-// writeWholeFile writes data to file: a path, or an fd, which is written
-// at its current position.
 func writeWholeFile(vmInst *vm.VM, file, data vm.Value, o fsFileOptions) error {
-	var f *os.File
-	path := ""
-	if file.IsNumber() {
-		var ok bool
-		if f, ok = fsFile(int64(file.ToFloat())); !ok {
-			return wrapFsErr(vmInst, "write", "", syscall.EBADF)
-		}
-	} else {
-		var err error
-		if path, err = pathArg(vmInst, file); err != nil {
-			return err
-		}
-		if f, err = openFor(path, o.flag, o.mode); err != nil {
-			return wrapFsErr(vmInst, "open", path, err)
-		}
-		defer f.Close()
+	target, err := fileTarget(vmInst, file, "write", o)
+	if err != nil {
+		return err
 	}
-	if _, err := f.Write(fsData(vmInst, data, o.encoding)); err != nil {
-		return wrapFsErr(vmInst, "write", "", err)
-	}
-	if o.flush {
-		if err := f.Sync(); err != nil {
-			return wrapFsErr(vmInst, "fsync", "", err)
-		}
+	if failure := target.write(fsData(vmInst, data, o.encoding), o.flush); failure != nil {
+		return failure.toJS(vmInst)
 	}
 	return nil
 }
@@ -186,29 +302,19 @@ func declareFSFile(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		return vm.Undefined, writeWholeFile(vmInst, argAt(args, 0), argAt(args, 1), parseFileOptions(vmInst, argAt(args, 2), "a"))
 	})
 
-	// The callback is the last argument, after optional options. The work is
-	// done at once; an abort before the callback's turn still wins.
-	later := func(o fsFileOptions, callback vm.Value, work func() (vm.Value, error)) {
-		var results []vm.Value
-		if _, aborted := o.aborted(vmInst); !aborted {
-			result, err := work()
-			if err != nil {
-				results = []vm.Value{fsErrToVM(err)}
-			} else if result.IsUndefined() {
-				results = []vm.Value{vm.Null}
-			} else {
-				results = []vm.Value{vm.Null, result}
+	settle := func(callback vm.Value) fsFileSettle {
+		return func(result vm.Value, err error) {
+			switch {
+			case err != nil:
+				callFSCallback(vmInst, callback, fsErrToVM(err))
+			case result.IsUndefined():
+				callFSCallback(vmInst, callback, vm.Null)
+			default:
+				callFSCallback(vmInst, callback, vm.Null, result)
 			}
 		}
-		vmInst.GetAsyncRuntime().ScheduleMacrotask(func() {
-			if reason, aborted := o.aborted(vmInst); aborted {
-				results = []vm.Value{reason}
-			}
-			if _, err := vmInst.Call(callback, vm.Undefined, results); err != nil {
-				reportUncaughtCallbackException(vmInst, err)
-			}
-		})
 	}
+	// The callback is the last argument, after optional options.
 	options := func(args []vm.Value, at int, flag string) (fsFileOptions, vm.Value) {
 		v := vm.Undefined
 		if len(args) > at+1 {
@@ -218,15 +324,13 @@ func declareFSFile(m *driver.ModuleBuilder, vmInst *vm.VM) {
 	}
 	m.Function("readFile", func(args ...vm.Value) (vm.Value, error) {
 		o, callback := options(args, 1, "r")
-		later(o, callback, func() (vm.Value, error) { return readWholeFile(vmInst, argAt(args, 0), o) })
+		readFileAsync(vmInst, argAt(args, 0), o, settle(callback))
 		return vm.Undefined, nil
 	})
 	write := func(name, flag string) {
 		m.Function(name, func(args ...vm.Value) (vm.Value, error) {
 			o, callback := options(args, 2, flag)
-			later(o, callback, func() (vm.Value, error) {
-				return vm.Undefined, writeWholeFile(vmInst, argAt(args, 0), argAt(args, 1), o)
-			})
+			writeFileAsync(vmInst, argAt(args, 0), argAt(args, 1), o, settle(callback))
 			return vm.Undefined, nil
 		})
 	}

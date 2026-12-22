@@ -169,7 +169,7 @@ func (s *stdinSource) binding() vm.Value {
 		want := argAt(args, 0).IsTruthy()
 		fd := int(os.Stdin.Fd())
 		if want && rawState == nil {
-			st, err := term.MakeRaw(fd)
+			st, err := makeRaw(fd)
 			if err != nil {
 				return vm.NewString(err.Error()), nil
 			}

@@ -21,17 +21,13 @@ func declareFSPromises(p *driver.Paserati) {
 				}
 			}
 			o := parseFileOptions(vmInst, options, "r")
-			if reason, aborted := o.aborted(vmInst); aborted {
-				return vmInst.NewRejectedPromise(reason), nil
-			}
-			data, err := readWholeFile(vmInst, file, o)
-			if err != nil {
-				return vmInst.NewRejectedPromise(vmInst.ExceptionValueFromError(err)), nil
-			}
-			return vmInst.NewResolvedPromise(data), nil
+			return fsFilePromise(vmInst, func(settle fsFileSettle) { readFileAsync(vmInst, file, o, settle) }), nil
 		})
-		m.AsyncFunction("writeFile", func(args ...vm.Value) (vm.Value, error) {
-			return vm.Undefined, writeWholeFile(vmInst, argAt(args, 0), argAt(args, 1), parseFileOptions(vmInst, argAt(args, 2), "w"))
+		m.Function("writeFile", func(args ...vm.Value) (vm.Value, error) {
+			o := parseFileOptions(vmInst, argAt(args, 2), "w")
+			return fsFilePromise(vmInst, func(settle fsFileSettle) {
+				writeFileAsync(vmInst, argAt(args, 0), argAt(args, 1), o, settle)
+			}), nil
 		})
 		m.AsyncFunction("mkdir", func(path string, opts ...vm.Value) (vm.Value, error) {
 			first, err := fsMkdir(path, argAt(opts, 0))

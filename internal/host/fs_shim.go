@@ -19,6 +19,7 @@ import { resolve as resolvePath, dirname, join } from "path";
 
 const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
 const kFd = Symbol("kFd");
+const kPending = Symbol("kPending");
 const kDirEntries = Symbol("kDirEntries");
 const kDirClosed = Symbol("kDirClosed");
 
@@ -112,14 +113,16 @@ function writeAll(fd, buf, position) {
   }
   return off;
 }
-function appendFileSyncImpl(path, data, options) {
-  const opts = typeof options === "string" ? { encoding: options } : (options || {});
-  const buf = toBuffer(data, opts.encoding);
-  if (typeof path === "number") { writeAll(path, buf, null); return; }
-  const fd = fs.openSync(path, opts.flag || "a", opts.mode === undefined ? 0o666 : opts.mode);
-  try { writeAll(fd, buf, null); } finally { fs.closeSync(fd); }
+// call runs a callback-style fs function and is a promise for its result.
+function call(name, ...args) {
+  return new Promise((resolve, reject) => {
+    fs[name](...args, (err, value) => { if (err) reject(err); else resolve(value); });
+  });
 }
-
+async function writeAllAsync(fd, buf) {
+  let off = 0;
+  while (off < buf.length) off += await call("write", fd, buf, off, buf.length - off, null);
+}
 // ---------- Dir ----------
 
 function dirClosedError() {
@@ -535,6 +538,15 @@ class FileHandle extends EventEmitter {
   constructor(fd) {
     super();
     this[kFd] = fd;
+    this[kPending] = new Set();
+  }
+  // Keeps the fd open until op, a promise for an operation on it, is over.
+  _use(op) {
+    const pending = this[kPending];
+    pending.add(op);
+    const over = () => pending.delete(op);
+    op.then(over, over);
+    return op;
   }
   get fd() { return this[kFd]; }
   _fd(syscall) {
@@ -548,6 +560,7 @@ class FileHandle extends EventEmitter {
     if (this[kFd] === -1) return;
     const fd = this[kFd];
     this[kFd] = -1;
+    while (this[kPending].size > 0) await Promise.allSettled(this[kPending]);
     fs.closeSync(fd);
     this.emit("close");
   }
@@ -569,11 +582,11 @@ class FileHandle extends EventEmitter {
     if (position === undefined) position = opts.position;
     if (position === undefined) position = null;
     if (length === 0) return { bytesRead: 0, buffer };
-    const bytesRead = fs.readSync(fd, buffer, offset, length, position);
+    const bytesRead = await this._use(call("read", fd, buffer, offset, length, position));
     return { bytesRead, buffer };
   }
   async readv(buffers, position) {
-    const bytesRead = fs.readvSync(this._fd("read"), buffers, position);
+    const bytesRead = await this._use(call("readv", this._fd("read"), buffers, position));
     return { bytesRead, buffers };
   }
   async write(buffer, offsetOrOptions, length, position) {
@@ -585,7 +598,7 @@ class FileHandle extends EventEmitter {
       fs.writeSync(fd, buffer);
     }
     if (typeof buffer === "string") {
-      const bytesWritten = fs.writeSync(fd, buffer, offsetOrOptions, length);
+      const bytesWritten = await this._use(call("write", fd, buffer, offsetOrOptions, length));
       return { bytesWritten, buffer };
     }
     let offset = offsetOrOptions;
@@ -595,73 +608,31 @@ class FileHandle extends EventEmitter {
     if (offset == null) offset = 0;
     if (length == null) length = buffer.byteLength - offset;
     if (position === undefined) position = null;
-    const bytesWritten = fs.writeSync(fd, buffer, offset, length, position);
+    const bytesWritten = await this._use(call("write", fd, buffer, offset, length, position));
     return { bytesWritten, buffer };
   }
   async writev(buffers, position) {
-    const bytesWritten = fs.writevSync(this._fd("write"), buffers, position);
+    const bytesWritten = await this._use(call("writev", this._fd("write"), buffers, position));
     return { bytesWritten, buffers };
   }
   async readFile(options) {
-    const fd = this._fd("read");
-    if (options && options.signal && options.signal.aborted) throw abortError(options.signal);
-    // lib/internal/fs/promises.js: a regular file's size is known up front,
-    // so refuse one over 2 GiB and read the rest into one buffer of that
-    // size instead of a pile of chunks that Buffer.concat then copies again.
-    const kIoMaxLength = 2 ** 31 - 1;
-    let size = 0;
-    try {
-      const st = fs.fstatSync(fd);
-      if (st.isFile()) size = st.size;
-    } catch {}
-    if (size > kIoMaxLength) {
-      throw codeError(RangeError, "ERR_FS_FILE_TOO_LARGE", "File size (" + size + ") is greater than 2 GiB");
-    }
-    // Reads here are synchronous: with a signal, take a trip through the
-    // event loop, which is where an abort() scheduled meanwhile runs.
-    if (options && options.signal) {
-      await new Promise((resolve) => setImmediate(resolve));
-      if (options.signal.aborted) throw abortError(options.signal);
-    }
-    const chunks = [];
-    if (size > 0) {
-      const buf = Buffer.allocUnsafe(size);
-      let filled = 0;
-      while (filled < size) {
-        const n = fs.readSync(fd, buf, filled, size - filled, null);
-        if (n === 0) break;
-        filled += n;
-      }
-      chunks.push(filled === size ? buf : buf.subarray(0, filled));
-    }
-    for (;;) {
-      const buf = Buffer.alloc(65536);
-      const n = fs.readSync(fd, buf, 0, buf.length, null);
-      if (n === 0) break;
-      chunks.push(n === buf.length ? buf : buf.subarray(0, n));
-    }
-    const all = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
-    const enc = encodingOf(options);
-    return enc ? all.toString(enc) : all;
+    return this._use(call("readFile", this._fd("read"), options));
   }
   async writeFile(data, options) {
     const fd = this._fd("write");
     const enc = encodingOf(options);
     // lib/internal/fs/promises.js writeFileHandle: checkAborted(signal) before
-    // every chunk (512 KiB for a buffer). Writes here are synchronous, so
-    // with a signal each chunk is followed by a trip through the event loop,
-    // which is where an abort() scheduled meanwhile gets to run.
+    // every chunk (512 KiB for a buffer).
     const signal = options && typeof options === "object" ? options.signal : undefined;
     const check = () => { if (signal && signal.aborted) throw abortError(signal); };
-    const turn = () => new Promise((resolve) => setImmediate(resolve));
+    const write = (buf) => this._use(writeAllAsync(fd, buf));
     check();
     if (typeof data === "string" || ArrayBuffer.isView(data)) {
       const buf = toBuffer(data, enc);
-      if (!signal) { writeAll(fd, buf, null); return; }
+      if (!signal) { await write(buf); return; }
       const kChunk = 512 * 1024;
       for (let off = 0; off < buf.length; off += kChunk) {
-        writeAll(fd, buf.subarray(off, Math.min(off + kChunk, buf.length)), null);
-        await turn();
+        await write(buf.subarray(off, Math.min(off + kChunk, buf.length)));
         check();
       }
       return;
@@ -670,15 +641,15 @@ class FileHandle extends EventEmitter {
       for await (const chunk of data) {
         check();
         checkWriteData(chunk);
-        writeAll(fd, toBuffer(chunk, enc), null);
-        if (signal) { await turn(); check(); }
+        await write(toBuffer(chunk, enc));
+        check();
       }
       // An already-drained source yields no chunk to check at.
-      if (signal) { await turn(); check(); }
+      if (signal) { await new Promise((resolve) => setImmediate(resolve)); check(); }
       return;
     }
     checkWriteData(data);
-    writeAll(fd, toBuffer(data, enc), null);
+    await write(toBuffer(data, enc));
   }
   async stat(options) { return fs.fstatSync(this._fd("fstat"), options); }
   async truncate(len) { fs.ftruncateSync(this._fd("ftruncate"), len || 0); }
@@ -693,9 +664,9 @@ class FileHandle extends EventEmitter {
     const handle = this;
     const autoClose = options && options.autoClose;
     return new ReadableStream({
-      pull(controller) {
-        let buf = Buffer.alloc(16384), n;
-        try { n = fs.readSync(handle._fd("read"), buf, 0, buf.length, null); } catch (e) { controller.error(e); return; }
+      async pull(controller) {
+        const buf = Buffer.alloc(16384);
+        const { bytesRead: n } = await handle.read(buf, 0, buf.length, null);
         if (n === 0) {
           controller.close();
           if (autoClose) handle.close();
@@ -710,8 +681,7 @@ class FileHandle extends EventEmitter {
 }
 
 export const promises_open = async function open(path, flags, mode) {
-  const fd = fs.openSync(path, flags == null ? "r" : flags, mode == null ? 0o666 : mode);
-  return new FileHandle(fd);
+  return new FileHandle(await call("open", path, flags == null ? "r" : flags, mode == null ? 0o666 : mode));
 };
 // fs.promises.writeFile(fileHandle | path, data, options): a FileHandle is
 // written through its own writeFile (the Go-native version below it takes
@@ -727,12 +697,12 @@ export async function promises_writeFile(file, data, options) {
     try { await handle.writeFile(data, options); } finally { await handle.close(); }
     return;
   }
-  fs.writeFileSync(file, data, options);
+  await call("writeFile", file, data, options);
 }
 export async function promises_appendFile(path, data, options) {
   if (path instanceof FileHandle) return path.appendFile(data, options);
   checkWriteData(data);
-  appendFileSyncImpl(path, data, options);
+  await call("appendFile", path, data, options);
 }
 export async function promises_chmod(path, mode) { fs.chmodSync(path, mode); }
 export async function promises_chown(path, uid, gid) { fs.chownSync(path, uid, gid); }

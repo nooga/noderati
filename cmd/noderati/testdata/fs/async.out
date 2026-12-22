@@ -1,0 +1,19 @@
+readFile [ 'hi\n' ] true
+promise hi
+ true
+handle hi
+ true
+stream hi
+ true
+handle [ 4, 4, 6 ] one two three! -1
+closed [ 'Error', 'EBADF', 'read' ]
+[ 'ENOENT', 'open', 'Error' ] [ 'Error', 'ENOENT', 'open' ] [ 'Error', 'ENOENT', 'open' ]
+[ 'EISDIR', 'read', 'Error' ] [ 'Error', 'EISDIR', 'read' ] [ 'Error', 'EISDIR', 'open' ]
+[ 'EBADF', 'read', 'Error' ] [ 'ENOENT', 'open', 'Error' ]
+[ <Buffer > ] [ '' ] [ 'b25lIHR3byB0aHJlZSE=' ]
+abc
+[ 'AbortError', 'ABORT_ERR', undefined ] [ 'ABORT_ERR', undefined, 'AbortError' ] [ 'AbortError', 'ABORT_ERR', undefined ] false
+[ 'AbortError', 'ABORT_ERR', undefined ]
+[ [ 1, 1 ], [ 2, 2 ], [ 3, 3 ] ]
+[ 'sync', 'micro', 'tick', 'read' ]
+true

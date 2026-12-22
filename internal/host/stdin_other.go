@@ -2,7 +2,13 @@
 
 package host
 
-import "os"
+import (
+	"os"
+
+	"golang.org/x/term"
+)
+
+func makeRaw(fd int) (*term.State, error) { return term.MakeRaw(fd) }
 
 // stdinWaiter has no way to interrupt a read here.
 func stdinWaiter(_ int) (wait func() error, cancel func(), release func()) {

@@ -359,19 +359,6 @@ func fsWriteArgs(vmInst *vm.VM, args []vm.Value) ([]byte, int64, bool, error) {
 	return valueToBytesWithEncoding(vmInst, vm.NewString(data.ToString()), encoding), position, true, nil
 }
 
-func fsWritev(f *os.File, bufs vm.Value, position int64) (int, error) {
-	if bufs.Type() != vm.TypeArray {
-		return 0, errors.New(`The "buffers" argument must be an instance of ArrayBufferView`)
-	}
-	arr := bufs.AsArray()
-	var all []byte
-	for i := 0; i < arr.Length(); i++ {
-		b, _ := viewBytes(arr.Get(i))
-		all = append(all, b...)
-	}
-	return fdWriteFrom(f, all, position)
-}
-
 func fsFutimes(f *os.File, at, mt time.Time) error {
 	tv := []syscall.Timeval{syscall.NsecToTimeval(at.UnixNano()), syscall.NsecToTimeval(mt.UnixNano())}
 	return syscall.Futimes(int(f.Fd()), tv)
@@ -416,6 +403,74 @@ func (r fsRegistrar) asyncFn(name string, body fsBody) {
 	})
 }
 
+// fsCall is an fs call on its way to another goroutine: its arguments have
+// been read, work does the I/O without touching the VM, and results makes the
+// callback's results afterwards.
+type fsCall struct {
+	syscall, path string
+	order         any // see fsQueue
+	work          func() error
+	results       func() []vm.Value
+}
+
+// offThreadFn registers a callback-style function whose I/O runs off the JS
+// thread. Errors of prepare are treated as those of an fsBody.
+func (r fsRegistrar) offThreadFn(name string, prepare func(args []vm.Value) (fsCall, error)) {
+	r.m.Function(name, func(all ...vm.Value) (vm.Value, error) {
+		args, cb, err := splitCallback(r.vmInst, all)
+		if err != nil {
+			return vm.Undefined, err
+		}
+		call, err := prepare(args)
+		if _, ok := err.(*fsSystemError); ok {
+			return vm.Undefined, err
+		}
+		if err != nil {
+			r.cbErr(cb, call.syscall, call.path, err)
+			return vm.Undefined, nil
+		}
+		startFSTask(r.vmInst, call.order, func() { err = call.work() }, func() {
+			if err != nil {
+				callFSCallback(r.vmInst, cb, fsErrToVM(wrapFsErr(r.vmInst, call.syscall, call.path, err)))
+				return
+			}
+			callFSCallback(r.vmInst, cb, append([]vm.Value{vm.Null}, call.results()...)...)
+		})
+		return vm.Undefined, nil
+	})
+}
+
+// bothOnFd is both for a function on the fd in its first argument whose
+// callback form waits for writes to the fd that are still going on.
+func (r fsRegistrar) bothOnFd(name string, body fsBody) {
+	r.syncFn(name+"Sync", body)
+	r.m.Function(name, func(all ...vm.Value) (vm.Value, error) {
+		args, cb, err := splitCallback(r.vmInst, all)
+		if err != nil {
+			return vm.Undefined, err
+		}
+		if fd := argAt(args, 0); fd.IsNumber() {
+			if f, ok := fsFile(int64(fd.ToFloat())); ok && fsQueued(fsWritesTo{f}) {
+				startFSTask(r.vmInst, fsWritesTo{f}, nil, func() {
+					syscallName, path, results, err := body(args)
+					if err != nil {
+						callFSCallback(r.vmInst, cb, fsErrToVM(wrapFsErr(r.vmInst, syscallName, path, err)))
+						return
+					}
+					callFSCallback(r.vmInst, cb, append([]vm.Value{vm.Null}, results...)...)
+				})
+				return vm.Undefined, nil
+			}
+		}
+		syscallName, path, results, err := body(args)
+		if _, ok := err.(*fsSystemError); ok {
+			return vm.Undefined, err
+		}
+		r.cbErr(cb, syscallName, path, err, results...)
+		return vm.Undefined, nil
+	})
+}
+
 func (r fsRegistrar) syncFn(name string, body fsBody) {
 	r.m.Function(name, func(args ...vm.Value) (vm.Value, error) {
 		syscallName, path, results, err := body(args)
@@ -444,27 +499,75 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		return pathArg(vmInst, argAt(args, i))
 	}
 
-	both("open", func(args []vm.Value) (string, string, []vm.Value, error) {
-		path, err := pathOf(args, 0)
-		if err != nil {
-			return "open", "", nil, err
+	openArgs := func(args []vm.Value) (path string, flags int, mode os.FileMode, err error) {
+		if path, err = pathOf(args, 0); err != nil {
+			return
 		}
-		flags, err := openFlagsArg(argAt(args, 1))
+		flags, err = openFlagsArg(argAt(args, 1))
+		return path, flags, posixToGoMode(modeArg(argAt(args, 2), 0o666)), err
+	}
+	r.offThreadFn("open", func(args []vm.Value) (fsCall, error) {
+		path, flags, mode, err := openArgs(args)
+		var fd int64
+		return fsCall{syscall: "open", path: path,
+			work:    func() (err error) { fd, err = fsOpenRaw(path, flags, mode); return err },
+			results: func() []vm.Value { return []vm.Value{vm.NumberValue(float64(fd))} },
+		}, err
+	})
+	syncFn("openSync", func(args []vm.Value) (string, string, []vm.Value, error) {
+		path, flags, mode, err := openArgs(args)
 		if err != nil {
 			return "open", path, nil, err
 		}
-		mode := posixToGoMode(modeArg(argAt(args, 2), 0o666))
 		fd, err := fsOpenRaw(path, flags, mode)
 		return "open", path, []vm.Value{vm.NumberValue(float64(fd))}, err
 	})
-	both("close", func(args []vm.Value) (string, string, []vm.Value, error) {
+	// ioFn registers name and nameSync, which transfer bytes between an fd and
+	// memory. prepare reads the arguments after the fd; it returns the I/O to do
+	// and what the callback gets after the byte count.
+	type transfer func(f *os.File) (int, error)
+	ioFn := func(name, syscallName string, writes bool, prepare func(args []vm.Value) (transfer, vm.Value, error)) {
+		ready := func(args []vm.Value) (*os.File, transfer, vm.Value, error) {
+			fd, err := fdArg(vmInst, argAt(args, 0))
+			if err != nil {
+				return nil, nil, vm.Undefined, err
+			}
+			f, err := fdFile(fd)
+			if err != nil {
+				return nil, nil, vm.Undefined, err
+			}
+			do, data, err := prepare(args[1:])
+			return f, do, data, err
+		}
+		r.offThreadFn(name, func(args []vm.Value) (fsCall, error) {
+			f, do, data, err := ready(args)
+			n := 0
+			call := fsCall{syscall: syscallName, order: fsReadsFrom{f},
+				work:    func() (err error) { n, err = do(f); return err },
+				results: func() []vm.Value { return []vm.Value{vm.NumberValue(float64(n)), data} },
+			}
+			if writes {
+				call.order = fsWritesTo{f}
+			}
+			return call, err
+		})
+		syncFn(name+"Sync", func(args []vm.Value) (string, string, []vm.Value, error) {
+			f, do, _, err := ready(args)
+			if err != nil {
+				return syscallName, "", nil, err
+			}
+			n, err := do(f)
+			return syscallName, "", []vm.Value{vm.NumberValue(float64(n))}, err
+		})
+	}
+	r.bothOnFd("close", func(args []vm.Value) (string, string, []vm.Value, error) {
 		fd, err := fdArg(vmInst, argAt(args, 0))
 		if err != nil {
 			return "close", "", nil, err
 		}
 		return "close", "", nil, fsClose(fd)
 	})
-	both("fstat", func(args []vm.Value) (string, string, []vm.Value, error) {
+	r.bothOnFd("fstat", func(args []vm.Value) (string, string, []vm.Value, error) {
 		fd, err := fdArg(vmInst, argAt(args, 0))
 		if err != nil {
 			return "fstat", "", nil, err
@@ -479,87 +582,67 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		}
 		return "fstat", "", []vm.Value{fsStatsValueOpt(vmInst, info, bigintRequested(args[1:]))}, nil
 	})
-	asyncFn("read", func(args []vm.Value) (string, string, []vm.Value, error) {
-		fd, err := fdArg(vmInst, argAt(args, 0))
+	ioFn("read", "read", false, func(args []vm.Value) (transfer, vm.Value, error) {
+		bufVal, live, p, err := fsReadArgs(vmInst, args)
 		if err != nil {
-			return "read", "", nil, err
+			return nil, vm.Undefined, newNodeRangeError(vmInst, err.Error())
 		}
-		f, err := fdFile(fd)
-		if err != nil {
-			return "read", "", nil, err
-		}
-		bufVal, live, p, err := fsReadArgs(vmInst, args[1:])
-		if err != nil {
-			return "read", "", nil, newNodeRangeError(vmInst, err.Error())
-		}
-		n, err := fdReadInto(f, live[p.offset:p.offset+p.length], p.position)
-		return "read", "", []vm.Value{vm.NumberValue(float64(n)), bufVal}, err
+		return func(f *os.File) (int, error) {
+			return fdReadInto(f, live[p.offset:p.offset+p.length], p.position)
+		}, bufVal, nil
 	})
-	syncFn("readSync", func(args []vm.Value) (string, string, []vm.Value, error) {
-		fd, err := fdArg(vmInst, argAt(args, 0))
+	ioFn("write", "write", true, func(args []vm.Value) (transfer, vm.Value, error) {
+		data, position, _, err := fsWriteArgs(vmInst, args)
 		if err != nil {
-			return "read", "", nil, err
+			return nil, vm.Undefined, newNodeRangeError(vmInst, err.Error())
 		}
-		f, err := fdFile(fd)
-		if err != nil {
-			return "read", "", nil, err
-		}
-		_, live, p, err := fsReadArgs(vmInst, args[1:])
-		if err != nil {
-			return "read", "", nil, newNodeRangeError(vmInst, err.Error())
-		}
-		n, err := fdReadInto(f, live[p.offset:p.offset+p.length], p.position)
-		return "read", "", []vm.Value{vm.NumberValue(float64(n))}, err
+		return func(f *os.File) (int, error) { return fdWriteFrom(f, data, position) }, argAt(args, 0), nil
 	})
-	writeBody := func(returnData bool) func(args []vm.Value) (string, string, []vm.Value, error) {
-		return func(args []vm.Value) (string, string, []vm.Value, error) {
-			fd, err := fdArg(vmInst, argAt(args, 0))
-			if err != nil {
-				return "write", "", nil, err
-			}
-			f, err := fdFile(fd)
-			if err != nil {
-				return "write", "", nil, err
-			}
-			data, position, _, err := fsWriteArgs(vmInst, args[1:])
-			if err != nil {
-				return "write", "", nil, newNodeRangeError(vmInst, err.Error())
-			}
-			n, err := fdWriteFrom(f, data, position)
-			results := []vm.Value{vm.NumberValue(float64(n))}
-			if returnData {
-				results = append(results, argAt(args, 1))
-			}
-			return "write", "", results, err
+	positionArg := func(args []vm.Value) int64 {
+		if pos := argAt(args, 1); pos.IsNumber() && pos.ToFloat() >= 0 {
+			return int64(pos.ToFloat())
 		}
+		return -1
 	}
-	asyncFn("write", writeBody(true))
-	syncFn("writeSync", writeBody(false))
-	writevBody := func(returnData bool) func(args []vm.Value) (string, string, []vm.Value, error) {
-		return func(args []vm.Value) (string, string, []vm.Value, error) {
-			fd, err := fdArg(vmInst, argAt(args, 0))
-			if err != nil {
-				return "write", "", nil, err
-			}
-			f, err := fdFile(fd)
-			if err != nil {
-				return "write", "", nil, err
-			}
-			position := int64(-1)
-			if pos := argAt(args, 2); pos.IsNumber() && pos.ToFloat() >= 0 {
-				position = int64(pos.ToFloat())
-			}
-			n, err := fsWritev(f, argAt(args, 1), position)
-			results := []vm.Value{vm.NumberValue(float64(n))}
-			if returnData {
-				results = append(results, argAt(args, 1))
-			}
-			return "write", "", results, err
+	ioFn("writev", "write", true, func(args []vm.Value) (transfer, vm.Value, error) {
+		bufs, position := argAt(args, 0), positionArg(args)
+		if bufs.Type() != vm.TypeArray {
+			return nil, vm.Undefined, errors.New(`The "buffers" argument must be an instance of ArrayBufferView`)
 		}
-	}
-	asyncFn("writev", writevBody(true))
-	syncFn("writevSync", writevBody(false))
-	both("futimes", func(args []vm.Value) (string, string, []vm.Value, error) {
+		var all []byte
+		for i := 0; i < bufs.AsArray().Length(); i++ {
+			b, _ := viewBytes(bufs.AsArray().Get(i))
+			all = append(all, b...)
+		}
+		return func(f *os.File) (int, error) { return fdWriteFrom(f, all, position) }, bufs, nil
+	})
+	ioFn("readv", "read", false, func(args []vm.Value) (transfer, vm.Value, error) {
+		bufs, position := argAt(args, 0), positionArg(args)
+		if bufs.Type() != vm.TypeArray {
+			return nil, vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE", `The "buffers" argument must be an instance of ArrayBufferView[]`)
+		}
+		var live [][]byte
+		for i := 0; i < bufs.AsArray().Length(); i++ {
+			if b, _ := viewBytes(bufs.AsArray().Get(i)); len(b) > 0 {
+				live = append(live, b)
+			}
+		}
+		return func(f *os.File) (total int, err error) {
+			for _, b := range live {
+				at := int64(-1)
+				if position >= 0 {
+					at = position + int64(total)
+				}
+				n, err := fdReadInto(f, b, at)
+				total += n
+				if err != nil || n < len(b) {
+					return total, err
+				}
+			}
+			return total, nil
+		}, bufs, nil
+	})
+	r.bothOnFd("futimes", func(args []vm.Value) (string, string, []vm.Value, error) {
 		fd, err := fdArg(vmInst, argAt(args, 0))
 		if err != nil {
 			return "futime", "", nil, err
@@ -578,7 +661,7 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		}
 		return "futime", "", nil, fsFutimes(f, at, mt)
 	})
-	both("fchmod", func(args []vm.Value) (string, string, []vm.Value, error) {
+	r.bothOnFd("fchmod", func(args []vm.Value) (string, string, []vm.Value, error) {
 		fd, err := fdArg(vmInst, argAt(args, 0))
 		if err != nil {
 			return "fchmod", "", nil, err
@@ -589,7 +672,7 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		}
 		return "fchmod", "", nil, f.Chmod(posixToGoMode(modeArg(argAt(args, 1), 0)))
 	})
-	both("fchown", func(args []vm.Value) (string, string, []vm.Value, error) {
+	r.bothOnFd("fchown", func(args []vm.Value) (string, string, []vm.Value, error) {
 		fd, err := fdArg(vmInst, argAt(args, 0))
 		if err != nil {
 			return "fchown", "", nil, err
@@ -601,7 +684,7 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		return "fchown", "", nil, f.Chown(int(argAt(args, 1).ToFloat()), int(argAt(args, 2).ToFloat()))
 	})
 	for _, name := range []string{"fsync", "fdatasync"} {
-		both(name, func(args []vm.Value) (string, string, []vm.Value, error) {
+		r.bothOnFd(name, func(args []vm.Value) (string, string, []vm.Value, error) {
 			fd, err := fdArg(vmInst, argAt(args, 0))
 			if err != nil {
 				return name, "", nil, err
@@ -613,7 +696,7 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 			return name, "", nil, f.Sync()
 		})
 	}
-	both("ftruncate", func(args []vm.Value) (string, string, []vm.Value, error) {
+	r.bothOnFd("ftruncate", func(args []vm.Value) (string, string, []vm.Value, error) {
 		fd, err := fdArg(vmInst, argAt(args, 0))
 		if err != nil {
 			return "ftruncate", "", nil, err

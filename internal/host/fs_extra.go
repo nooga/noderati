@@ -120,57 +120,6 @@ func declareFSExtra(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		}
 		return "statfs", path, []vm.Value{fsStatfsValue(vmInst, raw, bigintRequested(args[1:]))}, nil
 	})
-	readvBody := func(returnBufs bool) fsBody {
-		return func(args []vm.Value) (string, string, []vm.Value, error) {
-			fd, err := fdArg(vmInst, argAt(args, 0))
-			if err != nil {
-				return "read", "", nil, err
-			}
-			f, err := fdFile(fd)
-			if err != nil {
-				return "read", "", nil, err
-			}
-			if argAt(args, 1).Type() != vm.TypeArray {
-				return "read", "", nil, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE", `The "buffers" argument must be an instance of ArrayBufferView[]`)
-			}
-			arr := argAt(args, 1).AsArray()
-			position := int64(-1)
-			if pos := argAt(args, 2); pos.IsNumber() && pos.ToFloat() >= 0 {
-				position = int64(pos.ToFloat())
-			}
-			total := 0
-			for i := 0; i < arr.Length(); i++ {
-				ta := arr.Get(i).AsTypedArray()
-				if ta == nil {
-					continue
-				}
-				live := typedArrayLiveBytes(ta)
-				if len(live) == 0 {
-					continue
-				}
-				pos := int64(-1)
-				if position >= 0 {
-					pos = position + int64(total)
-				}
-				n, err := fdReadInto(f, live, pos)
-				total += n
-				if err != nil {
-					return "read", "", nil, err
-				}
-				if n < len(live) {
-					break
-				}
-			}
-			results := []vm.Value{vm.NumberValue(float64(total))}
-			if returnBufs {
-				results = append(results, argAt(args, 1))
-			}
-			return "read", "", results, nil
-		}
-	}
-	r.asyncFn("readv", readvBody(true))
-	r.syncFn("readvSync", readvBody(false))
-
 	copyBody := func(args []vm.Value) (string, string, []vm.Value, error) {
 		src, err := pathOf(args, 0)
 		if err != nil {
