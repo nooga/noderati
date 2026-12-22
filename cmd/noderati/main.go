@@ -155,6 +155,10 @@ func runSource(execPath, name, source string, print bool, rest []string) int {
 			return 1
 		}
 	}
+	// -e and -p (not a script on stdin) see the built-in modules as globals.
+	if name == "[eval]" {
+		host.ExposeBuiltinGlobals(p)
+	}
 	val, errs := p.RunCode(source, driver.RunOptions{Filename: name, Script: script, ModuleName: name})
 	if len(errs) > 0 && !host.HandleTopLevelErrors(p, errs) {
 		errors.DisplayErrors(errs, source)

@@ -43,6 +43,7 @@ func New(argv []string) *driver.Paserati {
 	installStreamWebGlobals(p)
 	installMessagePortGlobal(p)
 	installEventGlobals(p)
+	installAbortGlobals(p)
 	installWebAssemblyGlobal(p)
 	installDOMExceptionGlobal(p)
 	installWebGlobals(p)

@@ -65,6 +65,8 @@ class Domain extends EventEmitter {
     let d = this;
     while (d) {
       leave(d);
+      // Outside every domain the handler sees undefined, as in Node.
+      if (!stack.length) setActive(undefined);
       if (d.listenerCount("error") > 0) {
         try {
           d.emit("error", er);

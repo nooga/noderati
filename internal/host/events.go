@@ -435,13 +435,18 @@ function abortError(signal) {
 
 function listenerCount(emitter, type) {
   if (typeof emitter.listenerCount === "function") return emitter.listenerCount(type);
+  if (typeof emitter.addEventListener === "function") return getEventListeners(emitter, type).length;
   return EventEmitter.prototype.listenerCount.call(emitter, type);
 }
 EventEmitter.listenerCount = listenerCount;
 
 function getEventListeners(emitterOrTarget, type) {
   if (emitterOrTarget && typeof emitterOrTarget.listeners === "function") return emitterOrTarget.listeners(type);
-  if (emitterOrTarget && typeof emitterOrTarget.addEventListener === "function") return [];
+  if (emitterOrTarget && typeof emitterOrTarget.addEventListener === "function") {
+    // An AbortSignal (abort_global.go).
+    if (typeof emitterOrTarget.__noderatiAbortListeners !== "function" || type !== "abort") return [];
+    return emitterOrTarget.__noderatiAbortListeners();
+  }
   throw invalidArgType("emitter", "EventEmitter or EventTarget", emitterOrTarget);
 }
 
