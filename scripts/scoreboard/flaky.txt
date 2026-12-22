@@ -40,3 +40,7 @@ node/parallel/test-tls-invoke-queued.js
 # Hangs intermittently on an unchanged tree (seen 2026-12-16 and 2026-12-17 on main).
 node/parallel/test-crypto-classes.js
 node/parallel/test-http-dump-req-when-res-ends.js
+# Fail intermittently on an unchanged tree (sampled 2026-12-22 on main: 3 of 25
+# and 23 of 25 runs passed).
+node/parallel/test-cluster-eaccess.js
+node/parallel/test-fs-cp-sync-preserve-timestamps-readonly.mjs
