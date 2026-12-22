@@ -140,18 +140,20 @@ not counted.
 
 ## Results (baseline of 2026-12-22)
 
-noderati `main` with the `domain` and `repl` work and its own ES module
-loader, paserati `main` 96acfff5, Node v26.3.0. The baseline lines of ids in
-`flaky.txt` are kept from the earlier one, and so is that of
-`test-double-tls-client.js`, which failed in the full run and passed three times
-out of three alone. Tier 1 went from 2149 to 2364.
+noderati `main` with a real `process.stdin` and the `fs`, `Buffer` and
+`process.env` work, paserati `main` 10666d74, Node v26.3.0. The baseline lines
+of ids in `flaky.txt` are kept from the earlier one, and so are those of eight
+load-sensitive `http`, `tls`, `net`, `performance` and `worker` tests that
+failed in the full run and passed three times out of three alone. Tier 1 went
+from 2364 to 2468; about 15 of those already passed on the previous `main`.
 
-`domain` went from 0 to 47 of 49 and `repl` from 8 to 64 of 84. `domain`
-follows the async context instead of replacing the timer globals. `node:repl` is
-our own server over `readline`, which gained terminal-mode line editing. Engine
-gaps found on the way: paserati #784 to #787 and #789. What still fails in `repl`
-is mostly tab completion, stack frame names in printed errors, history files and
-SIGINT.
+`process.stdin` is now a `Readable` over fd 0, so piped input arrives and ends
+([#22](https://github.com/nooga/noderati/issues/22)). `fs` went from 205 to 257
+of 317 (Buffer and `file:` URL paths everywhere, `cp`, one `readFile` and
+`writeFile` for every style), `Buffer` from 28 to 50 of 62 (argument checks,
+`slice` as a view) and `process` from 43 to 48 of 82 (`process.env`). What
+still fails in `fs` is mostly the `ignore` option of `fs.watch`, `ReadStream`
+and `WriteStream` option handling, and `stream/iter`.
 
 The loader took the `es-module` directory from 64 to 133 of 208. Two tests that
 passed only by accident now fail: `test-aborted-util.js` (the run used to stop
@@ -165,7 +167,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2364 / 3792 Node tests pass (62.3%)**, 117 time out; 984
+- **Tier 1: 2468 / 3792 Node tests pass (65.1%)**, 119 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -193,24 +195,24 @@ Since then, the five gaps above are fixed except `test-esm-json.mjs`:
 `[object Object]`, which is what broke `test-esm-json.mjs`'s `mkdir`), JWK
 import without `crv` reports `Invalid keyData`, and a failing hook in a todo
 suite no longer fails the run. The ES module cache is now keyed by full URL, but
-`test-esm-json.mjs` still fails on a checkout holding a stray `[object Object]`
-file: `fs.promises.mkdir` treats a file URL as that path.
+`test-esm-json.mjs` passes since every `fs` and `fs/promises` function takes a
+file URL.
 
 Tests seen to flip between runs on an unchanged tree (34 so far, under 1%)
 are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 379 / 395 (96%) | | child-process | 65 / 100 (65%) |
-| fs | 203 / 317 (64%) | | repl | 64 / 84 (76%) |
-| http2 | 227 / 248 (92%) | | process | 43 / 82 (52%) |
-| stream | 156 / 209 (75%) | | cluster | 42 / 80 (52%) |
-| tls | 59 / 193 (31%) | | dgram | 58 / 67 (87%) |
-| net | 116 / 153 (76%) | | buffer | 28 / 62 (45%) |
-| esm | 84 / 142 (59%) | | zlib | 43 / 62 (69%) |
-| worker | 53 / 137 (39%) | | https | 50 / 63 (79%) |
-| crypto | 61 / 121 (50%) | | webcrypto | 8 / 44 (18%) |
-| vm | 19 / 107 (18%) | | timers | 41 / 48 (85%) |
+| http | 380 / 395 (96%) | | child-process | 66 / 100 (66%) |
+| fs | 257 / 317 (81%) | | repl | 64 / 84 (76%) |
+| http2 | 228 / 248 (92%) | | process | 48 / 82 (59%) |
+| stream | 157 / 209 (75%) | | cluster | 43 / 80 (54%) |
+| tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
+| net | 117 / 153 (76%) | | buffer | 50 / 62 (81%) |
+| esm | 94 / 142 (66%) | | zlib | 43 / 62 (69%) |
+| worker | 52 / 137 (38%) | | https | 50 / 63 (79%) |
+| crypto | 62 / 121 (51%) | | webcrypto | 8 / 44 (18%) |
+| vm | 21 / 107 (20%) | | timers | 41 / 48 (85%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected
