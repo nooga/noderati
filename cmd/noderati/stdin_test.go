@@ -77,6 +77,11 @@ console.log(lines.join(","));`, "alpha,beta,gamma\n"},
 		{"namedImport", `import { stdin } from "node:process";
 console.log(stdin === process.stdin, stdin.fd);`, "true 0\n"},
 		{"unused", `console.log(typeof process.stdin.on);`, "function\n"},
+		// Chunks do not depend on the global Buffer.
+		{"globalBufferReplaced", `globalThis.Buffer = undefined;
+let n = 0, views = true;
+process.stdin.on("data", (d) => { n += d.length; views &&= d instanceof Uint8Array; });
+process.stdin.on("end", () => console.log(n, views));`, "17 true\n"},
 	}
 
 	sources := []struct {

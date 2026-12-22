@@ -31,16 +31,16 @@ type stdinReader struct {
 // stdinSource is the host end of process.stdin. All of it is touched only
 // on the JS thread.
 type stdinSource struct {
-	vmInst   *vm.VM
+	vmInst *vm.VM
 	// Buffer.prototype as the host made it: chunks stay Buffers even if
 	// user code reassigns globalThis.Buffer.
 	bufferProto vm.Value
-	callback vm.Value // where the wanted chunk goes; Undefined when none is wanted
-	reader   *stdinReader
-	stopped  bool // the stream is paused
-	unrefed  bool // stdin.unref()
-	eof      bool
-	held     bool // an external op keeps the event loop alive
+	callback    vm.Value // where the wanted chunk goes; Undefined when none is wanted
+	reader      *stdinReader
+	stopped     bool // the stream is paused
+	unrefed     bool // stdin.unref()
+	eof         bool
+	held        bool // an external op keeps the event loop alive
 }
 
 // hold keeps the process alive exactly while input is being waited for.
@@ -148,6 +148,9 @@ func (s *stdinSource) binding() vm.Value {
 	}
 	method("read", func(args []vm.Value) {
 		s.callback = argAt(args, 0)
+		if s.stopped {
+			return
+		}
 		s.start()
 	})
 	method("start", func([]vm.Value) { s.start() })

@@ -911,6 +911,17 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 // comment for the same lesson learned the hard way for
 // setTimeout/timeout_object.go).
 func wrapBuffer(vmInst *vm.VM, data []byte) vm.Value {
+	protoVal := bufferPrototype(vmInst)
+	if protoVal.IsUndefined() {
+		return vm.Undefined
+	}
+	return newBufferWithProto(data, protoVal)
+}
+
+// bufferPrototype is the current globalThis.Buffer's prototype, or
+// undefined when Buffer is not the host's constructor (user code may
+// reassign the global).
+func bufferPrototype(vmInst *vm.VM) vm.Value {
 	gt, ok := vmInst.GetGlobal("globalThis")
 	if !ok {
 		return vm.Undefined
@@ -920,7 +931,7 @@ func wrapBuffer(vmInst *vm.VM, data []byte) vm.Value {
 		return vm.Undefined
 	}
 	bufferCtorVal, ok := gobj.GetOwn("Buffer")
-	if !ok {
+	if !ok || bufferCtorVal.Type() != vm.TypeNativeFunctionWithProps {
 		return vm.Undefined
 	}
 	props := bufferCtorVal.AsNativeFunctionWithProps()
@@ -931,6 +942,12 @@ func wrapBuffer(vmInst *vm.VM, data []byte) vm.Value {
 	if !ok {
 		return vm.Undefined
 	}
+	return protoVal
+}
+
+// newBufferWithProto copies data into a new Uint8Array with proto
+// (Buffer.prototype).
+func newBufferWithProto(data []byte, protoVal vm.Value) vm.Value {
 	ab := vm.NewArrayBuffer(len(data))
 	abo := ab.AsArrayBuffer()
 	copy(abo.GetData(), data)
