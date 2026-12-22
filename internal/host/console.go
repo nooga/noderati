@@ -145,7 +145,15 @@ func plainConsoleLine(method string, args []vm.Value) (stream string, line strin
 	return stream, strings.Join(parts, " ") + "\n", true
 }
 
-func writeToProcessStream(vmInst *vm.VM, stream, text string) error {
+// writeToProcessStream writes to the program's own process.stdout or
+// process.stderr: console may be called from inside a vm context, which has
+// no process.
+func writeToProcessStream(vmInst *vm.VM, stream, text string) (err error) {
+	inMainRealm(vmInst, func() { err = writeToStream(vmInst, stream, text) })
+	return err
+}
+
+func writeToStream(vmInst *vm.VM, stream, text string) error {
 	proc, ok := vmInst.GetGlobal("process")
 	if !ok {
 		return nil
