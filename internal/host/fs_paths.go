@@ -29,6 +29,11 @@ func init() {
 		fsPathArgs[name] = fsOnePath
 		fsPathArgs[name+"Sync"] = fsOnePath
 	}
+	// No paths, but options that may need copying.
+	for _, name := range []string{"read", "readv", "write", "writev"} {
+		fsPathArgs[name] = []int{}
+		fsPathArgs[name+"Sync"] = []int{}
+	}
 	for _, name := range []string{"copyFile", "cp", "link", "rename", "symlink"} {
 		fsPathArgs[name] = fsTwoPaths
 		fsPathArgs[name+"Sync"] = fsTwoPaths
@@ -68,6 +73,8 @@ func (c *fsPaths) convert(name string, args []vm.Value) ([]vm.Value, error) {
 	}
 	paths := fsPathArgs[name]
 	for i := len(paths); i < len(args); i++ {
+		// A buffer is data, not options, however it is wrapped.
+
 		if args[i].Type() == vm.TypeProxy && !args[i].IsCallable() {
 			copied, err := c.plain(args[i])
 			if err != nil {
@@ -93,7 +100,11 @@ func (c *fsPaths) convert(name string, args []vm.Value) ([]vm.Value, error) {
 		}
 		p, err := c.vmInst.Call(fileURLToPath, vm.Undefined, []vm.Value{args[i]})
 		if err != nil {
-			return nil, err
+			if name != "exists" && name != "existsSync" {
+				return nil, err
+			}
+			// No file has such a name.
+			p = vm.NewString("")
 		}
 		set(i, p)
 	}

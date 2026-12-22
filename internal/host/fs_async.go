@@ -148,67 +148,6 @@ func declareFSAsync(m *driver.ModuleBuilder, vmInst *vm.VM) {
 	declareFSFd(m, vmInst)
 	declareFSWatch(m, vmInst)
 	declareFSExtra(m, vmInst)
-	m.Function("readFile", func(path string, opts ...vm.Value) (vm.Value, error) {
-		// Real Node's fs.readFile(path, [options], callback) - the
-		// callback is always the *last* argument, whether or not an
-		// options argument precedes it. `opts` is declared `...vm.Value`
-		// specifically (not `...interface{}`) so paserati's own
-		// reflection-based arg binding (native_module.go's
-		// vmValueToReflectValue) hands back the real, untouched value
-		// for each trailing argument instead of converting it to a
-		// concrete Go type first - `interface{}` conversion has no
-		// representation for "a callable function", so a real callback
-		// argument would silently become a Go `nil` and get lost before
-		// this function ever saw it. Finding the callback among the
-		// trailing args by checking IsCallable() (rather than assuming a
-		// fixed position) is the same real-Node-overload-resolution
-		// shape parseWriteEncodingAndCallback (net.go) already uses.
-		cb := vm.Undefined
-		encoding, hasEncoding := "", false
-		for _, v := range opts {
-			if v.IsCallable() {
-				cb = v
-				continue
-			}
-			if e, ok := fsAsyncEncodingFromValue(v); ok {
-				encoding, hasEncoding = e, true
-			}
-		}
-		fsTouch("read", path)
-		b, err := os.ReadFile(path)
-		if err != nil {
-			scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(wrapFsErr(vmInst, "open", path, err))})
-			return vm.Undefined, nil
-		}
-		// Same default as readFileSync/fs.promises.readFile (rounds 88-89,
-		// docs/real-node-plan.md): a Buffer unless an explicit encoding
-		// was given.
-		var dataVal vm.Value
-		if hasEncoding {
-			dataVal = vm.NewString(encodeBufferBytes(b, encoding))
-		} else {
-			dataVal = wrapBuffer(vmInst, b)
-		}
-		scheduleCallback(vmInst, cb, []vm.Value{vm.Null, dataVal})
-		return vm.Undefined, nil
-	})
-	m.Function("writeFile", func(path string, data vm.Value, opts ...vm.Value) (vm.Value, error) {
-		// Real Node's fs.writeFile(file, data, [options], callback) -
-		// same trailing-callback shape, and the same `...vm.Value` (not
-		// `...interface{}`) reasoning, as readFile above.
-		cb := vm.Undefined
-		for _, v := range opts {
-			if v.IsCallable() {
-				cb = v
-				break
-			}
-		}
-		// Same real string-or-Buffer/TypedArray `data` handling as
-		// writeFileSync/fs.promises.writeFile (net.go's valueToBytes).
-		err := os.WriteFile(path, valueToBytes(vmInst, data), 0644)
-		scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(wrapFsErr(vmInst, "open", path, err))})
-		return vm.Undefined, nil
-	})
 	m.Function("stat", func(path string, opts ...vm.Value) (vm.Value, error) {
 		// Real Node's fs.stat(path[, options], callback) -- same trailing-
 		// callback shape as readFile/writeFile above. Fixed-arity `cb

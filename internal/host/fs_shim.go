@@ -82,10 +82,6 @@ export function exists(path, cb) {
   nextTick(cb, ok);
 }
 
-export function appendFile(path, data, ...rest) {
-  callbackify((p, d, opts) => { appendFileSyncImpl(p, d, opts); }, [path, data, ...rest]);
-}
-
 function encodingOf(options, def) {
   if (typeof options === "string") return options;
   if (options && options.encoding) return options.encoding;
@@ -545,9 +541,7 @@ class FileHandle extends EventEmitter {
     if (this[kFd] === -1) throw fileClosed(syscall);
     return this[kFd];
   }
-  async appendFile(data, options) {
-    writeAll(this._fd("write"), toBuffer(data, encodingOf(options)), null);
-  }
+  async appendFile(data, options) { return this.writeFile(data, options); }
   async chmod(mode) { fs.fchmodSync(this._fd("fchmod"), mode); }
   async chown(uid, gid) { fs.fchownSync(this._fd("fchown"), uid, gid); }
   async close() {
@@ -622,6 +616,12 @@ class FileHandle extends EventEmitter {
     } catch {}
     if (size > kIoMaxLength) {
       throw codeError(RangeError, "ERR_FS_FILE_TOO_LARGE", "File size (" + size + ") is greater than 2 GiB");
+    }
+    // Reads here are synchronous: with a signal, take a trip through the
+    // event loop, which is where an abort() scheduled meanwhile runs.
+    if (options && options.signal) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (options.signal.aborted) throw abortError(options.signal);
     }
     const chunks = [];
     if (size > 0) {
@@ -731,6 +731,7 @@ export async function promises_writeFile(file, data, options) {
 }
 export async function promises_appendFile(path, data, options) {
   if (path instanceof FileHandle) return path.appendFile(data, options);
+  checkWriteData(data);
   appendFileSyncImpl(path, data, options);
 }
 export async function promises_chmod(path, mode) { fs.chmodSync(path, mode); }
@@ -794,7 +795,7 @@ func declareFSShims() {
 // export object.
 func installFSLazyExtras(p *driver.Paserati) {
 	installLazyJSExports(p, "fs", "noderati-internal:fs-extra",
-		[]string{"exists", "appendFile", "opendir", "opendirSync", "cp", "cpSync", "mkdtempDisposableSync", "openAsBlob"},
+		[]string{"exists", "opendir", "opendirSync", "cp", "cpSync", "mkdtempDisposableSync", "openAsBlob"},
 		nil)
 	installLazyJSClasses(p, "fs", "noderati-internal:fs-extra", []string{"Dir", "Utf8Stream"})
 	installLazyJSExports(p, "fs", "noderati-internal:fs-streams",

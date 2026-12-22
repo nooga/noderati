@@ -2,7 +2,6 @@ package host
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -277,75 +276,7 @@ func pathArg(vmInst *vm.VM, v vm.Value) (string, error) {
 func declareFS(p *driver.Paserati) {
 	vmInst := p.GetVM()
 	p.DeclareModule("fs", func(m *driver.ModuleBuilder) {
-		m.Function("readFileSync", func(pathVal vm.Value, opts ...interface{}) (vm.Value, error) {
-			var b []byte
-			if pathVal.IsNumber() {
-				// An fd: read from its current position to the end,
-				// as Node's readFileSync(fd).
-				f, ok := fsFile(int64(pathVal.ToFloat()))
-				if !ok {
-					return vm.Undefined, wrapFsErr(vmInst, "read", "", syscall.EBADF)
-				}
-				data, err := io.ReadAll(f)
-				if err != nil {
-					return vm.Undefined, wrapFsErr(vmInst, "read", "", err)
-				}
-				b = data
-			} else {
-				path, perr := pathArg(vmInst, pathVal)
-				if perr != nil {
-					return vm.Undefined, perr
-				}
-				fsTouch("read", path)
-				data, err := os.ReadFile(path)
-				if err != nil {
-					return vm.Undefined, wrapFsErr(vmInst, "open", path, err)
-				}
-				b = data
-			}
-			// Real Node's fs.readFileSync(path) returns a Buffer by
-			// default and only decodes to a string when an explicit
-			// encoding was given (a string shorthand, or an
-			// {encoding} object) - matching readFile/readFileSync's
-			// documented "no encoding is specified... Buffer object"
-			// behavior. Previously this always ran raw bytes through
-			// Go's string(b), which corrupts any binary read (e.g. a
-			// .wasm file) the moment those bytes aren't valid UTF-8:
-			// round-tripping through paserati's own JS string
-			// representation and back out as a Uint8Array produced
-			// truncated/garbled bytes, not the original file.
-			encoding, hasEncoding := fsReadEncoding(opts)
-			if !hasEncoding {
-				return wrapBuffer(vmInst, b), nil
-			}
-			return vm.NewString(encodeBufferBytes(b, encoding)), nil
-		})
-		m.Function("writeFileSync", func(pathVal vm.Value, data vm.Value, _ ...interface{}) (interface{}, error) {
-			path, perr := pathArg(vmInst, pathVal)
-			if perr != nil {
-				return nil, perr
-			}
-			// Real Node's fs.writeFileSync accepts a string or a real
-			// Buffer/TypedArray `data` argument and writes its raw
-			// bytes either way. valueToBytes (net.go) already draws
-			// that same string-or-real-bytes distinction for socket
-			// writes, reused here rather than assuming (and silently
-			// mis-stringifying) a JS string as this used to.
-			return nil, wrapFsErr(vmInst, "open", path, os.WriteFile(path, valueToBytes(vmInst, data), 0644))
-		})
-		m.Function("appendFileSync", func(pathVal vm.Value, data vm.Value) (interface{}, error) {
-			path, perr := pathArg(vmInst, pathVal)
-			if perr != nil {
-				return nil, perr
-			}
-			f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-			if err != nil {
-				return nil, wrapFsErr(vmInst, "open", path, err)
-			}
-			defer f.Close()
-			_, err = f.Write(valueToBytes(vmInst, data))
-			return nil, wrapFsErr(vmInst, "write", path, err)
-		})
+		declareFSFile(m, vmInst)
 		m.Function("existsSync", func(pathVal vm.Value) bool {
 			path, perr := pathArg(vmInst, pathVal)
 			if perr != nil {

@@ -187,17 +187,26 @@ func fsMkdir(path string, opt vm.Value) (string, error) {
 	if !recursive {
 		return "", os.Mkdir(path, perm)
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
+	// The path is not cleaned: in a/../b, "a" has to be made too.
+	abs := path
+	if !filepath.IsAbs(abs) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		abs = cwd + string(os.PathSeparator) + path
+	}
+	// A file in the way is EEXIST at the end of the path, ENOTDIR before it.
+	if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+		return "", syscall.EEXIST
 	}
 	first := ""
-	for p := abs; ; p = filepath.Dir(p) {
+	for p := strings.TrimRight(abs, "/"); p != ""; p = strings.TrimRight(p[:strings.LastIndexByte(p, '/')+1], "/") {
 		if _, err := os.Stat(p); err == nil {
 			break
 		}
-		first = p
-		if filepath.Dir(p) == p {
+		first = filepath.Clean(p)
+		if !strings.Contains(p, "/") {
 			break
 		}
 	}
@@ -224,7 +233,7 @@ type ioParams struct {
 func parseIOParams(args []vm.Value, bufLen int) (ioParams, error) {
 	p := ioParams{offset: 0, length: -1, position: -1}
 	pos := vm.Undefined
-	if first := argAt(args, 0); first.Type() == vm.TypeObject && first.AsTypedArray() == nil {
+	if first := argAt(args, 0); first.Type() == vm.TypeObject {
 		if v, ok := objOption(first, "offset"); ok && v.IsNumber() {
 			p.offset = int(v.ToFloat())
 		}
@@ -256,6 +265,23 @@ func parseIOParams(args []vm.Value, bufLen int) (ioParams, error) {
 		return p, errors.New(`The value of "length" is out of range.`)
 	}
 	return p, nil
+}
+
+// viewBytes is the live bytes of a TypedArray or DataView.
+func viewBytes(v vm.Value) ([]byte, bool) {
+	if ta := v.AsTypedArray(); ta != nil {
+		return typedArrayLiveBytes(ta), true
+	}
+	if v.Type() == vm.TypeDataView {
+		view := v.AsDataView()
+		data := view.GetBuffer().GetData()
+		off, n := view.GetByteOffset(), view.GetByteLength()
+		if off >= 0 && n >= 0 && off+n <= len(data) {
+			return data[off : off+n], true
+		}
+		return nil, true
+	}
+	return nil, false
 }
 
 func fdReadInto(f *os.File, buf []byte, position int64) (int, error) {
@@ -293,18 +319,18 @@ func fsReadArgs(vmInst *vm.VM, args []vm.Value) (vm.Value, []byte, ioParams, err
 	if len(rest) > 0 {
 		rest = rest[1:]
 	}
-	if ta := bufVal.AsTypedArray(); ta == nil {
+	if _, isView := viewBytes(bufVal); !isView {
 		// read(fd, [options]) - options may carry its own buffer.
 		opts := bufVal
 		bufVal = vm.Undefined
-		if b, ok := objOption(opts, "buffer"); ok && b.AsTypedArray() != nil {
+		if b, ok := objOption(opts, "buffer"); ok && !isNullish(b) {
 			bufVal = b
 		} else {
 			bufVal = wrapBuffer(vmInst, make([]byte, 16384))
 		}
 		rest = []vm.Value{opts}
 	}
-	live := typedArrayLiveBytes(bufVal.AsTypedArray())
+	live, _ := viewBytes(bufVal)
 	p, err := parseIOParams(rest, len(live))
 	return bufVal, live, p, err
 }
@@ -314,8 +340,7 @@ func fsReadArgs(vmInst *vm.VM, args []vm.Value) (vm.Value, []byte, ioParams, err
 // callback gets the string back rather than a buffer.
 func fsWriteArgs(vmInst *vm.VM, args []vm.Value) ([]byte, int64, bool, error) {
 	data := argAt(args, 0)
-	if ta := data.AsTypedArray(); ta != nil {
-		live := typedArrayLiveBytes(ta)
+	if live, ok := viewBytes(data); ok {
 		p, err := parseIOParams(args[1:], len(live))
 		if err != nil {
 			return nil, 0, false, err
@@ -341,7 +366,8 @@ func fsWritev(f *os.File, bufs vm.Value, position int64) (int, error) {
 	arr := bufs.AsArray()
 	var all []byte
 	for i := 0; i < arr.Length(); i++ {
-		all = append(all, typedArrayLiveBytes(arr.Get(i).AsTypedArray())...)
+		b, _ := viewBytes(arr.Get(i))
+		all = append(all, b...)
 	}
 	return fdWriteFrom(f, all, position)
 }

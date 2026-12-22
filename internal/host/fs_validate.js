@@ -353,9 +353,8 @@ export const fs = {
       parseFileMode(options.mode, "mode", 0o666);
       return;
     }
-    if (!isArrayBufferView(data) && !isCustomIterable(data)) {
-      validateStringAfterArrayBufferView(data, "data");
-    }
+    // Only the callback and promise forms take an iterable.
+    if (!isArrayBufferView(data)) validateStringAfterArrayBufferView(data, "data");
     if (!isFd(path)) {
       getValidatedPath(path);
       stringToFlags(flag);
@@ -438,12 +437,12 @@ export const fs = {
       validateInteger(offset, "offset", 0);
     }
     length |= 0;
+    if (position != null) validatePosition(position, "position", length);
     if (length === 0) return;
     if (buffer.byteLength === 0) {
       throw new ERR_INVALID_ARG_VALUE("buffer", buffer, "is empty and cannot be written");
     }
     validateOffsetLengthRead(offset, length, buffer.byteLength);
-    if (position != null) validatePosition(position, "position", length);
   },
   readSync(fd, buffer, offsetOrOptions, length, position) {
     validateBuffer(buffer);
@@ -464,12 +463,12 @@ export const fs = {
       validateInteger(offset, "offset", 0);
     }
     length |= 0;
+    if (position != null) validatePosition(position, "position", length);
     if (length === 0) return;
     if (buffer.byteLength === 0) {
       throw new ERR_INVALID_ARG_VALUE("buffer", buffer, "is empty and cannot be written");
     }
     validateOffsetLengthRead(offset, length, buffer.byteLength);
-    if (position != null) validatePosition(position, "position", length);
     getValidatedFd(fd);
   },
   readv(fd, buffers, position, callback) {

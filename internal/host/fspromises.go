@@ -11,27 +11,27 @@ import (
 func declareFSPromises(p *driver.Paserati) {
 	vmInst := p.GetVM()
 	p.DeclareModule("fs/promises", func(m *driver.ModuleBuilder) {
-		m.AsyncFunction("readFile", func(path string, opts ...interface{}) (vm.Value, error) {
-			fsTouch("read", path)
-			b, err := os.ReadFile(path)
+		m.Function("readFile", func(args ...vm.Value) (vm.Value, error) {
+			file := argAt(args, 0)
+			options := argAt(args, 1)
+			// A FileHandle reads itself.
+			if file.IsObject() && file.AsTypedArray() == nil {
+				if read, err := vmInst.GetProperty(file, "readFile"); err == nil && read.IsCallable() {
+					return vmInst.Call(read, file, []vm.Value{options})
+				}
+			}
+			o := parseFileOptions(vmInst, options, "r")
+			if reason, aborted := o.aborted(vmInst); aborted {
+				return vmInst.NewRejectedPromise(reason), nil
+			}
+			data, err := readWholeFile(vmInst, file, o)
 			if err != nil {
-				return vm.Undefined, wrapFsErr(vmInst, "open", path, err)
+				return vmInst.NewRejectedPromise(vmInst.ExceptionValueFromError(err)), nil
 			}
-			// Same fix as fs.go's readFileSync (Round 88,
-			// docs/real-node-plan.md): real Node's fs.promises.readFile
-			// returns a Buffer by default, only decoding to a string
-			// when an explicit encoding was given.
-			encoding, hasEncoding := fsReadEncoding(opts)
-			if !hasEncoding {
-				return wrapBuffer(vmInst, b), nil
-			}
-			return vm.NewString(encodeBufferBytes(b, encoding)), nil
+			return vmInst.NewResolvedPromise(data), nil
 		})
-		m.AsyncFunction("writeFile", func(path string, data vm.Value, _ ...interface{}) (vm.Value, error) {
-			// Same fix as fs.go's writeFileSync: accept a real
-			// Buffer/TypedArray `data` argument (not just a string) and
-			// write its raw bytes.
-			return vm.Undefined, wrapFsErr(vmInst, "open", path, os.WriteFile(path, valueToBytes(vmInst, data), 0644))
+		m.AsyncFunction("writeFile", func(args ...vm.Value) (vm.Value, error) {
+			return vm.Undefined, writeWholeFile(vmInst, argAt(args, 0), argAt(args, 1), parseFileOptions(vmInst, argAt(args, 2), "w"))
 		})
 		m.AsyncFunction("mkdir", func(path string, opts ...vm.Value) (vm.Value, error) {
 			first, err := fsMkdir(path, argAt(opts, 0))

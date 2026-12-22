@@ -74,6 +74,7 @@ func installFSValidation(p *driver.Paserati) {
 		wrapped, haveWrapped := vm.Undefined, false
 		var origExport vm.Value
 		if orig, ok := exports[name]; ok && orig.IsCallable() {
+			defer namePromisifyResults(vmInst, exports, def, name)
 			wrapped, haveWrapped, origExport = keepNative(wrap(name, length, func() (vm.Value, error) { return orig, nil }), orig), true, orig
 			exports[name] = wrapped
 		}
@@ -100,6 +101,64 @@ func installFSValidation(p *driver.Paserati) {
 				wrapped = keepNative(wrap(name, length, func() (vm.Value, error) { return orig, nil }), orig)
 			}
 			def.SetOwn(name, wrapped)
+		}
+	}
+}
+
+// fsResultNames are the fs functions whose callback gets two results.
+var fsResultNames = map[string][2]string{
+	"read":   {"bytesRead", "buffer"},
+	"write":  {"bytesWritten", "buffer"},
+	"readv":  {"bytesRead", "buffers"},
+	"writev": {"bytesWritten", "buffers"},
+}
+
+func namePromisifyResults(vmInst *vm.VM, exports map[string]vm.Value, def *vm.PlainObject, name string) {
+	if name == "exists" {
+		customPromisifyExists(vmInst, exports, def)
+		return
+	}
+	names, ok := fsResultNames[name]
+	if !ok {
+		return
+	}
+	list := vm.NewArrayWithArgs([]vm.Value{vm.NewString(names[0]), vm.NewString(names[1])})
+	sym := jsSymbolFor(vmInst, promisifyArgsKey)
+	_ = jsDefineHidden(vmInst, exports[name], sym, list)
+	if def == nil {
+		return
+	}
+	if fn, ok := def.GetOwn(name); ok && !fn.StrictlyEquals(exports[name]) {
+		_ = jsDefineHidden(vmInst, fn, sym, list)
+	}
+}
+
+// customPromisifyExists: exists's callback has no error argument.
+func customPromisifyExists(vmInst *vm.VM, exports map[string]vm.Value, def *vm.PlainObject) {
+	exists := exports["exists"]
+	custom := vm.NewNativeFunction(1, false, "exists", func(args []vm.Value) (vm.Value, error) {
+		resolve := vm.Undefined
+		executor := vm.NewNativeFunction(2, false, "executor", func(rr []vm.Value) (vm.Value, error) {
+			resolve = argAt(rr, 0)
+			return vm.Undefined, nil
+		})
+		promise, err := vmInst.NewPromiseFromExecutor(executor)
+		if err != nil {
+			return vm.Undefined, err
+		}
+		callback := vm.NewNativeFunction(1, false, "callback", func(cb []vm.Value) (vm.Value, error) {
+			return vmInst.Call(resolve, vm.Undefined, []vm.Value{argAt(cb, 0)})
+		})
+		_, err = vmInst.Call(exists, vm.Undefined, []vm.Value{argAt(args, 0), callback})
+		return promise, err
+	})
+	sym := jsSymbolFor(vmInst, "nodejs.util.promisify.custom")
+	_ = jsDefineHidden(vmInst, exists, sym, custom)
+	if def != nil {
+		if _, _, _, _, lazy := def.GetOwnAccessor("exists"); lazy {
+			// The default export's accessor yields its own wrapper.
+			def.DeleteOwn("exists")
+			def.SetOwn("exists", exists)
 		}
 	}
 }

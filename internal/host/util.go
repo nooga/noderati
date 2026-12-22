@@ -303,6 +303,15 @@ func installUtilNatives(p *driver.Paserati) {
 			_ = jsDefineHidden(vmInst, custom, customSym, custom)
 			return custom, nil
 		}
+		// A callback with several results resolves to an object naming them
+		// (Node's internal customPromisifyArgs).
+		var resultNames []string
+		if names, err := jsReflectGet(vmInst, original, jsSymbolFor(vmInst, promisifyArgsKey)); err == nil && names.Type() == vm.TypeArray {
+			arr := names.AsArray()
+			for i := 0; i < arr.Length(); i++ {
+				resultNames = append(resultNames, arr.Get(i).ToString())
+			}
+		}
 		wrapped := vm.NewNativeFunction(-1, true, "promisified", func(callArgs []vm.Value) (vm.Value, error) {
 			thisVal := vmInst.GetThis()
 			resolveFn := vm.Undefined
@@ -325,7 +334,15 @@ func installUtilNatives(p *driver.Paserati) {
 					_, _ = vmInst.Call(rejectFn, vm.Undefined, []vm.Value{cbArgs[0]})
 					return vm.Undefined, nil
 				}
-				_, _ = vmInst.Call(resolveFn, vm.Undefined, []vm.Value{argAt(cbArgs, 1)})
+				result := argAt(cbArgs, 1)
+				if resultNames != nil {
+					obj := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+					for i, name := range resultNames {
+						obj.SetOwn(name, argAt(cbArgs, i+1))
+					}
+					result = vm.NewValueFromPlainObject(obj)
+				}
+				_, _ = vmInst.Call(resolveFn, vm.Undefined, []vm.Value{result})
 				return vm.Undefined, nil
 			})
 			fullArgs := append(append([]vm.Value{}, callArgs...), cb)
@@ -378,6 +395,10 @@ func installUtilNatives(p *driver.Paserati) {
 	}
 	exports["default"] = vm.NewValueFromPlainObject(ns)
 }
+
+// promisifyArgsKey is the Symbol.for key under which a callback-style
+// function names its callback's results.
+const promisifyArgsKey = "noderati.promisify.args"
 
 // errorValueFromGo turns a Go error into a JS Error with its message.
 func errorValueFromGo(vmInst *vm.VM, err error) vm.Value {
