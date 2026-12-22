@@ -44,3 +44,8 @@ node/parallel/test-http-dump-req-when-res-ends.js
 # and 23 of 25 runs passed).
 node/parallel/test-cluster-eaccess.js
 node/parallel/test-fs-cp-sync-preserve-timestamps-readonly.mjs
+
+# Take 7 to 9 of the 10 seconds a test has, alone on a quiet machine, and time
+# out under load.
+node/parallel/test-http2-forget-closed-streams.js
+node/parallel/test-v8-serialize-leak.js

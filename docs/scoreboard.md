@@ -149,7 +149,9 @@ from 2364 to 2468 with that, and to 2546 with the `vm` contexts below; about 15
 of those already passed on the previous `main`. Five more tests failed in the
 combined run and passed three times out of three alone. Asynchronous `fs` calls
 that no longer block the program brought three more, to 2552 with three leak
-tests that had only been recorded as failing under load.
+tests that had only been recorded as failing under load. Paserati 4d80ea48
+brought three and joining small socket reads one (`test-net-bytes-read.js`), to
+2556.
 
 `process.stdin` is now a `Readable` over fd 0, so piped input arrives and ends
 ([#22](https://github.com/nooga/noderati/issues/22)). `fs` went from 205 to 257
@@ -179,7 +181,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2552 / 3792 Node tests pass (67.3%)**, 104 time out; 984
+- **Tier 1: 2556 / 3792 Node tests pass (67.4%)**, 111 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -220,11 +222,11 @@ are in `flaky.txt`.
 | http2 | 231 / 248 (93%) | | process | 48 / 82 (59%) |
 | stream | 157 / 209 (75%) | | cluster | 43 / 80 (54%) |
 | tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
-| net | 117 / 153 (76%) | | buffer | 50 / 62 (81%) |
+| net | 118 / 153 (77%) | | buffer | 50 / 62 (81%) |
 | esm | 99 / 142 (70%) | | zlib | 43 / 62 (69%) |
 | worker | 52 / 137 (38%) | | https | 50 / 63 (79%) |
 | crypto | 62 / 121 (51%) | | webcrypto | 8 / 44 (18%) |
-| vm | 90 / 107 (84%) | | timers | 41 / 48 (85%) |
+| vm | 91 / 107 (85%) | | timers | 41 / 48 (85%) |
 
 Ten largest tier-1 failure clusters, as of the previous baseline (since then
 argument validation and callable constructors brought "Missing expected

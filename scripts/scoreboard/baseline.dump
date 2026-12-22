@@ -1211,7 +1211,7 @@
 -node/parallel/test-fastutf8stream-sync.js
 -node/parallel/test-fastutf8stream-write.js
 +node/parallel/test-fetch-mock.js
--node/parallel/test-fetch.mjs
++node/parallel/test-fetch.mjs
 ~node/parallel/test-ffi-missing-build.js	needs --expose-internals
 +node/parallel/test-file-read-noexist.js
 -node/parallel/test-file-validate-mode-flag.js
@@ -1221,7 +1221,7 @@
 +node/parallel/test-file-write-stream4.js
 +node/parallel/test-file-write-stream5.js
 -node/parallel/test-file.js
--node/parallel/test-filehandle-autoclose.mjs
++node/parallel/test-filehandle-autoclose.mjs
 +node/parallel/test-filehandle-close.js
 -node/parallel/test-filehandle-readablestream.js
 ~node/parallel/test-fileurltopathbuffer.js	node: self-skipped: Test unsupported on OSX
@@ -2527,7 +2527,7 @@
 +node/parallel/test-net-bind-twice.js
 -node/parallel/test-net-blocklist.js
 +node/parallel/test-net-buffersize.js
--node/parallel/test-net-bytes-read.js
++node/parallel/test-net-bytes-read.js
 -node/parallel/test-net-bytes-stats.js
 +node/parallel/test-net-bytes-written-large.js
 +node/parallel/test-net-can-reset-timeout.js
@@ -4280,7 +4280,7 @@
 +node/parallel/test-vm-run-in-new-context.js
 -node/parallel/test-vm-script-after-evaluate.js
 +node/parallel/test-vm-script-throw-in-tostring.js
--node/parallel/test-vm-set-property-proxy.js
++node/parallel/test-vm-set-property-proxy.js
 +node/parallel/test-vm-set-proto-null-on-globalthis.js
 -node/parallel/test-vm-sigint-existing-handler.js
 -node/parallel/test-vm-sigint.js
