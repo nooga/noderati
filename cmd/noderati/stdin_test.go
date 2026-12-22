@@ -166,6 +166,13 @@ process.stdin.on("end", () => console.log(n, views));`, "17 true\n"},
 		{"pausedSameTurn", `process.stdin.resume(); process.stdin.pause(); console.log("done");`},
 		{"pausedWhileWaiting", `process.stdin.resume();
 setTimeout(() => { process.stdin.pause(); console.log("done"); }, 50);`},
+		// Node stops here too, though the listener asks for input.
+		{"pausedThenReadableListener", `process.stdin.resume();
+setTimeout(() => {
+  process.stdin.pause();
+  process.stdin.on("readable", () => {});
+  console.log("done");
+}, 50);`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, w, err := os.Pipe()

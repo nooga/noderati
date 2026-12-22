@@ -62,9 +62,11 @@ export function upgradeStdin(obj, binding, kind) {
   // that it does not keep the process alive and a child sharing the
   // terminal or the pipe gets what comes next. As there, the stream is no
   // longer marked as reading, so the next read() starts the reader again.
+  // A 'readable' listener doesn't change that: Node stops its reader then
+  // too.
   stdin.on("pause", () => {
     process.nextTick(() => {
-      if (!stdin.readableFlowing && stdin.listenerCount("readable") === 0) {
+      if (!stdin.readableFlowing) {
         stdin._readableState.reading = false;
         binding.stop();
       }
