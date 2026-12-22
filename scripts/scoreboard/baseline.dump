@@ -219,7 +219,7 @@
 -node/es-module/test-vm-main-context-default-loader-eval.js
 +node/es-module/test-vm-main-context-default-loader.js
 -node/es-module/test-vm-source-text-module-leak.js
--node/es-module/test-vm-synthetic-module-leak.js
++node/es-module/test-vm-synthetic-module-leak.js
 -node/es-module/test-wasm-memory-out-of-bound.js
 -node/es-module/test-wasm-simple.js
 -node/es-module/test-wasm-web-api.js
@@ -1399,7 +1399,7 @@
 +node/parallel/test-fs-promises-write-optional-params.js
 +node/parallel/test-fs-promises-writefile-typedarray.js
 +node/parallel/test-fs-promises-writefile-with-fd.js
--node/parallel/test-fs-promises-writefile.js
++node/parallel/test-fs-promises-writefile.js
 -node/parallel/test-fs-promises.js
 +node/parallel/test-fs-promisified.js
 +node/parallel/test-fs-read-empty-buffer.js
@@ -2114,7 +2114,7 @@
 +node/parallel/test-http2-endafterheaders.js
 +node/parallel/test-http2-error-order.js
 +node/parallel/test-http2-exceeds-server-trailer-size.js
--node/parallel/test-http2-forget-closed-streams.js
++node/parallel/test-http2-forget-closed-streams.js
 +node/parallel/test-http2-generic-streams-sendfile.js
 +node/parallel/test-http2-generic-streams.js
 +node/parallel/test-http2-getpackedsettings.js
@@ -2188,7 +2188,7 @@
 +node/parallel/test-http2-respond-file-404.js
 +node/parallel/test-http2-respond-file-compat.js
 +node/parallel/test-http2-respond-file-error-dir.js
--node/parallel/test-http2-respond-file-error-pipe-offset.js
++node/parallel/test-http2-respond-file-error-pipe-offset.js
 +node/parallel/test-http2-respond-file-errors.js
 +node/parallel/test-http2-respond-file-fd-errors.js
 +node/parallel/test-http2-respond-file-fd-invalid.js
@@ -2198,7 +2198,7 @@
 +node/parallel/test-http2-respond-file-filehandle.js
 +node/parallel/test-http2-respond-file-push.js
 +node/parallel/test-http2-respond-file-range.js
--node/parallel/test-http2-respond-file-with-pipe.js
++node/parallel/test-http2-respond-file-with-pipe.js
 +node/parallel/test-http2-respond-file.js
 ~node/parallel/test-http2-respond-nghttperrors.js	needs --expose-internals
 +node/parallel/test-http2-respond-no-data.js
@@ -4188,7 +4188,7 @@
 -node/parallel/test-v8-heap-profile.js
 -node/parallel/test-v8-query-objects.js
 ~node/parallel/test-v8-serdes.js	needs --expose-internals
--node/parallel/test-v8-serialize-leak.js
++node/parallel/test-v8-serialize-leak.js
 -node/parallel/test-v8-startup-snapshot-api.js
 -node/parallel/test-v8-stats.js
 ~node/parallel/test-v8-stop-coverage.js	needs the inspector

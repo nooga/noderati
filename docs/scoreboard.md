@@ -147,7 +147,9 @@ load-sensitive `http`, `tls`, `net`, `performance` and `worker` tests that
 failed in the full run and passed three times out of three alone. Tier 1 went
 from 2364 to 2468 with that, and to 2546 with the `vm` contexts below; about 15
 of those already passed on the previous `main`. Five more tests failed in the
-combined run and passed three times out of three alone.
+combined run and passed three times out of three alone. Asynchronous `fs` calls
+that no longer block the program brought three more, to 2552 with three leak
+tests that had only been recorded as failing under load.
 
 `process.stdin` is now a `Readable` over fd 0, so piped input arrives and ends
 ([#22](https://github.com/nooga/noderati/issues/22)). `fs` went from 205 to 257
@@ -177,7 +179,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2546 / 3792 Node tests pass (67.1%)**, 122 time out; 984
+- **Tier 1: 2552 / 3792 Node tests pass (67.3%)**, 104 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -214,8 +216,8 @@ are in `flaky.txt`.
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
 | http | 380 / 395 (96%) | | child-process | 66 / 100 (66%) |
-| fs | 257 / 317 (81%) | | repl | 64 / 84 (76%) |
-| http2 | 228 / 248 (92%) | | process | 48 / 82 (59%) |
+| fs | 258 / 317 (81%) | | repl | 64 / 84 (76%) |
+| http2 | 231 / 248 (93%) | | process | 48 / 82 (59%) |
 | stream | 157 / 209 (75%) | | cluster | 43 / 80 (54%) |
 | tls | 58 / 193 (30%) | | dgram | 58 / 67 (87%) |
 | net | 117 / 153 (76%) | | buffer | 50 / 62 (81%) |
