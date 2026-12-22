@@ -201,6 +201,9 @@ func startSignalBridge(vmInstance *vm.VM, processObj *vm.PlainObject) {
 
 	ch := make(chan os.Signal, 8)
 	bridge := &signalBridge{ch: ch, active: make(map[syscall.Signal]bool)}
+	sigintTakers.Lock()
+	sigintTakers.bridges = append(sigintTakers.bridges, bridge)
+	sigintTakers.Unlock()
 	rt := vmInstance.GetAsyncRuntime()
 	go func() {
 		for sig := range ch {
@@ -293,14 +296,15 @@ func (b *signalBridge) deactivateAll() {
 // default OS behavior" contract this bridge exists to provide.
 func (b *signalBridge) resync() {
 	signal.Stop(b.ch)
-	if len(b.active) == 0 {
-		return
-	}
 	sigs := make([]os.Signal, 0, len(b.active))
 	for sig := range b.active {
-		sigs = append(sigs, sig)
+		if sig != syscall.SIGINT || !sigintTaken() {
+			sigs = append(sigs, sig)
+		}
 	}
-	signal.Notify(b.ch, sigs...)
+	if len(sigs) > 0 {
+		signal.Notify(b.ch, sigs...)
+	}
 }
 
 // wireProcessSignalListeners overrides processObj's own on/addListener/

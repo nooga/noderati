@@ -102,7 +102,12 @@ func installWebAssemblyGlobal(p *driver.Paserati) {
 	if !ok || !errCtorVal.IsCallable() {
 		return // no real Error to subclass - nothing honest to build
 	}
+	gobj.SetOwn("WebAssembly", buildWebAssembly(vmInst, errCtorVal))
+}
 
+// buildWebAssembly builds the WebAssembly namespace for the current realm,
+// whose Error constructor errCtorVal is.
+func buildWebAssembly(vmInst *vm.VM, errCtorVal vm.Value) vm.Value {
 	errs := wasmErrorCtors{
 		compileError: buildWasmErrorSubclass(vmInst, errCtorVal, "CompileError"),
 		linkError:    buildWasmErrorSubclass(vmInst, errCtorVal, "LinkError"),
@@ -224,7 +229,7 @@ func installWebAssemblyGlobal(p *driver.Paserati) {
 		return vmInst.NewResolvedPromise(vm.NewValueFromPlainObject(result)), nil
 	}))
 
-	gobj.SetOwn("WebAssembly", vm.NewValueFromPlainObject(ns))
+	return vm.NewValueFromPlainObject(ns)
 }
 
 // buildWasmErrorSubclass builds a real Error subclass the same way

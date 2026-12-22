@@ -19,17 +19,34 @@ type lazyJSModule struct {
 	err     error
 }
 
+// inMainRealm runs fn with the main realm current. Host code that loads or
+// evaluates a module on demand can be reached from inside a vm context (whose
+// code was handed util.inspect, or require), and a module belongs to the
+// realm it is evaluated in: loaded in the context, a shim would see the
+// context's globals instead of Node's, and the main program would find its
+// bindings empty.
+func inMainRealm(vmInst *vm.VM, fn func()) {
+	if main := vmInst.DefaultRealm(); vmInst.CurrentRealm() != main {
+		vmInst.WithRealm(main, fn)
+		return
+	}
+	fn()
+}
+
 func (l *lazyJSModule) get(name string) (vm.Value, error) {
 	if !l.loaded {
 		l.loaded = true
-		rec, err := l.p.LoadModule(l.spec, ".")
-		if err == nil && rec.GetError() != nil {
-			err = rec.GetError()
-		}
 		var vals map[string]vm.Value
-		if err == nil {
-			vals, err = shimModuleExports(l.p, l.spec, rec)
-		}
+		var err error
+		inMainRealm(l.p.GetVM(), func() {
+			var rec vm.ModuleRecord
+			if rec, err = l.p.LoadModule(l.spec, "."); err != nil {
+				return
+			}
+			if err = rec.GetError(); err == nil {
+				vals, err = shimModuleExports(l.p, l.spec, rec)
+			}
+		})
 		if err != nil {
 			l.err = fmt.Errorf("noderati: loading %s: %v", l.spec, err)
 		} else {

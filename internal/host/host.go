@@ -29,7 +29,6 @@ func New(argv []string) *driver.Paserati {
 	installBufferValidation(p)
 	installMiscValidation(p)
 	installUtilLazyExtras(p)
-	installVMExtras(p)
 	installUtilNatives(p)
 	installUtilInspect(p)
 	installGlobalConsole(p)

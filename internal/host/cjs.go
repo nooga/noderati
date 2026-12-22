@@ -695,7 +695,12 @@ func newModuleThrow(err error) *moduleThrow {
 
 func (e *moduleThrow) GetExceptionValue() vm.Value { return e.exception }
 
-func (l *cjsLoader) requireNative(spec string) (vm.Value, error) {
+func (l *cjsLoader) requireNative(spec string) (exports vm.Value, err error) {
+	inMainRealm(l.p.GetVM(), func() { exports, err = l.loadNative(spec) })
+	return exports, err
+}
+
+func (l *cjsLoader) loadNative(spec string) (vm.Value, error) {
 	if spec == "process" {
 		if proc, ok := l.p.GetVM().GetGlobal("process"); ok {
 			return proc, nil
@@ -763,7 +768,12 @@ func (l *cjsLoader) requireNative(spec string) (vm.Value, error) {
 // importNamespace is a synchronous import(specifier): the engine evaluates
 // the module graph before import() returns, so the promise is already
 // settled unless the graph uses top-level await.
-func (l *cjsLoader) importNamespace(specifier string) (vm.Value, error) {
+func (l *cjsLoader) importNamespace(specifier string) (ns vm.Value, err error) {
+	inMainRealm(l.p.GetVM(), func() { ns, err = l.evaluateNamespace(specifier) })
+	return ns, err
+}
+
+func (l *cjsLoader) evaluateNamespace(specifier string) (vm.Value, error) {
 	vmInst := l.p.GetVM()
 	if !l.importer.IsCallable() {
 		fn, errs := l.p.RunScript("(function (specifier) { return import(specifier); })", "noderati:import")
