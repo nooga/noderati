@@ -24,6 +24,10 @@ func wrapStructuredClone(p *driver.Paserati) {
 		if len(args) > 0 && hasUncloneable(args[0], make(map[any]bool)) {
 			return vm.Undefined, fmt.Errorf("DataCloneError: object cannot be cloned")
 		}
+		// process.env is a Proxy here but clones as its variables, as in Node.
+		if len(args) > 0 && args[0].Type() == vm.TypeProxy && isProcessEnv(vmInst, args[0]) {
+			args = append([]vm.Value{args[0].AsProxy().Target()}, args[1:]...)
+		}
 		return vmInst.Call(orig, vm.Undefined, args)
 	}))
 }

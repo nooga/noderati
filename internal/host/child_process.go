@@ -183,8 +183,8 @@ func parseSpawnOptions(v vm.Value) spawnOptions {
 	if cwdVal, ok := obj.GetOwn("cwd"); ok && !cwdVal.IsUndefined() && cwdVal.Type() != vm.TypeNull {
 		opts.cwd = cwdVal.ToString()
 	}
-	if envVal, ok := obj.GetOwn("env"); ok && envVal.Type() == vm.TypeObject {
-		if envObj := envVal.AsPlainObject(); envObj != nil {
+	if envVal, ok := obj.GetOwn("env"); ok && (envVal.Type() == vm.TypeObject || envVal.Type() == vm.TypeProxy) {
+		if envObj := envVariables(envVal); envObj != nil {
 			keys := envObj.OwnKeys()
 			env := make([]string, 0, len(keys))
 			for _, k := range keys {

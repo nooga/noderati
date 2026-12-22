@@ -9,30 +9,77 @@ import (
 	"github.com/nooga/paserati/pkg/vm"
 )
 
-// processEnvScript makes process.env.TZ live: Node (V8) moves the zone
-// Date uses when TZ is assigned at run time, and test setups commonly do
-// `process.env.TZ = "UTC"`. process.env is a plain object here (a Proxy
-// would hide its keys from for...in, nooga/paserati#768), so TZ alone is an
-// accessor; it is enumerable once it has a value. Deleting it does not
+// processEnvScript makes process.env behave as Node's does: a Proxy over
+// the plain object of variables that stores only strings, refuses symbols
+// and accessors, and moves the zone Date uses when TZ is assigned (test
+// setups commonly do `process.env.TZ = "UTC"`). Deleting TZ does not
 // restore the system zone.
-const processEnvScript = `(function (env, setTZ) {
-  let value = env.TZ;
-  const define = (enumerable) => {
-    Object.defineProperty(env, "TZ", {
-      configurable: true,
-      enumerable,
-      get() { return value; },
-      set(v) {
-        value = String(v);
-        setTZ(value);
-        if (!enumerable) define(true);
-      },
-    });
+const processEnvScript = `(function (vars: any, setTZ: any, pendingDeprecation: boolean) {
+  const inspect = Symbol.for("nodejs.util.inspect.custom");
+  let warned = false;
+  const refuse = (message: string) => {
+    const error: any = new TypeError(message);
+    error.code = "ERR_INVALID_OBJECT_DEFINE_PROPERTY";
+    throw error;
   };
-  define(value !== undefined);
+  const store = (name: any, value: any) => {
+    if (typeof name === "symbol" || typeof value === "symbol") {
+      throw new TypeError("Cannot convert a Symbol value to a string");
+    }
+    const type = typeof value;
+    if (pendingDeprecation && !warned && type !== "string" && type !== "number" && type !== "boolean") {
+      warned = true;
+      (globalThis as any).process.emitWarning(
+        "Assigning any value other than a string, number, or boolean to a process.env property is deprecated. " +
+          "Please make sure to convert the value to a string before setting process.env with it.",
+        "DeprecationWarning", "DEP0104");
+    }
+    const text = String(value);
+    if (name === "") return true;
+    Object.defineProperty(vars, name, { value: text, writable: true, enumerable: true, configurable: true });
+    if (name === "TZ") setTZ(text);
+    return true;
+  };
+  return new Proxy<any>(vars, {
+    get(target: any, name: any, receiver: any): any {
+      if (name === inspect) return () => ({ ...target });
+      return typeof name === "symbol" ? undefined : Reflect.get(target, name, receiver);
+    },
+    set(target: any, name: any, value: any) { return store(name, value); },
+    has(target: any, name: any) { return typeof name === "symbol" ? false : Reflect.has(target, name); },
+    deleteProperty(target: any, name: any) { if (typeof name !== "symbol") delete target[name]; return true; },
+    defineProperty(target: any, name: any, descriptor: any) {
+      if ("get" in descriptor || "set" in descriptor) {
+        refuse("'process.env' does not accept an accessor(getter/setter) descriptor");
+      }
+      if (!descriptor.configurable || !descriptor.writable || !descriptor.enumerable) {
+        refuse("'process.env' only accepts a configurable, writable, and enumerable data descriptor");
+      }
+      return store(name, descriptor.value);
+    },
+  });
 })`
 
-// installProcessEnv wires process.env.TZ to the engine's local zone.
+// envVariables is the object behind process.env, given either it or the
+// Proxy around it (or any other object).
+func envVariables(v vm.Value) *vm.PlainObject {
+	if v.Type() == vm.TypeProxy {
+		v = v.AsProxy().Target()
+	}
+	return v.AsPlainObject()
+}
+
+// isProcessEnv reports whether v is the current process.env.
+func isProcessEnv(vmInst *vm.VM, v vm.Value) bool {
+	proc, ok := vmInst.GetGlobal("process")
+	if !ok || proc.AsPlainObject() == nil {
+		return false
+	}
+	env, ok := proc.AsPlainObject().GetOwn("env")
+	return ok && env.StrictlyEquals(v)
+}
+
+// installProcessEnv puts the Proxy in place of the plain process.env.
 func installProcessEnv(p *driver.Paserati) {
 	vmInst := p.GetVM()
 	if vmInst == nil {
@@ -54,7 +101,9 @@ func installProcessEnv(p *driver.Paserati) {
 		applyTimeZone(argAt(args, 0).ToString())
 		return vm.Undefined, nil
 	})
-	_, _ = vmInst.Call(fn, vm.Undefined, []vm.Value{envVal, setTZ})
+	if env, err := vmInst.Call(fn, vm.Undefined, []vm.Value{envVal, setTZ, vm.BooleanValue(pendingDeprecation())}); err == nil {
+		proc.AsPlainObject().SetOwn("env", env)
+	}
 }
 
 var systemLocal = time.Local

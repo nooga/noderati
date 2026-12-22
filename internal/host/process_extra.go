@@ -486,7 +486,7 @@ func installProcessExtras(p *driver.Paserati) {
 			return vm.Undefined, wrapFsErr(vmInst, "open", path, err)
 		}
 		envVal, _ := proc.GetOwn("env")
-		env := envVal.AsPlainObject()
+		env := envVariables(envVal)
 		for _, kv := range parseDotenv(string(data)) {
 			if _, exists := os.LookupEnv(kv[0]); exists {
 				continue

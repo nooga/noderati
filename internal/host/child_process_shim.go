@@ -173,7 +173,9 @@ function normalizeSpawnArguments(file, args, options) {
     file = typeof options.shell === "string" ? options.shell : "/bin/sh";
     args = ["-c", command];
   }
-  return { file, args: args.map(String), options };
+  // Without an env option the child gets process.env as it is now, not the
+  // environment this process started with.
+  return { file, args: args.map(String), options: { ...options, env } };
 }
 
 // ChildProcess is Node's class: new ChildProcess() is an unspawned child
