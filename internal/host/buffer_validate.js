@@ -10,8 +10,11 @@ const { ERR_INVALID_ARG_TYPE, ERR_OUT_OF_RANGE } = codes;
 const kMaxLength = 2 ** 53 - 1;
 const isUint8Array = (v) => v instanceof Uint8Array;
 const isArrayBufferView = ArrayBuffer.isView;
-const isAnyArrayBuffer = (v) => v instanceof ArrayBuffer ||
-  (typeof SharedArrayBuffer === "function" && v instanceof SharedArrayBuffer);
+// By tag, so that a buffer from another vm context counts.
+const isAnyArrayBuffer = (v) => {
+  const tag = Object.prototype.toString.call(v);
+  return tag === "[object ArrayBuffer]" || tag === "[object SharedArrayBuffer]";
+};
 
 function validateOffset(value, name, min = 0, max = kMaxLength) {
   validateInteger(value, name, min, max);

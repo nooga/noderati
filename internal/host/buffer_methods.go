@@ -194,9 +194,19 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 	// alias defines each name (Node keeps both readUInt32LE and
 	// readUint32LE) as the same function.
 	alias := func(names []string, arity int, fn func(b []byte, args []vm.Value) (vm.Value, error)) {
-		for _, name := range names {
-			method(name, arity, fn)
+		method(names[0], arity, fn)
+		if same, ok := proto.GetOwn(names[0]); ok {
+			for _, name := range names[1:] {
+				proto.SetOwnNonEnumerable(name, same)
+			}
 		}
+	}
+	// The variable-width accessors have no default offset.
+	requireOffset := func(v vm.Value) error {
+		if v.IsUndefined() {
+			return errInvalidArgType(vmInst, "offset", "of type number", v)
+		}
+		return nil
 	}
 	endians := []struct {
 		suffix string
@@ -272,6 +282,9 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 				writeNames = []string{"writeUInt" + e.suffix, "writeUint" + e.suffix}
 			}
 			alias(readNames, 2, func(b []byte, args []vm.Value) (vm.Value, error) {
+				if err := requireOffset(argAt(args, 0)); err != nil {
+					return vm.Undefined, err
+				}
 				size, err := bufferByteLength(vmInst, argAt(args, 1))
 				if err != nil {
 					return vm.Undefined, err
@@ -288,6 +301,9 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 				return vm.NumberValue(float64(u)), nil
 			})
 			alias(writeNames, 3, func(b []byte, args []vm.Value) (vm.Value, error) {
+				if err := requireOffset(argAt(args, 1)); err != nil {
+					return vm.Undefined, err
+				}
 				size, err := bufferByteLength(vmInst, argAt(args, 2))
 				if err != nil {
 					return vm.Undefined, err
@@ -389,7 +405,11 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 			if err != nil {
 				return vm.Undefined, err
 			}
-			order.PutUint32(b[off:], math.Float32bits(float32(f)))
+			bits := math.Float32bits(float32(f))
+			if math.IsNaN(f) {
+				bits = 0x7fc00000 // the NaN a JS engine stores
+			}
+			order.PutUint32(b[off:], bits)
 			return vm.NumberValue(float64(off + 4)), nil
 		})
 		method("writeDouble"+e.suffix, 1, func(b []byte, args []vm.Value) (vm.Value, error) {
@@ -401,7 +421,11 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 			if err != nil {
 				return vm.Undefined, err
 			}
-			order.PutUint64(b[off:], math.Float64bits(f))
+			bits := math.Float64bits(f)
+			if math.IsNaN(f) {
+				bits = 0x7ff8000000000000
+			}
+			order.PutUint64(b[off:], bits)
 			return vm.NumberValue(float64(off + 8)), nil
 		})
 	}
@@ -442,7 +466,8 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 		if err != nil {
 			return vm.Undefined, err
 		}
-		tStart, err := rangeArg("targetStart", argAt(args, 1), 0, len(target))
+		// A start past the end is an empty range, not an error.
+		tStart, err := rangeArg("targetStart", argAt(args, 1), 0, maxSafeInteger)
 		if err != nil {
 			return vm.Undefined, err
 		}
@@ -450,7 +475,7 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 		if err != nil {
 			return vm.Undefined, err
 		}
-		sStart, err := rangeArg("sourceStart", argAt(args, 3), 0, len(b))
+		sStart, err := rangeArg("sourceStart", argAt(args, 3), 0, maxSafeInteger)
 		if err != nil {
 			return vm.Undefined, err
 		}
@@ -499,14 +524,32 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 			elemSize = len(data) / n
 		}
 		count := ta.GetLength()
-		off := 0
-		if v := argAt(args, 1); !v.IsUndefined() {
-			off = clampInt(int(v.ToFloat()), 0, count)
+		elements := func(name string, v vm.Value, def int) (int, error) {
+			if v.IsUndefined() {
+				return def, nil
+			}
+			if !v.IsNumber() {
+				return 0, errInvalidArgType(vmInst, name, "of type number", v)
+			}
+			f := v.ToFloat()
+			if f != math.Trunc(f) {
+				return 0, errOutOfRange(vmInst, name, "an integer", v)
+			}
+			if f < 0 || f > maxSafeInteger {
+				return 0, errOutOfRange(vmInst, name, ">= 0 && <= 9007199254740991", v)
+			}
+			return int(f), nil
 		}
-		n := count - off
-		if v := argAt(args, 2); !v.IsUndefined() {
-			n = clampInt(int(v.ToFloat()), 0, count-off)
+		off, err := elements("offset", argAt(args, 1), 0)
+		if err != nil {
+			return vm.Undefined, err
 		}
+		off = min(off, count)
+		n, err := elements("length", argAt(args, 2), count-off)
+		if err != nil {
+			return vm.Undefined, err
+		}
+		n = min(n, count-off)
 		return wrapBytes(append([]byte(nil), data[off*elemSize:(off+n)*elemSize]...)), nil
 	}))
 
@@ -556,15 +599,20 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 				return vm.Undefined, nodeCodedError(vmInst, "RangeError", "ERR_BUFFER_OUT_OF_BOUNDS",
 					`"offset" is outside of buffer bounds`)
 			}
-			max := len(b) - off
+			length := len(b) - off
 			if v := argAt(args, 2); !v.IsUndefined() {
-				max = clampInt(int(v.ToFloat()), 0, len(b)-off)
+				n := int(v.ToFloat())
+				if n < 0 || n > length {
+					return vm.Undefined, nodeCodedError(vmInst, "RangeError", "ERR_BUFFER_OUT_OF_BOUNDS",
+						`"length" is outside of buffer bounds`)
+				}
+				length = n
 			}
 			data, err := decodeBufferString(argAt(args, 0).ToString(), encoding)
 			if err != nil {
 				return vm.NumberValue(0), nil
 			}
-			return vm.NumberValue(float64(copy(b[off:off+max], data))), nil
+			return vm.NumberValue(float64(copy(b[off:off+wholeCharacters(data, length, encoding)], data))), nil
 		})
 	}
 
@@ -633,6 +681,11 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 			encArg, offArg = offArg, vm.Undefined
 		}
 		var needle []byte
+		// A ucs2 search compares whole two-byte units.
+		unit := 1
+		if !encArg.IsUndefined() && !value.IsNumber() && normalizeBufferEncoding(encArg.ToString()) == "utf16le" {
+			unit = 2
+		}
 		switch {
 		case value.IsString():
 			enc := "utf8"
@@ -667,6 +720,13 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 		if off < 0 {
 			off += float64(n)
 		}
+		if unit == 2 && len(needle) > 0 {
+			needle = needle[:len(needle)&^1]
+			if len(needle) == 0 || n < 2 {
+				return -1, nil
+			}
+			n &^= 1
+		}
 		if last {
 			if off < 0 {
 				return -1, nil
@@ -675,7 +735,7 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 			if start+len(needle) > n {
 				start = n - len(needle)
 			}
-			for i := start; i >= 0; i-- {
+			for i := start - start%unit; i >= 0; i -= unit {
 				if bytes.Equal(b[i:i+len(needle)], needle) {
 					return i, nil
 				}
@@ -691,11 +751,17 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 			}
 			return -1, nil
 		}
-		i := bytes.Index(b[int(off):], needle)
-		if i < 0 {
-			return -1, nil
+		for from := int(off) - int(off)%unit; from <= n; {
+			i := bytes.Index(b[from:n], needle)
+			if i < 0 {
+				break
+			}
+			if (from+i)%unit == 0 {
+				return from + i, nil
+			}
+			from += i + 1
 		}
-		return i + int(off), nil
+		return -1, nil
 	}
 	method("indexOf", 1, func(b []byte, args []vm.Value) (vm.Value, error) {
 		i, err := search(b, args, false)
@@ -710,16 +776,20 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 		return vm.BooleanValue(i >= 0), err
 	})
 
-	// inspect(): <Buffer 68 69 ... 10 more bytes>, INSPECT_MAX_BYTES = 50.
+	// inspect(): <Buffer 68 69 ... 10 more bytes>, cut at buffer's
+	// INSPECT_MAX_BYTES.
 	method("inspect", 0, func(b []byte, args []vm.Value) (vm.Value, error) {
-		const maxBytes = 50
+		maxBytes := inspectMaxBytes(vmInst)
 		var sb strings.Builder
-		sb.WriteString("<Buffer")
+		sb.WriteString("<Buffer ")
 		for i, c := range b {
 			if i == maxBytes {
 				break
 			}
-			fmt.Fprintf(&sb, " %02x", c)
+			if i > 0 {
+				sb.WriteByte(' ')
+			}
+			fmt.Fprintf(&sb, "%02x", c)
 		}
 		if len(b) > maxBytes {
 			fmt.Fprintf(&sb, " ... %d more byte", len(b)-maxBytes)
@@ -734,16 +804,6 @@ func installBufferMethods(vmInst *vm.VM, proto *vm.PlainObject, statics *vm.Plai
 		no := false
 		proto.DefineOwnPropertyByKey(vm.NewSymbolKey(jsSymbolFor(vmInst, "nodejs.util.inspect.custom")), inspectFn, &no, &no, &no)
 	}
-	// toLocaleString is Buffer's toString (defined after this runs, so
-	// looked up per call).
-	proto.SetOwnNonEnumerable("toLocaleString", vm.NewNativeFunction(0, true, "toLocaleString", func(args []vm.Value) (vm.Value, error) {
-		ts, err := vmInst.GetProperty(vmInst.GetThis(), "toString")
-		if err != nil {
-			return vm.Undefined, err
-		}
-		return vmInst.Call(ts, vmInst.GetThis(), args)
-	}))
-
 	// Legacy parent/offset getters: the backing ArrayBuffer and byteOffset.
 	getter := func(name string, fn func(ta *vm.TypedArrayObject) vm.Value) {
 		no := false

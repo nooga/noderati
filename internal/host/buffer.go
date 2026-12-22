@@ -263,7 +263,7 @@ func encodeBufferBytes(data []byte, encoding string) string {
 	case "base64":
 		return base64.StdEncoding.EncodeToString(data)
 	case "base64url":
-		return base64.URLEncoding.EncodeToString(data)
+		return base64.RawURLEncoding.EncodeToString(data)
 	case "hex":
 		return hex.EncodeToString(data)
 	case "utf16le":
@@ -392,32 +392,35 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 			return wrapBytes(nil), nil
 		}
 		arg := args[0]
+		ta := arg.AsTypedArray()
 		switch {
-		case arg.IsNumber():
-			n := int(arg.ToFloat())
-			if n < 0 {
-				n = 0
-			}
-			v, _ := allocBytes(n)
+		case arg.IsNumber(): // only FastBuffer (species) gets here
+			v, _ := allocBytes(max(int(arg.ToFloat()), 0))
 			return v, nil
-		case arg.AsTypedArray() != nil:
-			return wrapBytes(typedArrayBytes(arg.AsTypedArray())), nil
+		case ta != nil && ta.GetElementType() == vm.TypedArrayUint8:
+			return wrapBytes(typedArrayBytes(ta)), nil
 		case arg.AsArrayBuffer() != nil:
 			ab := arg.AsArrayBuffer()
-			total := len(ab.GetData())
-			off, ln := 0, total
-			if len(args) > 1 && args[1].IsNumber() {
-				off = clampInt(int(args[1].ToFloat()), 0, total)
-			}
-			ln = total - off
-			if len(args) > 2 && args[2].IsNumber() {
-				ln = clampInt(int(args[2].ToFloat()), 0, total-off)
+			off, ln, err := arrayBufferRange(vmInst, len(ab.GetData()), argAt(args, 1), argAt(args, 2))
+			if err != nil {
+				return vm.Undefined, err
 			}
 			return wrapView(ab, off, ln), nil
+		case arg.AsSharedArrayBuffer() != nil:
+			sab := arg.AsSharedArrayBuffer()
+			off, ln, err := arrayBufferRange(vmInst, len(sab.GetData()), argAt(args, 1), argAt(args, 2))
+			if err != nil {
+				return vm.Undefined, err
+			}
+			v := vm.NewTypedArray(vm.TypedArrayUint8, sab, off, ln)
+			if view := v.AsTypedArray(); view != nil {
+				view.SetPrototype(bufferProtoVal)
+			}
+			return v, nil
 		case arg.Type() == vm.TypeString:
-			enc := "utf8"
-			if len(args) > 1 && !args[1].IsUndefined() {
-				enc = args[1].ToString()
+			enc, err := bufferStringEncoding(vmInst, argAt(args, 1))
+			if err != nil {
+				return vm.Undefined, err
 			}
 			data, derr := decodeBufferString(arg.ToString(), enc)
 			if derr != nil {
@@ -425,31 +428,47 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 			}
 			return wrapBytes(data), nil
 		default:
-			if arg.IsObject() {
-				// Node's lib/buffer.js order: a valueOf() that yields a
-				// different string/object is converted instead.
-				if valueOf, err := vmInst.GetProperty(arg, "valueOf"); err == nil && valueOf.IsCallable() {
-					if prim, err := vmInst.Call(valueOf, arg, nil); err == nil && prim != arg &&
-						(prim.Type() == vm.TypeString || (prim.IsObject() && !prim.IsCallable())) {
-						return fromInput(append([]vm.Value{prim}, args[1:]...))
-					}
+			if !arg.IsObject() || arg.IsCallable() {
+				return vm.Undefined, errBufferFirstArgument(vmInst, arg)
+			}
+			// A valueOf() that yields a different string or object is
+			// converted instead.
+			if valueOf, err := vmInst.GetProperty(arg, "valueOf"); err == nil && valueOf.IsCallable() {
+				if prim, err := vmInst.Call(valueOf, arg, nil); err == nil && prim != arg &&
+					(prim.Type() == vm.TypeString || (prim.IsObject() && !prim.IsCallable())) {
+					return fromInput(append([]vm.Value{prim}, args[1:]...))
 				}
-				if lengthVal, err := vmInst.GetProperty(arg, "length"); err == nil && !lengthVal.IsUndefined() && !lengthVal.IsNumber() {
+			}
+			if lengthVal, err := vmInst.GetProperty(arg, "length"); err == nil && !lengthVal.IsUndefined() {
+				if !lengthVal.IsNumber() {
 					return wrapBytes(nil), nil
 				}
-				// Buffer.prototype.toJSON's {type: 'Buffer', data: [...]}.
-				if typ, err := vmInst.GetProperty(arg, "type"); err == nil && typ.Type() == vm.TypeString && typ.ToString() == "Buffer" {
-					if data, err := vmInst.GetProperty(arg, "data"); err == nil && data.Type() == vm.TypeArray {
-						if b, ok := bytesFromArrayLike(vmInst, data); ok {
-							return wrapBytes(b), nil
-						}
+				if data, ok := bytesFromArrayLike(vmInst, arg); ok {
+					return wrapBytes(data), nil
+				}
+			}
+			// An object around a buffer but with no length is empty.
+			if inner, err := vmInst.GetProperty(arg, "buffer"); err == nil && (inner.AsArrayBuffer() != nil || inner.AsSharedArrayBuffer() != nil) {
+				return wrapBytes(nil), nil
+			}
+			// Buffer.prototype.toJSON's {type: 'Buffer', data: [...]}.
+			if typ, err := vmInst.GetProperty(arg, "type"); err == nil && typ.Type() == vm.TypeString && typ.ToString() == "Buffer" {
+				if data, err := vmInst.GetProperty(arg, "data"); err == nil && data.Type() == vm.TypeArray {
+					if b, ok := bytesFromArrayLike(vmInst, data); ok {
+						return wrapBytes(b), nil
 					}
 				}
 			}
-			if data, ok := bytesFromArrayLike(vmInst, arg); ok {
-				return wrapBytes(data), nil
+			if convert, ok, err := vmInst.GetSymbolPropertyWithGetter(arg, vmInst.SymbolToPrimitive); err == nil && ok && convert.IsCallable() {
+				prim, err := vmInst.Call(convert, arg, []vm.Value{vm.NewString("string")})
+				if err != nil {
+					return vm.Undefined, err
+				}
+				if prim.Type() == vm.TypeString {
+					return fromInput(append([]vm.Value{prim}, args[1:]...))
+				}
 			}
-			return vm.Undefined, vmInst.NewTypeError("Buffer: unsupported argument type")
+			return vm.Undefined, errBufferFirstArgument(vmInst, arg)
 		}
 	}
 
@@ -467,10 +486,25 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 					"DeprecationWarning", "DEP0005")
 			}
 		}
+		// new Buffer(n) allocates; Buffer.from(n) is an error.
+		if first := argAt(args, 0); first.IsNumber() {
+			if argAt(args, 1).IsString() {
+				return vm.Undefined, errInvalidArgType(vmInst, "string", "of type string", first)
+			}
+			f := first.ToFloat()
+			if !(f >= 0 && f <= maxSafeInteger) {
+				return vm.Undefined, errOutOfRange(vmInst, "size", ">= 0 && <= 9007199254740991", first)
+			}
+			v, _ := allocBytes(int(f))
+			return v, nil
+		}
 		return fromInput(args)
 	})
 
 	fromFn := vm.NewNativeFunction(1, true, "from", func(args []vm.Value) (vm.Value, error) {
+		if v := argAt(args, 0); v.IsNumber() || len(args) == 0 {
+			return vm.Undefined, errBufferFirstArgument(vmInst, v)
+		}
 		return fromInput(args)
 	})
 
@@ -482,28 +516,26 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		if n < 0 {
 			n = 0
 		}
-		result, data := allocBytes(n)
-		if len(args) > 1 && !args[1].IsUndefined() {
-			fill := args[1]
-			switch {
-			case fill.Type() == vm.TypeString:
-				enc := "utf8"
-				if len(args) > 2 && !args[2].IsUndefined() {
-					enc = args[2].ToString()
-				}
-				if fb, err := decodeBufferString(fill.ToString(), enc); err == nil && len(fb) > 0 {
-					for i := range data {
-						data[i] = fb[i%len(fb)]
-					}
-				}
-			case fill.IsNumber():
-				// A zero fill is already there; writing it would touch every page.
-				if b := byte(int64(fill.ToFloat()) & 0xff); b != 0 {
-					for i := range data {
-						data[i] = b
-					}
-				}
-			}
+		result, _ := allocBytes(n)
+		fill := argAt(args, 1)
+		// A zero fill is already there; writing it would touch every page.
+		if fill.IsUndefined() || (fill.IsNumber() && fill.ToFloat() == 0) || n == 0 {
+			return result, nil
+		}
+		encoding := argAt(args, 2)
+		if fill.IsString() && !encoding.IsUndefined() && !encoding.IsString() {
+			return vm.Undefined, errInvalidArgType(vmInst, "encoding", "of type string", encoding)
+		}
+		method, err := vmInst.GetProperty(bufferProtoVal, "fill")
+		if err != nil {
+			return vm.Undefined, err
+		}
+		fillArgs := []vm.Value{fill}
+		if !encoding.IsUndefined() {
+			fillArgs = []vm.Value{fill, vm.NumberValue(0), vm.NumberValue(float64(n)), encoding}
+		}
+		if _, err := vmInst.Call(method, result, fillArgs); err != nil {
+			return vm.Undefined, err
 		}
 		return result, nil
 	})
@@ -553,21 +585,17 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		if ab := args[0].AsArrayBuffer(); ab != nil {
 			return vm.NumberValue(float64(len(ab.GetData()))), nil
 		}
+		if sab := args[0].AsSharedArrayBuffer(); sab != nil {
+			return vm.NumberValue(float64(len(sab.GetData()))), nil
+		}
+		if dv := args[0].AsDataView(); dv != nil {
+			return vm.NumberValue(float64(dv.GetByteLength())), nil
+		}
 		enc := "utf8"
-		if len(args) > 1 && !args[1].IsUndefined() {
+		if len(args) > 1 && args[1].IsString() {
 			enc = args[1].ToString()
 		}
-		if normalizeBufferEncoding(enc) == "utf8" {
-			// Go strings from ToString() are UTF-8 natively, so their
-			// own byte length already matches Node's default encoding
-			// without needing to actually re-encode.
-			return vm.NumberValue(float64(len(args[0].ToString()))), nil
-		}
-		data, err := decodeBufferString(args[0].ToString(), enc)
-		if err != nil {
-			return vm.NumberValue(0), nil
-		}
-		return vm.NumberValue(float64(len(data))), nil
+		return vm.NumberValue(float64(bufferStringByteLength(args[0].ToString(), enc))), nil
 	})
 
 	concatFn := vm.NewNativeFunction(1, true, "concat", func(args []vm.Value) (vm.Value, error) {
@@ -586,11 +614,13 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 			if err != nil {
 				continue
 			}
-			if ta := elVal.AsTypedArray(); ta != nil {
-				out = append(out, typedArrayBytes(ta)...)
+			ta := elVal.AsTypedArray()
+			if ta == nil {
+				return vm.Undefined, errInvalidArgType(vmInst, "list["+itoa(i)+"]", "an instance of Buffer or Uint8Array", elVal)
 			}
+			out = append(out, typedArrayBytes(ta)...)
 		}
-		if len(args) > 1 && args[1].IsNumber() {
+		if n > 0 && len(args) > 1 && args[1].IsNumber() {
 			total := int(args[1].ToFloat())
 			if total < 0 {
 				total = 0
@@ -684,7 +714,15 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		}))
 	}
 	wrapInheritedTypedArrayMethod("subarray")
-	wrapInheritedTypedArrayMethod("slice")
+	// Unlike a TypedArray's, a Buffer's slice() is a view, not a copy.
+	bufferProto.SetOwnNonEnumerable("slice", vm.NewNativeFunction(2, true, "slice", func(args []vm.Value) (vm.Value, error) {
+		thisVal := vmInst.GetThis()
+		subarray, err := vmInst.GetProperty(thisVal, "subarray")
+		if err != nil {
+			return vm.Undefined, err
+		}
+		return vmInst.Call(subarray, thisVal, args)
+	}))
 
 	// toString(encoding?, start?, end?) - the one real behavioral
 	// addition Buffer makes over inherited %TypedArray%.prototype: a
@@ -696,25 +734,26 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 		thisVal := vmInst.GetThis()
 		ta := thisVal.AsTypedArray()
 		if ta == nil {
-			return vm.NewString(""), nil
+			return vm.Undefined, vmInst.NewTypeError("argument must be a buffer")
 		}
 		// Read-only, so alias the buffer instead of copying all of it just
 		// to decode a slice (a 4GB Buffer's toString(start, end) used to
 		// take another 4GB).
 		data := typedArrayLiveBytes(ta)
-		start, end := 0, len(data)
-		enc := "utf8"
-		if len(args) > 0 && !args[0].IsUndefined() {
-			enc = args[0].ToString()
+		enc, start, end, err := bufferToStringRange(vmInst, len(data), args)
+		if err != nil {
+			return vm.Undefined, err
 		}
-		if len(args) > 1 && args[1].IsNumber() {
-			start = clampInt(int(args[1].ToFloat()), 0, len(data))
-		}
-		if len(args) > 2 && args[2].IsNumber() {
-			end = clampInt(int(args[2].ToFloat()), start, len(data))
+		if start >= end {
+			return vm.NewString(""), nil
 		}
 		return vm.NewString(encodeBufferBytes(data[start:end], enc)), nil
 	}))
+
+	// toLocaleString is the same function as toString.
+	if toString, ok := bufferProto.GetOwn("toString"); ok {
+		bufferProto.SetOwnNonEnumerable("toLocaleString", toString)
+	}
 
 	// toJSON() was missing entirely - found the hard way while
 	// re-probing real undici's fetch() end to end (round 80,
@@ -746,46 +785,24 @@ func buildBufferConstructor(vmInst *vm.VM) vm.Value {
 	bufferProto.SetOwnNonEnumerable("write", vm.NewNativeFunction(1, true, "write", func(args []vm.Value) (vm.Value, error) {
 		thisVal := vmInst.GetThis()
 		ta := thisVal.AsTypedArray()
-		if ta == nil || len(args) == 0 {
-			return vm.NumberValue(0), nil
+		if ta == nil {
+			return vm.Undefined, vmInst.NewTypeError("argument must be a buffer")
 		}
-		str := args[0].ToString()
-		offset, enc := 0, "utf8"
-		switch {
-		case len(args) == 2 && args[1].Type() == vm.TypeString:
-			enc = args[1].ToString()
-		case len(args) == 2 && args[1].IsNumber():
-			offset = int(args[1].ToFloat())
-		case len(args) >= 3:
-			if args[1].IsNumber() {
-				offset = int(args[1].ToFloat())
-			}
-			if args[2].Type() == vm.TypeString {
-				enc = args[2].ToString()
-			} else if len(args) >= 4 && args[3].Type() == vm.TypeString {
-				enc = args[3].ToString()
-			}
+		if str := argAt(args, 0); !str.IsString() {
+			return vm.Undefined, errInvalidArgType(vmInst, "string", "of type string", str)
 		}
-		data, derr := decodeBufferString(str, enc)
+		dst := typedArrayLiveBytes(ta)
+		enc, off, length, err := bufferWriteRange(vmInst, len(dst), args)
+		if err != nil {
+			return vm.Undefined, err
+		}
+		data, derr := decodeBufferString(args[0].ToString(), enc)
 		if derr != nil {
 			return vm.NumberValue(0), nil
 		}
-		buf := ta.GetBuffer()
-		if buf == nil || buf.IsDetached() {
-			return vm.NumberValue(0), nil
-		}
-		dst := buf.GetData()
-		byteStart := ta.GetByteOffset() + offset
-		byteEnd := ta.GetByteOffset() + ta.GetByteLength()
-		n := len(data)
-		if byteStart+n > byteEnd {
-			n = byteEnd - byteStart
-		}
-		if n < 0 {
-			n = 0
-		}
+		n := wholeCharacters(data, length, enc)
 		if n > 0 {
-			copy(dst[byteStart:byteStart+n], data[:n])
+			copy(dst[off:off+n], data[:n])
 		}
 		return vm.NumberValue(float64(n)), nil
 	}))

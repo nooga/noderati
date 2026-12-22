@@ -369,7 +369,7 @@ async function cpAsync(src, dest, options) {
 export function cp(src, dest, options, cb) {
   if (typeof options === "function") { cb = options; options = undefined; }
   maybeCallback(cb);
-  cpAsync(src, dest, options).then(() => cb(null), (err) => cb(err));
+  cpAsync(src, dest, options).then(() => cb(null, undefined), (err) => cb(err));
 }
 
 // ---------- mkdtempDisposable / openAsBlob ----------

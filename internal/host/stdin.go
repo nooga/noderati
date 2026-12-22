@@ -62,7 +62,8 @@ func (s *stdinSource) start() {
 		return
 	}
 	r := &stdinReader{done: make(chan struct{})}
-	wait, cancel, release := stdinWaiter()
+	fd := int(os.Stdin.Fd()) // fd 0, unless an embedder replaced os.Stdin
+	wait, cancel, release := stdinWaiter(fd)
 	r.cancel = cancel
 	s.reader = r
 	s.hold()
@@ -70,7 +71,7 @@ func (s *stdinSource) start() {
 	go func() {
 		defer release()
 		buf := make([]byte, stdinChunkSize)
-		n, err := readStdin(wait, buf)
+		n, err := readStdin(fd, wait, buf)
 		if errors.Is(err, errStdinCancelled) {
 			r.cancelled = true
 			close(r.done)

@@ -1,7 +1,9 @@
 package host
 
 import (
+	"math"
 	"strings"
+	"sync"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -27,9 +29,19 @@ func installBufferExtras(p *driver.Paserati) {
 	setNativeExport(p, "buffer", "kMaxLength", vm.NumberValue(maxLength))
 	setNativeExport(p, "buffer", "kStringMaxLength", vm.NumberValue(maxStringLength))
 	setNativeExport(p, "buffer", "INSPECT_MAX_BYTES", vm.NumberValue(50))
+	installInspectMaxBytes(p)
 
 	inputBytes := func(args []vm.Value) ([]byte, error) {
 		v := argAt(args, 0)
+		var backing *vm.ArrayBufferObject
+		if ta := v.AsTypedArray(); ta != nil {
+			backing = ta.GetBuffer()
+		} else {
+			backing = v.AsArrayBuffer()
+		}
+		if backing != nil && backing.IsDetached() {
+			return nil, nodeCodedError(vmInst, "Error", "ERR_INVALID_STATE", "Invalid state: Cannot validate on a detached buffer")
+		}
 		switch v.Type() {
 		case vm.TypeTypedArray:
 			return typedArrayLiveBytes(v.AsTypedArray()), nil
@@ -82,6 +94,49 @@ func installBufferExtras(p *driver.Paserati) {
 		}
 		return wrapBuffer(vmInst, encodeRunes(decodeRunes(data, from), to)), nil
 	}))
+}
+
+var inspectLimits sync.Map // *vm.VM -> float64, when assigned
+
+func inspectMaxBytes(vmInst *vm.VM) int {
+	v, ok := inspectLimits.Load(vmInst)
+	if !ok {
+		return 50
+	}
+	return int(math.Min(v.(float64), maxSafeInteger))
+}
+
+// installInspectMaxBytes makes require('buffer').INSPECT_MAX_BYTES an
+// accessor that checks what is assigned to it.
+func installInspectMaxBytes(p *driver.Paserati) {
+	vmInst := p.GetVM()
+	rec, err := p.LoadModule("buffer", ".")
+	if err != nil {
+		return
+	}
+	def, ok := rec.GetExportValues()["default"]
+	if !ok || def.AsPlainObject() == nil {
+		return
+	}
+	get := vm.NewNativeFunction(0, false, "INSPECT_MAX_BYTES", func(_ []vm.Value) (vm.Value, error) {
+		if v, ok := inspectLimits.Load(vmInst); ok {
+			return vm.NumberValue(v.(float64)), nil
+		}
+		return vm.NumberValue(50), nil
+	})
+	set := vm.NewNativeFunction(1, false, "INSPECT_MAX_BYTES", func(args []vm.Value) (vm.Value, error) {
+		v := argAt(args, 0)
+		if !v.IsNumber() {
+			return vm.Undefined, errInvalidArgType(vmInst, "INSPECT_MAX_BYTES", "of type number", v)
+		}
+		if f := v.ToFloat(); !(f >= 0) {
+			return vm.Undefined, errOutOfRange(vmInst, "INSPECT_MAX_BYTES", ">= 0", v)
+		}
+		inspectLimits.Store(vmInst, v.ToFloat())
+		return vm.Undefined, nil
+	})
+	yes := true
+	def.AsPlainObject().DefineAccessorProperty("INSPECT_MAX_BYTES", get, true, set, true, &yes, &yes)
 }
 
 // transcodeEncoding normalizes the encodings ICU transcode supports.

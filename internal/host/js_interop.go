@@ -80,9 +80,6 @@ func receivedSuffix(vmInst *vm.VM, v vm.Value) string {
 		if n, err := vmInst.GetProperty(v, "name"); err == nil && n.IsString() {
 			name = n.ToString()
 		}
-		if name == "" {
-			return " Received function <anonymous>"
-		}
 		return " Received function " + name
 	case v.IsString():
 		// determineSpecificType: longer than 28 UTF-16 units is cut to
@@ -116,6 +113,9 @@ func receivedSuffix(vmInst *vm.VM, v vm.Value) string {
 		if n, err := vmInst.GetProperty(ctor, "name"); err == nil && n.IsString() && n.ToString() != "" {
 			return " Received an instance of " + n.ToString()
 		}
+	}
+	if obj := v.AsPlainObject(); obj != nil && obj.GetPrototype().Type() == vm.TypeNull {
+		return " Received [Object: null prototype] {}"
 	}
 	return " Received an instance of Object"
 }
