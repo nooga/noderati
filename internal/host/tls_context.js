@@ -79,6 +79,10 @@ class NativeContext {
   setCipherSuites(list) { tb.contextSetCipherSuites(this, list); }
   setECDHCurve(list) { tb.contextSetCurves(this, list); }
   setDHParam(param) { return param === true ? undefined : tb.contextCheckDHParam(this, bytes(param)); }
+  setSessionIdContext(id) { tb.contextSetSessionIdContext(this, id); }
+  setSessionTimeout(seconds) { tb.contextSetSessionTimeout(this, seconds); }
+  getTicketKeys() { return tb.contextGetTicketKeys(this); }
+  setTicketKeys(keys) { tb.contextSetTicketKeys(this, bytes(keys)); }
   getMinProto() { return tb.contextVersions(this)[0]; }
   getMaxProto() { return tb.contextVersions(this)[1]; }
   setMinProto(v) { tb.contextSetVersions(this, v, this.getMaxProto()); }
@@ -179,7 +183,10 @@ function configure(context, options, name) {
       context.addCRL(v);
     });
   }
-  if (sessionIdContext != null) validateString(sessionIdContext, `${name}.sessionIdContext`);
+  if (sessionIdContext != null) {
+    validateString(sessionIdContext, `${name}.sessionIdContext`);
+    context.setSessionIdContext(sessionIdContext);
+  }
   if (typeof clientCertEngine === "string") throw new ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED();
   if (clientCertEngine != null) {
     throw new ERR_INVALID_ARG_TYPE(`${name}.clientCertEngine`, ["string", "null", "undefined"], clientCertEngine);
@@ -189,8 +196,12 @@ function configure(context, options, name) {
     if (ticketKeys.byteLength !== 48) {
       throw new ERR_INVALID_ARG_VALUE(`${name}.ticketKeys`, ticketKeys.byteLength, "must be exactly 48 bytes");
     }
+    context.setTicketKeys(ticketKeys);
   }
-  if (sessionTimeout != null) validateInt32(sessionTimeout, `${name}.sessionTimeout`, 0);
+  if (sessionTimeout != null) {
+    validateInt32(sessionTimeout, `${name}.sessionTimeout`, 0);
+    context.setSessionTimeout(sessionTimeout);
+  }
 }
 
 export function SecureContext(secureProtocol, secureOptions, minVersion, maxVersion) {

@@ -1,0 +1,67 @@
+TLSv1.2 first: client false true good | server false false null undefined
+TLSv1.2 session is a Buffer true, ticket true, in the session true, at once true
+TLSv1.2 resumed: client true true undefined | server true false null undefined
+TLSv1.2 new sessions 0, getSession the same true
+TLSv1.2 resumed again: client true true undefined | server true false null undefined
+TLSv1.2 session as a string: Session must be a buffer
+TLSv1.2 no name: client true true undefined | server true false null undefined
+TLSv1.2 garbage: client false true good | server false false null undefined
+TLSv1.2 cut short: client false true good | server false false null undefined
+TLSv1.2 in the other version: client false true good | server false false null undefined
+TLSv1.2 other server, same keys: client true true undefined | server true false null undefined
+TLSv1.2 other sessionIdContext: client false true good | server false false null undefined
+TLSv1.2 other keys: client false true good | server false false null undefined
+TLSv1.2 setTicketKeys: client true true undefined | server true false null undefined
+TLSv1.2 getTicketKeys true
+TLSv1.2 SSL_OP_NO_TICKET: client false true good | server false false null undefined
+TLSv1.2 untrusted, let be: client false false good | server false false null undefined
+TLSv1.2 then not let be: client UNABLE_TO_VERIFY_LEAF_SIGNATURE | server ECONNRESET
+TLSv1.2 expired, let be: client false false expired | server false false null undefined
+TLSv1.2 then not let be: CERT_HAS_EXPIRED
+TLSv1.2 good client: client false true good | server false true null client
+TLSv1.2 good client, resumed: client true true undefined | server true true null client
+TLSv1.2 good client, strict server: true true null client
+TLSv1.2 client of another CA: client false true good | server false false UNABLE_TO_VERIFY_LEAF_SIGNATURE other
+TLSv1.2 client of another CA, resumed: client true true undefined | server true false UNABLE_TO_VERIFY_LEAF_SIGNATURE other
+TLSv1.2 client of another CA, strict server: refused
+TLSv1.2 self-signed client: client false true good | server false false INVALID_PURPOSE self
+TLSv1.2 self-signed client, resumed: client true true undefined | server true false INVALID_PURPOSE self
+TLSv1.2 self-signed client, strict server: refused
+TLSv1.2 no certificate: client false true good | server false false UNABLE_TO_GET_ISSUER_CERT undefined
+TLSv1.2 no certificate, resumed: client true true undefined | server true false UNABLE_TO_GET_ISSUER_CERT undefined
+TLSv1.2 no certificate, strict server: refused
+TLSv1.2 strict server of another CA, no session: server ECONNRESET
+TLSv1.2 session of an accepted client: client false true good | server false true null client
+TLSv1.2 timed out: client false true good | server false false null undefined
+TLSv1.3 first: client false true good | server false false null undefined
+TLSv1.3 session is a Buffer true, ticket true, in the session true, at once false
+TLSv1.3 resumed: client true true undefined | server true false null undefined
+TLSv1.3 new sessions 0, getSession the same true
+TLSv1.3 resumed again: client true true undefined | server true false null undefined
+TLSv1.3 session as a string: Session must be a buffer
+TLSv1.3 no name: client true true undefined | server true false null undefined
+TLSv1.3 garbage: client false true good | server false false null undefined
+TLSv1.3 cut short: client false true good | server false false null undefined
+TLSv1.3 session from before the ticket: client false true good | server false false null undefined
+TLSv1.3 in the other version: client false true good | server false false null undefined
+TLSv1.3 other server, same keys: client true true undefined | server true false null undefined
+TLSv1.3 other sessionIdContext: client false true good | server false false null undefined
+TLSv1.3 other keys: client false true good | server false false null undefined
+TLSv1.3 setTicketKeys: client true true undefined | server true false null undefined
+TLSv1.3 getTicketKeys true
+TLSv1.3 untrusted, let be: client false false good | server false false null undefined
+TLSv1.3 then not let be: client UNABLE_TO_VERIFY_LEAF_SIGNATURE | server ECONNRESET
+TLSv1.3 expired, let be: client false false expired | server false false null undefined
+TLSv1.3 then not let be: CERT_HAS_EXPIRED
+TLSv1.3 good client: client false true good | server false true null client
+TLSv1.3 good client, resumed: client true true undefined | server true true null client
+TLSv1.3 good client, strict server: true true null client
+TLSv1.3 client of another CA: client false true good | server false false UNABLE_TO_VERIFY_LEAF_SIGNATURE other
+TLSv1.3 client of another CA, resumed: client true true undefined | server true false UNABLE_TO_VERIFY_LEAF_SIGNATURE other
+TLSv1.3 client of another CA, strict server: refused
+TLSv1.3 self-signed client: client false true good | server false false INVALID_PURPOSE self
+TLSv1.3 self-signed client, resumed: client true true undefined | server true false INVALID_PURPOSE self
+TLSv1.3 self-signed client, strict server: refused
+TLSv1.3 strict server of another CA, no session: server ECONNRESET
+TLSv1.3 session of an accepted client: client false true good | server false true null client
+TLSv1.3 timed out: client false true good | server false false null undefined

@@ -213,6 +213,8 @@ function checkServerIdentity(hostname, cert) {
 const kConnectOptions = Symbol("connect-options");
 const kErrorEmitted = Symbol("error-emitted");
 const kHandshakeTimeout = Symbol("handshake-timeout");
+const kPendingSession = Symbol("pending-session");
+const kSessionReady = Symbol("session-ready");
 const kSNICallback = Symbol("snicallback");
 const kStarted = Symbol("started");
 const kVerified = Symbol("verified");
@@ -275,6 +277,13 @@ function wrapStream(stream, onerror) {
 
 // Handle callbacks: this is the TLS handle.
 function onhandshakedone() { this[kOwner]._finishInit(); }
+
+// A ticket came. In TLS 1.2 that is before the handshake is over.
+function onnewsession(session) {
+  const owner = this[kOwner];
+  if (owner[kSessionReady]) owner.emit("session", session);
+  else owner[kPendingSession] = session;
+}
 
 function onhandshaketimeout() { this[kOwner]._handleTimeout(); }
 
@@ -348,6 +357,7 @@ class TLSSocket extends net.Socket {
     handle.onerror = onerror;
     handle.onclienthello = onclienthello;
     handle.onverify = onverify;
+    handle.onnewsession = onnewsession;
     handle.onhandshaketimeout = onhandshaketimeout;
     handle._stop = handle.close;
     Object.defineProperty(handle, "writeQueueSize", { get() { return this.queuedBytes(); }, configurable: true, enumerable: true });
@@ -400,7 +410,8 @@ class TLSSocket extends net.Socket {
     if (options.ALPNProtocols && !Buffer.isBuffer(options.ALPNProtocols)) throw new TypeError("Must give a Buffer as first argument");
     // Without pre-shared keys in crypto/tls the callback is never called.
     if (options.pskCallback) validateFunction(options.pskCallback, "pskCallback");
-    if (options.session) this.setSession(options.session);
+    if (options.session) setSession(handle, options.session);
+    if (!options.isServer) this.on("newListener", onNewListener);
     if (options.handshakeTimeout > 0) handle.setHandshakeTimeout(options.handshakeTimeout);
 
     handle._parentWrap = socket;
@@ -559,8 +570,7 @@ class TLSSocket extends net.Socket {
     this._servername = name;
   }
   setSession(session) {
-    if (typeof session === "string") session = Buffer.from(session, "latin1");
-    if (!ArrayBuffer.isView(session)) throw makeErr(TypeError, "ERR_INVALID_ARG_TYPE", "Session must be a buffer");
+    setSession(this._handle, typeof session === "string" ? Buffer.from(session, "latin1") : session);
   }
   getPeerCertificate(detailed) {
     if (this._handle) return this._handle.getPeerCertificate(!!detailed) || {};
@@ -581,8 +591,8 @@ class TLSSocket extends net.Socket {
   getX509Certificate() { return undefined; }
   getProtocol() { return this._handle ? this._handle.getProtocol() : null; }
   getCipher() { return this._handle ? this._handle.getCipher() : null; }
-  getSession() { return this._handle ? undefined : null; }
-  getTLSTicket() { return this._handle ? undefined : null; }
+  getSession() { return this._handle ? this._handle.getSession() : null; }
+  getTLSTicket() { return this._handle ? this._handle.getTLSTicket() : null; }
   isSessionReused() { return this._handle ? this._handle.isSessionReused() : null; }
   getFinished() { return this._handle ? undefined : null; }
   getPeerFinished() { return this._handle ? undefined : null; }
@@ -622,6 +632,17 @@ function initRead(tlsSocket, socket) {
   if (!tlsSocket._handle) return;
   if (socket && (tlsSocket._tlsOptions.isServer || tlsSocket[kConnectOptions])) tlsSocket._start();
   tlsSocket.read(0);
+}
+
+function setSession(handle, session) {
+  if (!ArrayBuffer.isView(session)) throw makeErr(TypeError, "ERR_INVALID_ARG_TYPE", "Session must be a buffer");
+  handle?.setSession(session);
+}
+
+function onNewListener(event) {
+  if (event !== "session" || !this._handle) return;
+  this._handle.enableSessionCallbacks();
+  this.removeListener("newListener", onNewListener);
 }
 
 function connectHost(options) {
@@ -672,6 +693,10 @@ function onConnectSecure() {
   }
   this.secureConnecting = false;
   this.emit("secureConnect");
+  this[kSessionReady] = true;
+  const session = this[kPendingSession];
+  this[kPendingSession] = null;
+  if (session) this.emit("session", session);
   this.removeListener("end", onConnectEnd);
 }
 
@@ -853,11 +878,11 @@ class Server extends net.Server {
     const secureContext = context instanceof SecureContext ? context : createSecureContext(context);
     this._contexts.push([re, secureContext.context]);
   }
-  getTicketKeys() { return this._ticketKeys ??= Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(48))); }
+  getTicketKeys() { return this._sharedCreds.context.getTicketKeys(); }
   setTicketKeys(keys) {
     validateBuffer(keys);
     if (keys.byteLength !== 48) throw new ERR_INTERNAL_ASSERTION("Session ticket keys must be a 48-byte buffer");
-    this._ticketKeys = Buffer.from(Buffer.from(keys.buffer, keys.byteOffset, 48));
+    this._sharedCreds.context.setTicketKeys(keys);
   }
   [Symbol.for("nodejs.rejection")](err, event, sock) {
     if (event === "secureConnection") {

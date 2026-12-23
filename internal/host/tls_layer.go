@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -42,7 +43,12 @@ type tlsLayer struct {
 	verifyCode string
 	verifyMsg  string
 	servername string
-	deadline   *time.Timer // for the handshake
+	session    []byte                  // what getSession() returned last, or was given
+	offer      *tls.ClientSessionState // the session to resume
+	fresh      *tls.ClientSessionState // the newest ticket, if not yet in session
+	deadline   *time.Timer             // for the handshake
+
+	wantSessions bool // JS listens for new sessions (VM thread only)
 }
 
 // setHandshakeTimeout calls onhandshaketimeout after d, or never if d is 0.
@@ -90,6 +96,8 @@ type tlsTransport struct {
 	net.Conn
 	holding bool
 	held    []byte
+	late    []byte // goes out when the handshake is over, or before what follows it
+	ticket  bool   // the last record of held is a TLS 1.3 session ticket
 	prefix  []byte
 	readErr error // follows prefix
 	muted   atomic.Bool
@@ -99,17 +107,45 @@ type tlsTransport struct {
 // release sends what was held back; from now on nothing is.
 func (t *tlsTransport) release() error {
 	t.holding = false
+	if len(t.held) == 0 {
+		t.held, t.late = t.late, nil
+	}
 	return t.flush()
 }
 
 func (t *tlsTransport) flush() error {
 	b := t.held
 	t.held = nil
+	if len(b) > 0 && len(t.late) > 0 {
+		b, t.late = append(t.late, b...), nil
+	}
+	if t.ticket && t.holding {
+		// crypto/tls sends it with its Finished. OpenSSL waits for the
+		// client's, so there the client gets its session after the server
+		// has accepted it.
+		n := lastRecord(b)
+		b, t.late = b[:n], bytes.Clone(b[n:])
+	}
+	t.ticket = false
 	if len(b) == 0 {
 		return nil
 	}
 	_, err := t.Conn.Write(b)
 	return err
+}
+
+// lastRecord returns where the last TLS record of b starts.
+func lastRecord(b []byte) int {
+	for start := 0; ; {
+		if len(b)-start < 5 {
+			return len(b)
+		}
+		next := start + 5 + int(b[start+3])<<8 + int(b[start+4])
+		if next >= len(b) {
+			return start
+		}
+		start = next
+	}
 }
 
 func (t *tlsTransport) Read(p []byte) (int, error) {
@@ -355,7 +391,7 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 			// In TLS 1.2 the server's Finished comes last, and would tell
 			// the client that it was accepted.
 			transport.muted.Store(true)
-			transport.held = nil
+			transport.held, transport.late = nil, nil
 			return errServerRefused
 		}
 		return nil
@@ -406,6 +442,7 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 			c.GetConfigForClient = nil
 		}
 		c.CipherSuites = suites
+		l.ctx.tickets(c, func() { transport.ticket = true })
 		return c, nil
 	}
 }
@@ -413,12 +450,18 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 func (h *netHandle) clientHooks(s *tlsStart, transport *tlsTransport) {
 	l := h.tls
 	conf := s.conf
+	gate := &clientGate{h: h, s: s, transport: transport}
+	conf.ClientSessionCache = sessionKeeper{h}
 	conf.VerifyConnection = func(cs tls.ConnectionState) error {
 		l.record(cs, true)
+		if cs.DidResume && cs.Version < tls.VersionTLS13 && s.rejectUnauth {
+			// Here the client's Finished is the last.
+			return gate.pass()
+		}
 		return nil
 	}
 	if s.rejectUnauth {
-		conf.KeyLogWriter = &clientGate{h: h, s: s, transport: transport}
+		conf.KeyLogWriter = gate
 	}
 }
 
@@ -439,6 +482,14 @@ func (g *clientGate) Write(line []byte) (int, error) {
 	if len(line) < len(label) || string(line[:len(label)]) != label {
 		return len(line), nil
 	}
+	if err := g.pass(); err != nil {
+		return 0, err
+	}
+	return len(line), nil
+}
+
+// pass returns nil if the client accepts the server.
+func (g *clientGate) pass() error {
 	l := g.h.tls
 	l.mu.Lock()
 	refuse := l.verifyCode != ""
@@ -449,16 +500,16 @@ func (g *clientGate) Write(line []byte) (int, error) {
 		refuse = leaf.VerifyHostname(g.s.checkHost) != nil && !legacyCNMatch(leaf, g.s.checkHost)
 	}
 	if !refuse && !g.s.gate {
-		return len(line), nil
+		return nil
 	}
 	// JS finds the error, and gives it to the user.
 	refused, ok := g.h.askJS("onverify", func(v vm.Value) any { return v.IsTruthy() })
 	if ok && refused == false {
-		return len(line), nil
+		return nil
 	}
 	g.transport.muted.Store(true)
 	g.transport.held = nil
-	return 0, errClientRefused
+	return errClientRefused
 }
 
 // askJS calls handle[name](...args, done) on the VM thread from the handshake
@@ -515,7 +566,7 @@ func (h *netHandle) tlsConfig(o *vm.PlainObject) *tlsStart {
 		l.ctx = secureCtxFromValue(v)
 	}
 	if l.ctx == nil {
-		l.ctx = &secureCtx{store: newCertStore(nil), secLevel: defaultSecLevel}
+		l.ctx = &secureCtx{store: newCertStore(nil), secLevel: defaultSecLevel, sessionTimeout: opensslSessionTimeout}
 	}
 	s := &tlsStart{
 		conf:         &tls.Config{},
@@ -647,6 +698,28 @@ func installTLSHandleMethods(h *netHandle) {
 	fn("isSessionReused", 0, func(_ []vm.Value) (vm.Value, error) {
 		cs := l.current()
 		return vm.BooleanValue(cs != nil && cs.DidResume), nil
+	})
+	fn("setSession", 1, func(args []vm.Value) (vm.Value, error) {
+		if !l.isServer {
+			l.setSession(valueToBytes(vmInst, argAt(args, 0)))
+		}
+		return vm.Undefined, nil
+	})
+	fn("enableSessionCallbacks", 0, func(_ []vm.Value) (vm.Value, error) {
+		l.wantSessions = true
+		return vm.Undefined, nil
+	})
+	fn("getSession", 0, func(_ []vm.Value) (vm.Value, error) {
+		if b := l.getSession(); b != nil {
+			return wrapBuffer(vmInst, b), nil
+		}
+		return vm.Undefined, nil
+	})
+	fn("getTLSTicket", 0, func(_ []vm.Value) (vm.Value, error) {
+		if ticket, _, ok := sessionTicket(l.getSession()); ok {
+			return wrapBuffer(vmInst, ticket), nil
+		}
+		return vm.Undefined, nil
 	})
 	fn("getPeerCertificate", 1, func(args []vm.Value) (vm.Value, error) {
 		cs := l.current()

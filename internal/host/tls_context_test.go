@@ -174,3 +174,50 @@ func TestTLSVersionsMatchNode(t *testing.T) {
 	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
 	compareWithNodeOutput(t, "testdata/tlsversions")
 }
+
+// TestTLSSessionsMatchNode: what is resumed, and that nobody gets in with a
+// session who would be refused without one.
+func TestTLSSessionsMatchNode(t *testing.T) {
+	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
+	compareWithNodeOutput(t, "testdata/tlssession")
+}
+
+// TestTLSSessionWithoutCertificate: a client that had no certificate when its
+// TLS 1.3 session was made is not authorized by resuming it, nor let in by a
+// server that wants one. (In Node v26.3.0 it is both, if the two servers share
+// their ticket keys and sessionIdContext.)
+func TestTLSSessionWithoutCertificate(t *testing.T) {
+	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
+	got := runScriptString(t, `
+import tls from "node:tls";
+import fs from "node:fs";
+const f = (n) => fs.readFileSync(process.env.TLS_TEST_DIR + "/" + n);
+const out = [];
+const listen = (rejectUnauthorized) => new Promise((resolve) => {
+  const s = tls.createServer({ key: f("good-key.pem"), cert: f("good-cert.pem"), ca: f("ca-cert.pem"), requestCert: true,
+    rejectUnauthorized, ticketKeys: Buffer.alloc(48, 1), sessionIdContext: "x" }, (c) => {
+    out.push("let in " + c.isSessionReused() + " " + c.authorized);
+    c.end("x");
+  });
+  s.on("tlsClientError", (e) => out.push(e.code));
+  s.listen(0, "127.0.0.1", () => resolve(s));
+});
+const connect = (s, session) => new Promise((resolve) => {
+  const c = tls.connect({ port: s.address().port, host: "127.0.0.1", servername: "localhost", ca: f("ca-cert.pem"), session });
+  c.on("session", (x) => { session = x; });
+  c.on("error", () => {});
+  c.resume();
+  c.on("close", () => resolve(session));
+});
+const asks = await listen(false), strict = await listen(true);
+const session = await connect(asks);
+await connect(asks, session);
+await connect(strict, session);
+asks.close();
+strict.close();
+out.join("; ");
+`)
+	if want := "let in false false; let in true false; ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

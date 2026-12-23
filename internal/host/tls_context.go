@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"crypto"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -45,6 +46,10 @@ type secureCtx struct {
 	suites13 []uint16        // nil = no choice made
 	curves   []tls.CurveID   // nil = crypto/tls's
 	slots    []*identitySlot // in the order they were first filled
+
+	ticketKeys       [48]byte
+	sessionIDContext string
+	sessionTimeout   time.Duration
 
 	cas   []*x509.Certificate // the context's own authorities
 	store *certStore          // those, and the default ones if they hold too
@@ -570,13 +575,18 @@ func (c *secureCtx) identify(conf *tls.Config) {
 func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject, roots *defaultRoots) {
 	b.SetOwn("newSecureContext", vm.NewNativeFunction(2, false, "newSecureContext", func(args []vm.Value) (vm.Value, error) {
 		o := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-		o.SetInternalSlots(&secureCtx{
-			vmInst:     vmInst,
-			minVersion: uint16(argAt(args, 0).ToFloat()),
-			maxVersion: uint16(argAt(args, 1).ToFloat()),
-			secLevel:   defaultSecLevel,
-			store:      newCertStore(nil),
-		})
+		c := &secureCtx{
+			vmInst:         vmInst,
+			minVersion:     uint16(argAt(args, 0).ToFloat()),
+			maxVersion:     uint16(argAt(args, 1).ToFloat()),
+			secLevel:       defaultSecLevel,
+			store:          newCertStore(nil),
+			sessionTimeout: opensslSessionTimeout,
+		}
+		if _, err := rand.Read(c.ticketKeys[:]); err != nil {
+			return vm.Undefined, err
+		}
+		o.SetInternalSlots(c)
 		return vm.NewValueFromPlainObject(o), nil
 	}))
 	// Each of the others takes the context first.
@@ -634,6 +644,29 @@ func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject, roots *defaul
 		c.minVersion, c.maxVersion = uint16(argAt(args, 0).ToFloat()), uint16(argAt(args, 1).ToFloat())
 		c.mu.Unlock()
 		return nil
+	})
+	set("contextSetSessionIdContext", func(c *secureCtx, args []vm.Value) error {
+		c.mu.Lock()
+		c.sessionIDContext = argAt(args, 0).ToString()
+		c.mu.Unlock()
+		return nil
+	})
+	set("contextSetSessionTimeout", func(c *secureCtx, args []vm.Value) error {
+		c.mu.Lock()
+		c.sessionTimeout = time.Duration(argAt(args, 0).ToFloat()) * time.Second
+		c.mu.Unlock()
+		return nil
+	})
+	set("contextSetTicketKeys", func(c *secureCtx, args []vm.Value) error {
+		c.mu.Lock()
+		copy(c.ticketKeys[:], bytesOf(args, 0))
+		c.mu.Unlock()
+		return nil
+	})
+	fn("contextGetTicketKeys", func(c *secureCtx, _ []vm.Value) (vm.Value, error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return wrapBuffer(vmInst, c.ticketKeys[:]), nil
 	})
 	fn("contextVersions", func(c *secureCtx, _ []vm.Value) (vm.Value, error) {
 		c.mu.Lock()
