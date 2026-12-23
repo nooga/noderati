@@ -41,6 +41,9 @@ func TestThreadsAndProcessesMatchNode(t *testing.T) {
 		{script: "handles.js", arg: "advanced", anyOrder: true},
 		{script: "cluster.js", arg: "rr"},
 		{script: "cluster.js", arg: "none"},
+		{script: "tls.js", arg: "rr"},
+		{script: "tls.js", arg: "none"},
+		{script: "tls.js", arg: "sockets"},
 	} {
 		name := strings.TrimSuffix(c.script, filepath.Ext(c.script))
 		args := []string{"--expose-gc", filepath.Join("testdata", "threads", c.script)}
