@@ -252,7 +252,7 @@
 -node/parallel/test-async-hooks-asyncresource-constructor.js
 +node/parallel/test-async-hooks-close-during-destroy.js
 +node/parallel/test-async-hooks-constructor.js
-+node/parallel/test-async-hooks-correctly-switch-promise-hook.js
+-node/parallel/test-async-hooks-correctly-switch-promise-hook.js
 -node/parallel/test-async-hooks-destroy-on-gc.js
 -node/parallel/test-async-hooks-disable-during-promise.js
 +node/parallel/test-async-hooks-disable-gc-tracking.js
@@ -269,7 +269,7 @@
 ~node/parallel/test-async-hooks-http-agent.js	needs --expose-internals
 -node/parallel/test-async-hooks-http-parser-destroy.js
 +node/parallel/test-async-hooks-prevent-double-destroy.js
-+node/parallel/test-async-hooks-promise-enable-disable.js
+-node/parallel/test-async-hooks-promise-enable-disable.js
 -node/parallel/test-async-hooks-promise-triggerid.js
 -node/parallel/test-async-hooks-promise.js
 -node/parallel/test-async-hooks-recursive-stack-runInAsyncScope.js
@@ -396,7 +396,7 @@
 ~node/parallel/test-child-process-cwd.js	fails under real node
 +node/parallel/test-child-process-default-options.js
 -node/parallel/test-child-process-destroy.js
-+node/parallel/test-child-process-detached.js
+-node/parallel/test-child-process-detached.js
 ~node/parallel/test-child-process-dgram-reuseport.js	node: self-skipped: The `reusePort` is not supported
 +node/parallel/test-child-process-disconnect.js
 +node/parallel/test-child-process-double-pipe.js
@@ -2167,7 +2167,7 @@
 +node/parallel/test-http2-perform-server-handshake.js
 +node/parallel/test-http2-ping-settings-heapdump.js
 +node/parallel/test-http2-ping-unsolicited-ack.js
-+node/parallel/test-http2-ping.js
+-node/parallel/test-http2-ping.js
 +node/parallel/test-http2-pipe-named-pipe.js
 +node/parallel/test-http2-pipe.js
 ~node/parallel/test-http2-premature-close.js	needs --expose-internals
@@ -2281,13 +2281,13 @@
 +node/parallel/test-https-agent-additional-options.js
 +node/parallel/test-https-agent-constructor.js
 +node/parallel/test-https-agent-create-connection.js
-+node/parallel/test-https-agent-disable-session-reuse.js
+-node/parallel/test-https-agent-disable-session-reuse.js
 +node/parallel/test-https-agent-getname.js
 -node/parallel/test-https-agent-keylog.js
 +node/parallel/test-https-agent-servername.js
 +node/parallel/test-https-agent-session-eviction.js
 +node/parallel/test-https-agent-session-injection.js
-+node/parallel/test-https-agent-session-reuse.js
+-node/parallel/test-https-agent-session-reuse.js
 +node/parallel/test-https-agent-sni.js
 +node/parallel/test-https-agent-sockets-leak.js
 +node/parallel/test-https-agent-unref-socket.js
@@ -2528,7 +2528,7 @@
 -node/parallel/test-net-blocklist.js
 +node/parallel/test-net-buffersize.js
 +node/parallel/test-net-bytes-read.js
-+node/parallel/test-net-bytes-stats.js
+-node/parallel/test-net-bytes-stats.js
 +node/parallel/test-net-bytes-written-large.js
 +node/parallel/test-net-can-reset-timeout.js
 +node/parallel/test-net-child-process-connect-reset.js
@@ -2735,7 +2735,7 @@
 -node/parallel/test-performance-measure-detail.js
 +node/parallel/test-performance-measure.js
 -node/parallel/test-performance-nodetiming-uvmetricsinfo.js
-+node/parallel/test-performance-nodetiming.js
+-node/parallel/test-performance-nodetiming.js
 -node/parallel/test-performance-resourcetimingbufferfull.js
 -node/parallel/test-performance-resourcetimingbuffersize.js
 +node/parallel/test-performance-timeline.mjs
@@ -3276,7 +3276,7 @@
 +node/parallel/test-repl-require-cache.js
 +node/parallel/test-repl-require-context.js
 +node/parallel/test-repl-require-self-referential.js
-+node/parallel/test-repl-require.js
+-node/parallel/test-repl-require.js
 +node/parallel/test-repl-reset-event.js
 ~node/parallel/test-repl-reverse-search.js	needs --expose-internals
 -node/parallel/test-repl-save-load-editor-mode.js
@@ -4008,7 +4008,7 @@
 -node/parallel/test-tls-reduced-SECLEVEL-in-cipher.js
 ~node/parallel/test-tls-reinitialize-listeners.js	needs --expose-internals
 +node/parallel/test-tls-request-timeout.js
-+node/parallel/test-tls-retain-handle-no-abort.js
+-node/parallel/test-tls-retain-handle-no-abort.js
 +node/parallel/test-tls-reuse-host-from-socket.js
 +node/parallel/test-tls-root-certificates.js
 -node/parallel/test-tls-secure-context-usage-order.js
@@ -4617,9 +4617,9 @@
 +node/parallel/test-zlib-empty-buffer.js
 +node/parallel/test-zlib-failed-init.js
 +node/parallel/test-zlib-flush-drain-longblock.js
-+node/parallel/test-zlib-flush-drain.js
+-node/parallel/test-zlib-flush-drain.js
 +node/parallel/test-zlib-flush-flags.js
-+node/parallel/test-zlib-flush-write-sync-interleaved.js
+-node/parallel/test-zlib-flush-write-sync-interleaved.js
 +node/parallel/test-zlib-flush.js
 +node/parallel/test-zlib-from-concatenated-gzip.js
 -node/parallel/test-zlib-from-gzip-with-trailing-garbage.js
@@ -4649,7 +4649,7 @@
 +node/parallel/test-zlib-zero-byte.js
 +node/parallel/test-zlib-zero-windowBits.js
 +node/parallel/test-zlib-zstd-dictionary.js
-+node/parallel/test-zlib-zstd-flush.js
+-node/parallel/test-zlib-zstd-flush.js
 +node/parallel/test-zlib-zstd-from-string.js
 +node/parallel/test-zlib-zstd-from-zstd.js
 -node/parallel/test-zlib-zstd-kmaxlength-rangeerror.js

@@ -147,3 +147,38 @@ console.log('main done');
 		}
 	}
 }
+
+// An exception thrown by an 'exit' listener makes the program fail, unless a
+// status was set. Expected stdout and status captured from real Node (v26).
+func TestExitListenerThrows(t *testing.T) {
+	const throws = `process.on("exit", (code) => { console.log(code); throw new Error("x"); });`
+	for _, c := range []struct {
+		name, src, out string
+		code           int
+	}{
+		{"by itself", throws, "0\n", 1},
+		{"module", throws + "export {}", "0\n", 1},
+		{"later listeners", throws + `process.on("exit", () => console.log("not reached"));`, "0\n", 1},
+		{"process.exit(0)", throws + `process.exit(0);`, "0\n", 0},
+		{"exitCode", throws + `process.exitCode = 3;`, "3\n", 3},
+		{"exitCode in the listener", `process.on("exit", () => { process.exitCode = 9; throw 1; });`, "", 9},
+		{"after an exception", throws + `throw new Error("first");`, "1\n", 1},
+		{"after a rejection", throws + `Promise.reject(new Error("first"));`, "1\n", 1},
+		{"after a handler threw", throws + `process.on("uncaughtException", () => { throw new Error("y"); }); throw 1;`, "", 7},
+		{"handled", throws + `process.on("uncaughtException", () => console.log("handled"));`, "0\nhandled\n", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ext := ".cjs"
+			if c.name == "module" {
+				ext = ".mjs"
+			}
+			script := filepath.Join(t.TempDir(), "exit"+ext)
+			if err := os.WriteFile(script, []byte(c.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if out, code := runCLI(t, script); out != c.out || code != c.code {
+				t.Errorf("got %q, status %d; want %q, status %d", out, code, c.out, c.code)
+			}
+		})
+	}
+}

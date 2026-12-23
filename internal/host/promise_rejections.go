@@ -140,8 +140,7 @@ func raiseUnhandledRejection(vmInst *vm.VM, reason vm.Value) {
 	if !reportWorkerError(vmInst, err) {
 		fmt.Fprintln(os.Stderr, describeThrown(vmInst, err))
 	}
-	emitProcessExit(vmInst, 1)
-	_ = endProgram(vmInst, ProcessExitCodeVM(vmInst))
+	endAfterUncaught(vmInst)
 }
 
 func newUnhandledPromiseRejection(vmInst *vm.VM, reason vm.Value) vm.Value {

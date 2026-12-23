@@ -1059,7 +1059,9 @@ func handleUncaught(vmInst *vm.VM, exception vm.Value, origin string) bool {
 	// code 7, rather than going back to the handler.
 	if state.inUncaught {
 		printFatalException(vmInst, exception)
-		emitProcessExit(vmInst, exitCodeOfHandler(vmInst))
+		if ts := threadOf(vmInst); ts != nil && ts.worker != nil {
+			emitProcessExit(vmInst, exitCodeOfHandler(vmInst)) // a process ends without 'exit'
+		}
 		_ = endProgram(vmInst, exitCodeOfHandler(vmInst))
 		return true
 	}

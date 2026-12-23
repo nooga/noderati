@@ -156,10 +156,12 @@ brought three and joining small socket reads one (`test-net-bytes-read.js`), to
 `test-stdin-child-proc.js` passes since the last `process.stdin` work, to 2576.
 The full run itself had 2565: five tests outside `flaky.txt` failed in it that
 fail no more often than on `main` when run alone.
-Workers, `cluster` and IPC handles, below, brought the rest, to 2737.
+Workers, `cluster` and IPC handles, below, brought 148, to 2724. Another 13 were
+recorded as passing for a while, because an exception thrown by an `'exit'`
+listener, where they make their final checks, left the exit status at 0.
 
 `worker` went from 52 to 124 of 137, `cluster` from 43 to 80 of 80 and
-`child-process` from 66 to 83 of 100. Messages are cloned into records that
+`child-process` from 66 to 82 of 100. Messages are cloned into records that
 belong to no VM, ports follow Node's life cycle, a thread that ends gives back
 its memory, and the IPC channel speaks Node's own protocol, with sockets and
 servers passed as descriptors. What still fails in `worker` is one test per
@@ -199,7 +201,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2737 / 3792 Node tests pass (72.2%)**, 97 time out; 984
+- **Tier 1: 2724 / 3792 Node tests pass (71.8%)**, 97 time out; 984
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -235,14 +237,14 @@ are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 380 / 395 (96%) | | child-process | 83 / 100 (83%) |
-| fs | 258 / 317 (81%) | | repl | 66 / 84 (79%) |
-| http2 | 232 / 248 (94%) | | process | 52 / 82 (63%) |
+| http | 380 / 395 (96%) | | child-process | 82 / 100 (82%) |
+| fs | 258 / 317 (81%) | | repl | 65 / 84 (77%) |
+| http2 | 231 / 248 (93%) | | process | 52 / 82 (63%) |
 | stream | 158 / 209 (76%) | | cluster | 80 / 80 (100%) |
-| tls | 59 / 193 (31%) | | dgram | 61 / 67 (91%) |
-| net | 124 / 153 (81%) | | buffer | 52 / 62 (84%) |
-| esm | 105 / 142 (74%) | | zlib | 46 / 62 (74%) |
-| worker | 124 / 137 (91%) | | https | 52 / 63 (83%) |
+| tls | 58 / 193 (30%) | | dgram | 61 / 67 (91%) |
+| net | 123 / 153 (80%) | | buffer | 52 / 62 (84%) |
+| esm | 105 / 142 (74%) | | zlib | 43 / 62 (69%) |
+| worker | 124 / 137 (91%) | | https | 50 / 63 (79%) |
 | crypto | 64 / 121 (53%) | | webcrypto | 9 / 44 (20%) |
 | vm | 99 / 107 (93%) | | timers | 41 / 48 (85%) |
 

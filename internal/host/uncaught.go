@@ -47,8 +47,20 @@ func reportUncaughtCallbackException(vmInst *vm.VM, err error) {
 	if !reportWorkerError(vmInst, vmInst.ExceptionValueFromError(err)) {
 		fmt.Fprintln(os.Stderr, vmInst.FormatUncaughtCallError(err))
 	}
+	endAfterUncaught(vmInst)
+}
+
+// endAfterUncaught ends the program after an exception nobody handled has been
+// reported. The status is process.exitCode, which 'exit' listeners see as 1 and
+// can change. An exception thrown by such a listener when the program was ending
+// by itself finds none set, and that is a failure as well; in a worker it is not.
+func endAfterUncaught(vmInst *vm.VM) {
 	emitProcessExit(vmInst, 1)
-	_ = endProgram(vmInst, ProcessExitCodeVM(vmInst))
+	code := ProcessExitCodeVM(vmInst)
+	if ts := threadOf(vmInst); (ts == nil || ts.worker == nil) && processStateFor(vmInst).exitCode.IsUndefined() {
+		code = 1
+	}
+	_ = endProgram(vmInst, code)
 }
 
 // endProgram ends the program with this status: the process, or inside a
