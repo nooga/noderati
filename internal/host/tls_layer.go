@@ -36,6 +36,7 @@ type tlsLayer struct {
 	parent   *netHandle
 	isServer bool
 	ctx      *secureCtx
+	sni      *secureCtx // the context chosen for the client's server name
 
 	mu         sync.Mutex
 	state      *tls.ConnectionState // set once the peer is known
@@ -372,6 +373,9 @@ func (l *tlsLayer) record(cs tls.ConnectionState, requestCert bool) {
 	var code, msg string
 	if !l.isServer || len(cs.PeerCertificates) > 0 {
 		store, level := l.ctx.trust()
+		if l.sni != nil {
+			store, _ = l.sni.trust()
+		}
 		code, msg = verifyChain(cs.PeerCertificates, store, l.isServer, level)
 	} else if requestCert {
 		code, msg = "UNABLE_TO_GET_ISSUER_CERT", "unable to get issuer certificate"
@@ -414,12 +418,14 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 		if s.hello {
 			ctx, err := h.askClientHello(hello)
 			if err != nil {
+				transport.muted.Store(true) // JS hung up, without an alert
 				return nil, err
 			}
 			if ctx != nil {
 				c = conf.Clone()
 				c.GetConfigForClient = nil
 				ctx.identify(c)
+				l.sni = ctx
 			}
 		}
 		if len(c.Certificates) == 0 {

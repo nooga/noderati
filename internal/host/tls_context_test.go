@@ -227,3 +227,11 @@ out.join("; ");
 func TestTLSPFXMatchesNode(t *testing.T) {
 	compareWithNodeOutput(t, "testdata/tlspfx")
 }
+
+// TestTLSSNIMatchesNode: contexts chosen by server name, and that a client is
+// verified against the chosen one's authorities and no others.
+func TestTLSSNIMatchesNode(t *testing.T) {
+	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
+	t.Setenv("NODE_EXTRA_CA_CERTS", "")
+	compareWithNodeOutput(t, "testdata/tlssni")
+}

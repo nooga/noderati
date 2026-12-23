@@ -8,7 +8,7 @@ import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import { codes } from "noderati-internal:errors";
 import { validateBoolean, validateBuffer, validateFunction, validateInt32, validateNumber, validateObject, validateString, validateUint32 } from "noderati-internal:validators";
-import { SecureContext, cliOption, createSecureContext, tlsDefaults } from "noderati-internal:tls-context";
+import { SecureContext, cliOption, createSecureContext, isNativeContext, tlsDefaults } from "noderati-internal:tls-context";
 
 const I = globalThis.__noderatiNetInternals;
 const tb = globalThis.__noderatiTLSBinding;
@@ -305,6 +305,7 @@ function onerror(info) {
 function onclienthello(servername, done) {
   const owner = this[kOwner];
   if (!servername || !owner._SNICallback) return done();
+  owner.servername = servername;
   let once = false;
   try {
     owner._SNICallback(servername, (err, context) => {
@@ -312,7 +313,10 @@ function onclienthello(servername, done) {
       once = true;
       if (err) return owner.destroy(err);
       if (owner._handle === null) return owner.destroy(makeErr(Error, "ERR_SOCKET_CLOSED", "Socket is closed"));
-      done(context ? context.context || context : undefined);
+      if (!context) return done();
+      const native = context.context || context;
+      if (!isNativeContext(native)) return owner.destroy(new TypeError("Invalid SNI context"));
+      done(native);
     });
   } catch (err) {
     owner.destroy(err);

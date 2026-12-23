@@ -104,6 +104,8 @@ class NativeContext {
   }
 }
 
+export function isNativeContext(v) { return v instanceof NativeContext; }
+
 function validateKeyOrCert(name, value) {
   if (typeof value !== "string" && !ArrayBuffer.isView(value)) {
     throw new ERR_INVALID_ARG_TYPE(name, ["string", "Buffer", "TypedArray", "DataView"], value);

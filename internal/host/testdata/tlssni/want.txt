@@ -1,0 +1,45 @@
+TLSv1.2 client, no context: good | a.one.test true null
+TLSv1.2 client, context: server | a.two.test false SELF_SIGNED_CERT_IN_CHAIN
+TLSv1.2 client, context without a CA: server | x false SELF_SIGNED_CERT_IN_CHAIN
+TLSv1.2 client, strict, no context: good | a.one.test true null
+TLSv1.2 client, strict, context: ECONNRESET | a.two.test Error ECONNRESET 
+TLSv1.2 client, strict, context without a CA: ECONNRESET | x Error ECONNRESET 
+TLSv1.2 other, no context: good | a.one.test false INVALID_PURPOSE
+TLSv1.2 other, context: server | a.two.test false INVALID_PURPOSE
+TLSv1.2 other, context without a CA: server | x false INVALID_PURPOSE
+TLSv1.2 other, strict, no context: ECONNRESET | a.one.test Error ECONNRESET 
+TLSv1.2 other, strict, context: ECONNRESET | a.two.test Error ECONNRESET 
+TLSv1.2 other, strict, context without a CA: ECONNRESET | x Error ECONNRESET 
+TLSv1.2 none, no context: good | a.one.test false UNABLE_TO_GET_ISSUER_CERT
+TLSv1.2 none, context: server | a.two.test false UNABLE_TO_GET_ISSUER_CERT
+TLSv1.2 none, context without a CA: server | x false UNABLE_TO_GET_ISSUER_CERT
+TLSv1.2 none, strict, no context: ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE | a.one.test Error ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE 
+TLSv1.2 none, strict, context: ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE | a.two.test Error ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE 
+TLSv1.2 none, strict, context without a CA: ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE | x Error ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE 
+TLSv1.3 client, no context: good | a.one.test true null
+TLSv1.3 client, context: server | a.two.test false SELF_SIGNED_CERT_IN_CHAIN
+TLSv1.3 client, context without a CA: server | x false SELF_SIGNED_CERT_IN_CHAIN
+TLSv1.3 client, strict, no context: good | a.one.test true null
+TLSv1.3 client, strict, context: server | a.two.test Error ECONNRESET 
+TLSv1.3 client, strict, context without a CA: server | x Error ECONNRESET 
+TLSv1.3 other, no context: good | a.one.test false INVALID_PURPOSE
+TLSv1.3 other, context: server | a.two.test false INVALID_PURPOSE
+TLSv1.3 other, context without a CA: server | x false INVALID_PURPOSE
+TLSv1.3 other, strict, no context: good | a.one.test Error ECONNRESET 
+TLSv1.3 other, strict, context: server | a.two.test Error ECONNRESET 
+TLSv1.3 other, strict, context without a CA: server | x Error ECONNRESET 
+TLSv1.3 none, no context: good | a.one.test false UNABLE_TO_GET_ISSUER_CERT
+TLSv1.3 none, context: server | a.two.test false UNABLE_TO_GET_ISSUER_CERT
+TLSv1.3 none, context without a CA: server | x false UNABLE_TO_GET_ISSUER_CERT
+TLSv1.3 none, strict, no context: good | a.one.test Error ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE 
+TLSv1.3 none, strict, context: server | a.two.test Error ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE 
+TLSv1.3 none, strict, context without a CA: server | x Error ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE 
+last of two: server | a.test true null
+wildcard is one label: good | a.b.test true null
+callback, later: ec | x true null
+callback, native context: ec | x true null
+callback, nothing: good | x true null
+callback, {}: ECONNRESET | x TypeError undefined Invalid SNI context
+callback, error: ECONNRESET | x Error undefined no
+callback, throws: ECONNRESET | x Error undefined thrown
+callback, no name: good | false true null
