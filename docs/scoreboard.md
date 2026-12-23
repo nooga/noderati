@@ -159,7 +159,9 @@ fail no more often than on `main` when run alone.
 Workers, `cluster` and IPC handles, below, brought 148, to 2724. Another 13 were
 recorded as passing for a while, because an exception thrown by an `'exit'`
 listener, where they make their final checks, left the exit status at 0. TLS,
-below, brought 116, to 2840.
+below, brought 116, to 2840. One of those counted before it,
+`test-process-finalization.mjs`, was a false pass (its fixture's `'exit'`
+listener throws), which leaves 2839.
 
 `tls` went from 58 to 160 of 192 and `https` from 50 to 59 of 63. Connections
 close whichever side ends them, arguments are checked, certificate authorities,
@@ -216,7 +218,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2840 / 3791 Node tests pass (74.9%)**, 69 time out; 985
+- **Tier 1: 2839 / 3791 Node tests pass (74.9%)**, 69 time out; 985
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).

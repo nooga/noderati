@@ -2875,7 +2875,7 @@
 ~node/parallel/test-process-external-stdio-close-spawn.js	needs the inspector
 +node/parallel/test-process-external-stdio-close.js
 +node/parallel/test-process-features.js
-+node/parallel/test-process-finalization.mjs
+-node/parallel/test-process-finalization.mjs
 +node/parallel/test-process-get-builtin.mjs
 -node/parallel/test-process-getactivehandles.js
 -node/parallel/test-process-getactiverequests.js
