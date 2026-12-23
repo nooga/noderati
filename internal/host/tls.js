@@ -709,11 +709,22 @@ function normalizeConnectArgs(listArgs) {
   return cb ? [options, cb] : [options];
 }
 
+let warnedUnauthorized = false;
+function unauthorizedAllowed() {
+  const allowed = process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0";
+  if (allowed && !warnedUnauthorized) {
+    warnedUnauthorized = true;
+    process.emitWarning("Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections " +
+      "and HTTPS requests insecure by disabling certificate verification.");
+  }
+  return allowed;
+}
+
 function connect(...args) {
   args = normalizeConnectArgs(args);
   let options = args[0];
   const cb = args[1];
-  const allowUnauthorized = process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0";
+  const allowUnauthorized = unauthorizedAllowed();
   options = {
     rejectUnauthorized: !allowUnauthorized,
     ciphers: tlsDefaults.DEFAULT_CIPHERS,
