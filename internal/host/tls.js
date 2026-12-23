@@ -115,7 +115,7 @@ function check(hostParts, pattern, wildcards) {
 }
 function canonicalizeIP(ip) {
   if (net.isIPv4(ip)) return ip;
-  if (!net.isIPv6(ip)) return ip;
+  if (!net.isIPv6(ip)) return undefined;
   try {
     const sa = new net.SocketAddress({ address: ip, family: "ipv6" });
     let v = 0n;
@@ -137,7 +137,7 @@ function canonicalizeIP(ip) {
     if (bestStart < 0) return hex.join(":");
     return hex.slice(0, bestStart).join(":") + "::" + hex.slice(bestStart + bestLen).join(":");
   } catch {
-    return ip;
+    return undefined;
   }
 }
 function splitEscapedAltNames(altNames) {
@@ -183,7 +183,8 @@ function checkServerIdentity(hostname, cert) {
   let reason = "Unknown reason";
   hostname = unfqdn(hostname);
   if (net.isIP(hostname)) {
-    valid = ips.includes(canonicalizeIP(hostname));
+    const ip = canonicalizeIP(hostname);
+    valid = ip !== undefined && ips.includes(ip); // what is no address equals none
     if (!valid) reason = "IP: " + hostname + " is not in the cert's list: " + ips.join(", ");
   } else if (dnsNames.length > 0 || (subject && subject.CN)) {
     const hostParts = splitHost(hostname);
@@ -585,14 +586,13 @@ class TLSSocket extends net.Socket {
     return null;
   }
   getPeerX509Certificate() {
-    const raw = this._handle && this._handle.getPeerX509();
-    if (!raw) return undefined;
-    try {
-      const { X509Certificate } = globalThis.__noderatiCryptoX509 || {};
-      return X509Certificate ? new X509Certificate(raw) : undefined;
-    } catch { return undefined; }
+    const chain = this._handle?.getPeerX509();
+    return chain && tb.x509FromChain(chain);
   }
-  getX509Certificate() { return undefined; }
+  getX509Certificate() {
+    const chain = this._handle?.getX509();
+    return chain && tb.x509FromChain(chain);
+  }
   getProtocol() { return this._handle ? this._handle.getProtocol() : null; }
   getCipher() { return this._handle ? this._handle.getCipher() : null; }
   getSession() { return this._handle ? this._handle.getSession() : null; }

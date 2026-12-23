@@ -1,19 +1,10 @@
 package host
 
 import (
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rsa"
-	"crypto/sha1"
-	"crypto/sha256"
-	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/asn1"
 	"encoding/hex"
 	"encoding/pem"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -92,37 +83,6 @@ func tlsVersionName(v uint16) string {
 
 // ---- certificate objects ----
 
-var oidShortNames = map[string]string{
-	"2.5.4.3": "CN", "2.5.4.6": "C", "2.5.4.7": "L", "2.5.4.8": "ST", "2.5.4.10": "O",
-	"2.5.4.11": "OU", "1.2.840.113549.1.9.1": "emailAddress", "2.5.4.5": "serialNumber",
-	"2.5.4.4": "SN", "2.5.4.42": "GN", "2.5.4.12": "title", "0.9.2342.19200300.100.1.25": "DC",
-}
-
-func nameToValue(vmInst *vm.VM, n pkix.Name) vm.Value {
-	o := vm.NewObject(vm.Null).AsPlainObject()
-	for _, atv := range n.Names {
-		key := oidShortNames[atv.Type.String()]
-		if key == "" {
-			key = atv.Type.String()
-		}
-		val := vm.NewString(fmt.Sprint(atv.Value))
-		if prev, ok := o.GetOwn(key); ok {
-			if prev.IsArray() {
-				prev.AsArray().Append(val)
-			} else {
-				o.SetOwn(key, vm.NewArrayWithArgs([]vm.Value{prev, val}))
-			}
-			continue
-		}
-		o.SetOwn(key, val)
-	}
-	return vm.NewValueFromPlainObject(o)
-}
-
-func opensslTime(t time.Time) string {
-	return t.UTC().Format("Jan _2 15:04:05 2006 GMT")
-}
-
 func colonHex(b []byte) string {
 	h := strings.ToUpper(hex.EncodeToString(b))
 	var sb strings.Builder
@@ -135,103 +95,124 @@ func colonHex(b []byte) string {
 	return sb.String()
 }
 
-func subjectAltName(c *x509.Certificate) string {
-	var parts []string
-	for _, d := range c.DNSNames {
-		parts = append(parts, "DNS:"+d)
-	}
-	for _, ip := range c.IPAddresses {
-		parts = append(parts, "IP Address:"+ip.String())
-	}
-	for _, e := range c.EmailAddresses {
-		parts = append(parts, "email:"+e)
-	}
-	for _, u := range c.URIs {
-		parts = append(parts, "URI:"+u.String())
-	}
-	return strings.Join(parts, ", ")
-}
-
+// certToValue is what getPeerCertificate() returns, the same as an
+// X509Certificate's toLegacyObject().
 func certToValue(vmInst *vm.VM, c *x509.Certificate) vm.Value {
+	x := &x509Cert{c: c}
+	info := x.info()
 	o := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
-	o.SetOwn("subject", nameToValue(vmInst, c.Subject))
-	o.SetOwn("issuer", nameToValue(vmInst, c.Issuer))
-	if san := subjectAltName(c); san != "" {
-		o.SetOwn("subjectaltname", vm.NewString(san))
-	}
-	o.SetOwn("ca", vm.BooleanValue(c.IsCA))
-	switch pk := c.PublicKey.(type) {
-	case *rsa.PublicKey:
-		o.SetOwn("modulus", vm.NewString(strings.ToUpper(pk.N.Text(16))))
-		o.SetOwn("bits", vm.NumberValue(float64(pk.N.BitLen())))
-		o.SetOwn("exponent", vm.NewString(fmt.Sprintf("0x%x", pk.E)))
-		o.SetOwn("pubkey", wrapBuffer(vmInst, x509.MarshalPKCS1PublicKey(pk)))
-	case *ecdsa.PublicKey:
-		o.SetOwn("bits", vm.NumberValue(float64(pk.Curve.Params().BitSize)))
-		if b, err := pk.Bytes(); err == nil {
-			o.SetOwn("pubkey", wrapBuffer(vmInst, b))
-		}
-		curve := pk.Curve.Params().Name
-		asn1Names := map[string]string{"P-256": "prime256v1", "P-384": "secp384r1", "P-521": "secp521r1"}
-		o.SetOwn("asn1Curve", vm.NewString(asn1Names[curve]))
-		o.SetOwn("nistCurve", vm.NewString(curve))
-	case ed25519.PublicKey:
-		o.SetOwn("bits", vm.NumberValue(256))
-		o.SetOwn("pubkey", wrapBuffer(vmInst, pk))
-	}
-	o.SetOwn("valid_from", vm.NewString(opensslTime(c.NotBefore)))
-	o.SetOwn("valid_to", vm.NewString(opensslTime(c.NotAfter)))
-	s1 := sha1.Sum(c.Raw)
-	s256 := sha256.Sum256(c.Raw)
-	s512 := sha512.Sum512(c.Raw)
-	o.SetOwn("fingerprint", vm.NewString(colonHex(s1[:])))
-	o.SetOwn("fingerprint256", vm.NewString(colonHex(s256[:])))
-	o.SetOwn("fingerprint512", vm.NewString(colonHex(s512[:])))
-	if len(c.ExtKeyUsage) > 0 || len(c.UnknownExtKeyUsage) > 0 {
-		eku := vm.NewArray()
-		arr := eku.AsArray()
-		ekuOIDs := map[x509.ExtKeyUsage]string{
-			x509.ExtKeyUsageServerAuth: "1.3.6.1.5.5.7.3.1", x509.ExtKeyUsageClientAuth: "1.3.6.1.5.5.7.3.2",
-			x509.ExtKeyUsageCodeSigning: "1.3.6.1.5.5.7.3.3", x509.ExtKeyUsageEmailProtection: "1.3.6.1.5.5.7.3.4",
-			x509.ExtKeyUsageTimeStamping: "1.3.6.1.5.5.7.3.8", x509.ExtKeyUsageOCSPSigning: "1.3.6.1.5.5.7.3.9",
-		}
-		for _, u := range c.ExtKeyUsage {
-			if s, ok := ekuOIDs[u]; ok {
-				arr.Append(vm.NewString(s))
+	set := func(name, key string) {
+		switch v := info[key].(type) {
+		case string:
+			o.SetOwn(name, vm.NewString(v))
+		case *string:
+			if v == nil {
+				o.SetOwn(name, vm.Undefined)
+			} else {
+				o.SetOwn(name, vm.NewString(*v))
 			}
+		case int:
+			o.SetOwn(name, vm.NumberValue(float64(v)))
+		case bool:
+			o.SetOwn(name, vm.BooleanValue(v))
+		case []string:
+			arr := vm.NewArray()
+			for _, s := range v {
+				arr.AsArray().Append(vm.NewString(s))
+			}
+			o.SetOwn(name, arr)
+		case [][2]string:
+			o.SetOwn(name, pairsToValue(v, name == "infoAccess"))
+		default:
+			o.SetOwn(name, vm.Undefined)
 		}
-		for _, u := range c.UnknownExtKeyUsage {
-			arr.Append(vm.NewString(asn1.ObjectIdentifier(u).String()))
-		}
-		o.SetOwn("ext_key_usage", eku)
 	}
-	o.SetOwn("serialNumber", vm.NewString(strings.ToUpper(c.SerialNumber.Text(16))))
+	set("subject", "subjectLegacy")
+	set("issuer", "issuerLegacy")
+	set("subjectaltname", "subjectAltName")
+	o.SetOwn("infoAccess", vm.Undefined)
+	if v, _ := info["infoAccessLegacy"].([][2]string); v != nil {
+		set("infoAccess", "infoAccessLegacy")
+	}
+	set("ca", "ca")
+	set("modulus", "modulus")
+	set("exponent", "exponent")
+	o.SetOwn("pubkey", vm.Undefined)
+	if b := x.legacyPubkey(); b != nil {
+		o.SetOwn("pubkey", wrapBuffer(vmInst, b))
+	}
+	set("bits", "bits")
+	set("valid_from", "validFrom")
+	set("valid_to", "validTo")
+	set("fingerprint", "fingerprint")
+	set("fingerprint256", "fingerprint256")
+	set("fingerprint512", "fingerprint512")
+	set("ext_key_usage", "keyUsage")
+	set("serialNumber", "serialNumber")
 	o.SetOwn("raw", wrapBuffer(vmInst, c.Raw))
+	set("asn1Curve", "asn1Curve")
+	set("nistCurve", "nistCurve")
 	return vm.NewValueFromPlainObject(o)
 }
 
-func certChainToValue(vmInst *vm.VM, chain []*x509.Certificate, detailed bool) vm.Value {
-	first := certToValue(vmInst, chain[0])
-	if !detailed {
-		return first
+// pairsToValue makes an object without a prototype. A name that comes more
+// than once has an array of values, or, with lists, every name has one.
+func pairsToValue(pairs [][2]string, lists bool) vm.Value {
+	o := vm.NewObject(vm.Null).AsPlainObject()
+	for _, p := range pairs {
+		val := vm.NewString(p[1])
+		prev, ok := o.GetOwn(p[0])
+		switch {
+		case ok && prev.IsArray():
+			prev.AsArray().Append(val)
+		case ok:
+			o.SetOwn(p[0], vm.NewArrayWithArgs([]vm.Value{prev, val}))
+		case lists:
+			o.SetOwn(p[0], vm.NewArrayWithArgs([]vm.Value{val}))
+		default:
+			o.SetOwn(p[0], val)
+		}
 	}
-	prev := first
-	for i := 1; i <= len(chain); i++ {
-		var next vm.Value
-		if i < len(chain) {
-			next = certToValue(vmInst, chain[i])
-		} else {
-			// The last cert's issuer is itself when self-signed (as
-			// node reports), otherwise left pointing at itself too:
-			// node fills in the trust-store root, which we don't have
-			// as an object here.
-			next = prev
+	return vm.NewValueFromPlainObject(o)
+}
+
+// peerChain leads from the peer's certificate up: over those it sent, in their
+// order, less any that do not belong, and on over what the store has, as far
+// as it goes. This is for looking at, not
+// the chain that was verified. The second result tells whether the last one
+// issued itself.
+func peerChain(peer []*x509.Certificate, store *certStore) ([]*x509.Certificate, bool) {
+	chain := []*x509.Certificate{peer[0]}
+	v := &chainVerifier{store: store, now: time.Now()}
+	for _, c := range peer[1:] {
+		if checkIssued(chain[len(chain)-1], c) {
+			chain = append(chain, c)
 		}
-		prev.AsPlainObject().SetOwn("issuerCertificate", next)
-		prev = next
-		if i == len(chain) {
-			break
+	}
+	for {
+		last := chain[len(chain)-1]
+		if checkIssued(last, last) {
+			return chain, true
 		}
+		issuer := v.issuerOf(last, store.named(last.RawIssuer))
+		if issuer == nil || len(chain) > maxChain+len(peer) {
+			return chain, false
+		}
+		chain = append(chain, issuer)
+	}
+}
+
+func certChainToValue(vmInst *vm.VM, peer []*x509.Certificate, store *certStore) vm.Value {
+	chain, root := peerChain(peer, store)
+	first := certToValue(vmInst, chain[0])
+	last := first
+	for _, c := range chain[1:] {
+		next := certToValue(vmInst, c)
+		last.AsPlainObject().SetOwn("issuerCertificate", next)
+		last = next
+	}
+	if root {
+		last.AsPlainObject().SetOwn("issuerCertificate", last)
 	}
 	return first
 }

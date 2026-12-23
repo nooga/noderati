@@ -235,3 +235,9 @@ func TestTLSSNIMatchesNode(t *testing.T) {
 	t.Setenv("NODE_EXTRA_CA_CERTS", "")
 	compareWithNodeOutput(t, "testdata/tlssni")
 }
+
+// TestTLSCertificatesMatchNode: what the socket tells of certificates, and
+// that a name with another one written into it is not taken for that.
+func TestTLSCertificatesMatchNode(t *testing.T) {
+	compareWithNodeOutput(t, "testdata/tlscerts")
+}

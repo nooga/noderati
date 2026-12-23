@@ -56,13 +56,13 @@ class X509Certificate {
     if (!isArrayBufferView(buffer)) {
       throw errInvalidArgType("buffer", "of type string or an instance of Buffer, TypedArray, or DataView", buffer);
     }
-    this[kX509] = { handle: binding.x509Parse(toU8(buffer)), info: null };
+    this[kX509] = { handle: binding.x509Parse(toU8(buffer)), info: null, issuer: undefined };
   }
 
   get subject() { return x509Info(this).subject; }
   get subjectAltName() { return nullIfMissing(x509Info(this).subjectAltName); }
   get issuer() { return x509Info(this).issuer; }
-  get issuerCertificate() { return undefined; }
+  get issuerCertificate() { return this[kX509].issuer; }
   get infoAccess() { return nullIfMissing(x509Info(this).infoAccess); }
   get validFrom() { return x509Info(this).validFrom; }
   get validTo() { return x509Info(this).validTo; }
@@ -196,4 +196,17 @@ function isIPString(s) {
   if (/^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(s)) return true;
   if (s.indexOf(":") === -1) return false;
   return binding.isIPv6(s);
+}
+
+// node:tls makes a peer's certificate of its DER and that of those above it.
+if (globalThis.__noderatiTLSBinding) {
+  globalThis.__noderatiTLSBinding.x509FromChain = (ders) => {
+    let issuer;
+    for (let i = ders.length - 1; i >= 0; i--) {
+      const cert = new X509Certificate(ders[i]);
+      cert[kX509].issuer = issuer;
+      issuer = cert;
+    }
+    return issuer;
+  };
 }

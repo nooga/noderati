@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -44,6 +45,7 @@ type tlsLayer struct {
 	verifyCode string
 	verifyMsg  string
 	servername string
+	local      *x509.Certificate       // the one shown to the client
 	session    []byte                  // what getSession() returned last, or was given
 	offer      *tls.ClientSessionState // the session to resume
 	fresh      *tls.ClientSessionState // the newest ticket, if not yet in session
@@ -368,14 +370,59 @@ func (h *netHandle) handshakeOver(err error) {
 	h.cond.Broadcast()
 }
 
+// trust returns the store the peer is verified against.
+func (l *tlsLayer) trust() *certStore {
+	l.mu.Lock()
+	ctx := l.sni
+	l.mu.Unlock()
+	if ctx == nil {
+		ctx = l.ctx
+	}
+	store, _ := ctx.trust()
+	return store
+}
+
+// certificate returns this side's own: the one in use, or before that is
+// known the context's first.
+func (l *tlsLayer) certificate() *x509.Certificate {
+	l.mu.Lock()
+	local := l.local
+	l.mu.Unlock()
+	if local != nil || l.ctx == nil {
+		return local
+	}
+	if certs := l.ctx.certificates(); len(certs) > 0 {
+		return certs[0].Leaf
+	}
+	return nil
+}
+
+// watchCertificate notes which certificate a server shows. The choice is
+// crypto/tls's own.
+func (l *tlsLayer) watchCertificate(conf *tls.Config) {
+	certs := conf.Certificates
+	conf.Certificates = nil
+	conf.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		pick := &certs[0]
+		for i := range certs {
+			if hello.SupportsCertificate(&certs[i]) == nil {
+				pick = &certs[i]
+				break
+			}
+		}
+		l.mu.Lock()
+		l.local = pick.Leaf
+		l.mu.Unlock()
+		return pick, nil
+	}
+}
+
 // record keeps what is known of the peer, with the verdict on its chain.
 func (l *tlsLayer) record(cs tls.ConnectionState, requestCert bool) {
 	var code, msg string
 	if !l.isServer || len(cs.PeerCertificates) > 0 {
-		store, level := l.ctx.trust()
-		if l.sni != nil {
-			store, _ = l.sni.trust()
-		}
+		_, level := l.ctx.trust()
+		store := l.trust()
 		code, msg = verifyChain(cs.PeerCertificates, store, l.isServer, level)
 	} else if requestCert {
 		code, msg = "UNABLE_TO_GET_ISSUER_CERT", "unable to get issuer certificate"
@@ -425,7 +472,9 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 				c = conf.Clone()
 				c.GetConfigForClient = nil
 				ctx.identify(c)
+				l.mu.Lock()
 				l.sni = ctx
+				l.mu.Unlock()
 			}
 		}
 		if len(c.Certificates) == 0 {
@@ -448,6 +497,7 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 			c.GetConfigForClient = nil
 		}
 		c.CipherSuites = suites
+		l.watchCertificate(c)
 		l.ctx.tickets(c, func() { transport.ticket = true })
 		return c, nil
 	}
@@ -732,24 +782,37 @@ func installTLSHandleMethods(h *netHandle) {
 		if cs == nil || len(cs.PeerCertificates) == 0 {
 			return vm.Null, nil
 		}
-		return certChainToValue(vmInst, cs.PeerCertificates, argAt(args, 0).IsTruthy()), nil
+		if !argAt(args, 0).IsTruthy() {
+			return certToValue(vmInst, cs.PeerCertificates[0]), nil
+		}
+		return certChainToValue(vmInst, cs.PeerCertificates, l.trust()), nil
 	})
 	fn("getCertificate", 0, func(_ []vm.Value) (vm.Value, error) {
-		if l.ctx == nil {
-			return vm.Null, nil
+		if c := l.certificate(); c != nil {
+			return certToValue(vmInst, c), nil
 		}
-		certs := l.ctx.certificates()
-		if len(certs) == 0 {
-			return vm.Null, nil
+		return vm.Null, nil
+	})
+	// These two return the DER of a certificate and of what follows it.
+	ders := func(certs []*x509.Certificate) vm.Value {
+		arr := vm.NewArray()
+		for _, c := range certs {
+			arr.AsArray().Append(wrapBuffer(vmInst, c.Raw))
 		}
-		return certToValue(vmInst, certs[0].Leaf), nil
+		return arr
+	}
+	fn("getX509", 0, func(_ []vm.Value) (vm.Value, error) {
+		if c := l.certificate(); c != nil {
+			return ders([]*x509.Certificate{c}), nil
+		}
+		return vm.Undefined, nil
 	})
 	fn("getPeerX509", 0, func(_ []vm.Value) (vm.Value, error) {
 		cs := l.current()
 		if cs == nil || len(cs.PeerCertificates) == 0 {
 			return vm.Undefined, nil
 		}
-		return wrapBuffer(vmInst, cs.PeerCertificates[0].Raw), nil
+		return ders(cs.PeerCertificates), nil
 	})
 	fn("exportKeyingMaterial", 3, func(args []vm.Value) (vm.Value, error) {
 		if !l.isComplete() {
