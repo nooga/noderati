@@ -14,7 +14,6 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -24,7 +23,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"hash"
 	"math/big"
 	"os"
 	"strings"
@@ -772,68 +770,15 @@ var errNeedPassphrase = errors.New("passphrase required")
 // (nil, false, nil) when der isn't one.
 func decryptPKCS8(der []byte, pass []byte) ([]byte, bool, error) {
 	var e encryptedPKCS8
-	if rest, err := asn1.Unmarshal(der, &e); err != nil || len(rest) != 0 || !e.Algo.Algorithm.Equal(oidPBES2) {
+	if rest, err := asn1.Unmarshal(der, &e); err != nil || len(rest) != 0 ||
+		!e.Algo.Algorithm.Equal(oidPBES2) && !e.Algo.Algorithm.Equal(oidPBESHA1DES3) {
 		return nil, false, nil
 	}
 	if pass == nil {
 		return nil, true, errNeedPassphrase
 	}
-	var p pbes2Params
-	if _, err := asn1.Unmarshal(e.Algo.Parameters.FullBytes, &p); err != nil || !p.KDF.Algorithm.Equal(oidPBKDF2) {
-		return nil, true, errDecoderUnsupported
-	}
-	var kp pbkdf2Params
-	if _, err := asn1.Unmarshal(p.KDF.Parameters.FullBytes, &kp); err != nil {
-		return nil, true, errDecoderUnsupported
-	}
-	prf := func() hash.Hash { return sha1.New() }
-	if len(kp.PRF.Algorithm) > 0 {
-		found := false
-		for name, oid := range prfOIDs {
-			if oid.Equal(kp.PRF.Algorithm) {
-				prf = digestTable[name].newHash
-				found = true
-			}
-		}
-		if !found {
-			return nil, true, errDecoderUnsupported
-		}
-	}
-	var spec struct {
-		keyLen int
-		des    bool
-	}
-	found := false
-	for _, s := range pbeCiphers {
-		if s.oid.Equal(p.Enc.Algorithm) {
-			spec.keyLen, spec.des, found = s.keyLen, s.des, true
-		}
-	}
-	if !found {
-		return nil, true, errDecoderUnsupported
-	}
-	var iv []byte
-	if _, err := asn1.Unmarshal(p.Enc.Parameters.FullBytes, &iv); err != nil {
-		return nil, true, errDecoderUnsupported
-	}
-	key, err := pbkdf2.Key(prf, string(pass), kp.Salt, kp.Iterations, spec.keyLen)
-	if err != nil {
-		return nil, true, err
-	}
-	var block cipher.Block
-	if spec.des {
-		block, _ = des.NewTripleDESCipher(key)
-	} else {
-		block, _ = aes.NewCipher(key)
-	}
-	if len(iv) != block.BlockSize() {
-		return nil, true, errDecoderUnsupported
-	}
-	out, ok := cbcDecrypt(block, iv, e.Data)
-	if !ok {
-		return nil, true, errBadDecrypt
-	}
-	return out, true, nil
+	out, err := decryptPBE(e.Algo, e.Data, p12Password{raw: pass, bmp: bmpPassword(pass)})
+	return out, true, err
 }
 
 var legacyPEMCiphers = map[string]x509.PEMCipher{

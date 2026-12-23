@@ -71,6 +71,17 @@ class NativeContext {
   setOptions(options) { tb.contextSetOptions(this, options); }
   setKey(key, passphrase) { tb.contextSetKey(this, bytes(key), passphrase); }
   setCert(cert) { tb.contextSetCert(this, bytes(cert)); }
+  loadPKCS12(pfx, passphrase) {
+    if (typeof pfx === "string") pfx = Buffer.from(pfx);
+    if (!ArrayBuffer.isView(pfx)) {
+      throw Object.assign(new Error("Unable to load PFX certificate"), { code: "ERR_CRYPTO_OPERATION_FAILED" });
+    }
+    if (typeof passphrase === "string") passphrase = Buffer.from(passphrase);
+    if (passphrase !== undefined && !ArrayBuffer.isView(passphrase)) {
+      throw Object.assign(new TypeError("Pass phrase must be a buffer"), { code: "ERR_INVALID_ARG_TYPE" });
+    }
+    tb.contextLoadPKCS12(this, bytes(pfx), passphrase && bytes(passphrase));
+  }
   addCACert(ca) { tb.contextAddCA(this, bytes(ca)); }
   addRootCerts() { tb.contextAddRoots(this); }
   addCRL(crl) { tb.contextAddCRL(this, bytes(crl)); }
@@ -186,6 +197,11 @@ function configure(context, options, name) {
   if (sessionIdContext != null) {
     validateString(sessionIdContext, `${name}.sessionIdContext`);
     context.setSessionIdContext(sessionIdContext);
+  }
+  if (options.pfx != null) {
+    for (const v of Array.isArray(options.pfx) ? options.pfx : [{ buf: options.pfx }]) {
+      context.loadPKCS12(v.buf || v, v.passphrase || passphrase || undefined);
+    }
   }
   if (typeof clientCertEngine === "string") throw new ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED();
   if (clientCertEngine != null) {

@@ -221,3 +221,9 @@ out.join("; ");
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TestTLSPFXMatchesNode: PFX files, and that one gets nobody in whose
+// certificate is not trusted.
+func TestTLSPFXMatchesNode(t *testing.T) {
+	compareWithNodeOutput(t, "testdata/tlspfx")
+}

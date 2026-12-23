@@ -1,0 +1,52 @@
+chain right: ok
+chain wrong: Error undefined mac verify failure
+chain none: Error undefined mac verify failure
+aes right: ok
+aes wrong: Error undefined mac verify failure
+aes none: Error undefined mac verify failure
+empty right: ok
+empty wrong: Error undefined mac verify failure
+empty none: ok
+nomac right: ok
+nomac wrong: Error undefined bad decrypt
+nomac none: Error undefined wrong tag
+pbmac1 right: ok
+pbmac1 wrong: Error undefined mac verify failure
+pbmac1 none: Error undefined mac verify failure
+des2 right: ok
+des2 wrong: Error undefined mac verify failure
+des2 none: Error undefined mac verify failure
+des3 right: ok
+des3 wrong: Error undefined mac verify failure
+des3 none: Error undefined mac verify failure
+rc2 right: Error ERR_CRYPTO_UNSUPPORTED_OPERATION Unsupported PKCS12 PFX data
+rc2 wrong: Error undefined mac verify failure
+rc2 none: Error undefined mac verify failure
+nokey right: Error ERR_CRYPTO_OPERATION_FAILED Unable to load private key from PFX data
+nokey wrong: Error undefined mac verify failure
+nokey none: Error undefined mac verify failure
+nocert right: Error ERR_CRYPTO_OPERATION_FAILED Unable to load certificate from PFX data
+nocert wrong: Error undefined mac verify failure
+nocert none: Error undefined mac verify failure
+array: ok
+array of objects: ok
+own passphrase first: ok
+common passphrase: ok
+object without array: Error ERR_CRYPTO_OPERATION_FAILED Unable to load PFX certificate
+Uint8Array: ok
+text: Error undefined not enough data
+nothing in it: Error undefined not enough data
+cut short: Error undefined not enough data
+with more after it: ok
+number: Error ERR_CRYPTO_OPERATION_FAILED Unable to load PFX certificate
+passphrase a number: TypeError ERR_INVALID_ARG_TYPE Pass phrase must be a buffer
+PBE-SHA1-3DES key: ok
+PBE-SHA1-3DES key, wrong: Error ERR_OSSL_BAD_DECRYPT error:1C800064:Provider routines::bad decrypt
+damaged: 11 of 11 refused
+server's chain: client true leaf,pfx-ca undefined | server false null undefined
+client does not know the CA: client SELF_SIGNED_CERT_IN_CHAIN | server ECONNRESET
+client without the CA, which its PFX brings: client true leaf,pfx-ca leaf | server false null undefined
+server asks, client answers: client true leaf,pfx-ca leaf | server true null leaf
+server refuses another CA's: client true leaf,pfx-ca other | server ECONNRESET
+server lets it be: client true leaf,pfx-ca other | server false SELF_SIGNED_CERT_IN_CHAIN other
+client refuses another CA's: client SELF_SIGNED_CERT_IN_CHAIN | server ECONNRESET

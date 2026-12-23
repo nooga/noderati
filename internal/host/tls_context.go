@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
@@ -227,6 +228,40 @@ func (c *secureCtx) useCert(leaf *x509.Certificate, chain [][]byte) error {
 	s.leaf, s.chain = leaf, chain
 	if !s.matches() {
 		s.key = nil // a certificate wins over a key set before it
+	}
+	return nil
+}
+
+// loadPKCS12 takes the key and certificate of a PFX file. Its other
+// certificates are the chain, and as in Node the context trusts them.
+func (c *secureCtx) loadPKCS12(data, pass []byte) error {
+	p, err := parsePKCS12(data, pass)
+	switch {
+	case err == errP12Unsupported:
+		return &cryptoError{vmInst: c.vmInst, code: "ERR_CRYPTO_UNSUPPORTED_OPERATION", msg: "Unsupported PKCS12 PFX data"}
+	case err != nil:
+		return &cryptoError{vmInst: c.vmInst, msg: err.Error()}
+	case p.key == nil:
+		return c.opErr("Unable to load private key from PFX data")
+	case !p.match:
+		return c.opErr("Unable to load certificate from PFX data")
+	}
+	chain := make([][]byte, 0, len(p.certs)-1)
+	for _, cert := range p.certs[1:] {
+		chain = append(chain, cert.Raw)
+	}
+	if err = c.useCert(p.certs[0], chain); err == nil {
+		err = c.useKey(p.key)
+	}
+	if err != nil {
+		var ce *cryptoError
+		if errors.As(err, &ce) {
+			return &cryptoError{vmInst: c.vmInst, msg: ce.props["reason"]}
+		}
+		return err
+	}
+	if len(p.certs) > 1 {
+		c.addCAs(p.certs[1:])
 	}
 	return nil
 }
@@ -611,6 +646,9 @@ func installSecureContextNatives(vmInst *vm.VM, b *vm.PlainObject, roots *defaul
 	}
 	set("contextCheck", func(*secureCtx, []vm.Value) error { return nil })
 	set("contextSetKey", func(c *secureCtx, args []vm.Value) error { return c.setKey(bytesOf(args, 0), bytesOf(args, 1)) })
+	set("contextLoadPKCS12", func(c *secureCtx, args []vm.Value) error {
+		return c.loadPKCS12(bytesOf(args, 0), bytesOf(args, 1))
+	})
 	set("contextSetCert", func(c *secureCtx, args []vm.Value) error { return c.setCert(bytesOf(args, 0)) })
 	set("contextAddCA", func(c *secureCtx, args []vm.Value) error {
 		c.addCAs(parseCACerts(bytesOf(args, 0)))
