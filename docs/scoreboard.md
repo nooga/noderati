@@ -158,7 +158,22 @@ The full run itself had 2565: five tests outside `flaky.txt` failed in it that
 fail no more often than on `main` when run alone.
 Workers, `cluster` and IPC handles, below, brought 148, to 2724. Another 13 were
 recorded as passing for a while, because an exception thrown by an `'exit'`
-listener, where they make their final checks, left the exit status at 0.
+listener, where they make their final checks, left the exit status at 0. TLS,
+below, brought 116, to 2840.
+
+`tls` went from 58 to 160 of 192 and `https` from 50 to 59 of 63. Connections
+close whichever side ends them, arguments are checked, certificate authorities,
+versions and cipher suites follow the options, and sessions, PFX files, contexts
+by server name and what is told of a peer's certificate work as in Node. Most of
+what still fails in `tls` is what Go's `crypto/tls` does not have: pre-shared
+keys, renegotiation, `getFinished()`, signature algorithms, the choice of a TLS
+1.3 suite and a second session ticket. `ALPNCallback`, `setKeyCert()`, OCSP,
+`keylog` and reading into a given buffer are missing too.
+`test-tls-error-stack.js` now skips itself, as under Node without OpenSSL
+engines. The full run had 2848: 14 of its passes, most of them false because of
+the exit status above, are not recorded, and six tests that failed in it do so
+no more often than on `main` when run alone. `test-tls-generic-stream.js` passes
+only now and then and is recorded as failing.
 
 `worker` went from 52 to 124 of 137, `cluster` from 43 to 80 of 80 and
 `child-process` from 66 to 82 of 100. Messages are cloned into records that
@@ -201,7 +216,7 @@ tests.
 `test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
 times out on the previous `main` as well.
 
-- **Tier 1: 2724 / 3792 Node tests pass (71.8%)**, 97 time out; 984
+- **Tier 1: 2840 / 3791 Node tests pass (74.9%)**, 69 time out; 985
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -237,14 +252,14 @@ are in `flaky.txt`.
 
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
-| http | 380 / 395 (96%) | | child-process | 82 / 100 (82%) |
+| http | 383 / 395 (97%) | | child-process | 82 / 100 (82%) |
 | fs | 258 / 317 (81%) | | repl | 65 / 84 (77%) |
-| http2 | 231 / 248 (93%) | | process | 52 / 82 (63%) |
+| http2 | 232 / 248 (94%) | | process | 52 / 82 (63%) |
 | stream | 158 / 209 (76%) | | cluster | 80 / 80 (100%) |
-| tls | 58 / 193 (30%) | | dgram | 61 / 67 (91%) |
+| tls | 160 / 192 (83%) | | dgram | 61 / 67 (91%) |
 | net | 123 / 153 (80%) | | buffer | 52 / 62 (84%) |
 | esm | 105 / 142 (74%) | | zlib | 43 / 62 (69%) |
-| worker | 124 / 137 (91%) | | https | 50 / 63 (79%) |
+| worker | 124 / 137 (91%) | | https | 59 / 63 (94%) |
 | crypto | 64 / 121 (53%) | | webcrypto | 9 / 44 (20%) |
 | vm | 99 / 107 (93%) | | timers | 41 / 48 (85%) |
 
