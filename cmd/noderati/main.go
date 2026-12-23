@@ -7,6 +7,7 @@ import (
 	_ "net/http/pprof"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nooga/noderati/internal/host"
@@ -39,6 +40,9 @@ func main() {
 	host.NodeOptions = env.execArgv
 	host.UserConditions = cli.conditions
 	startMemoryGuard(cli.execArgv)
+	if cli.usage == "" {
+		cli.usage = conflictingOptions(append(env.execArgv, cli.execArgv...))
+	}
 	if cli.usage != "" {
 		fmt.Fprintf(os.Stderr, "%s: %s\n", os.Args[0], cli.usage)
 		os.Exit(9)
@@ -117,7 +121,18 @@ var nodeValueOptions = map[string]bool{
 	"--test-skip-pattern": true, "--test-concurrency": true, "--test-timeout": true,
 	"--test-isolation": true, "--test-shard": true, "--test-rerun-failures": true,
 	"--test-random-seed": true, "--test-global-setup": true,
-	"--stack-trace-limit": true, "--max-http-header-size": true, "--dns-result-order": true,
+	"--stack-trace-limit": true, "--max-http-header-size": true, "--tls-cipher-list": true, "--tls-keylog": true, "--dns-result-order": true,
+}
+
+// conflictingOptions names the first two options that cannot be used together.
+func conflictingOptions(args []string) string {
+	for _, pair := range [][2]string{{"--tls-min-v1.3", "--tls-max-v1.2"},
+		{"--use-openssl-ca", "--use-system-ca"}, {"--use-openssl-ca", "--use-bundled-ca"}} {
+		if slices.Contains(args, pair[0]) && slices.Contains(args, pair[1]) {
+			return fmt.Sprintf("either %s or %s can be used, not both", pair[0], pair[1])
+		}
+	}
+	return ""
 }
 
 // parseNodeArgs follows Node's own command line shape: options first

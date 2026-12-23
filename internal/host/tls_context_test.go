@@ -167,3 +167,10 @@ func TestBundledCertsParse(t *testing.T) {
 		t.Errorf("read %d of %d certificates", got, want)
 	}
 }
+
+// TestTLSVersionsMatchNode: versions and cipher suites. The command line's
+// options are in cmd/noderati's tests.
+func TestTLSVersionsMatchNode(t *testing.T) {
+	t.Setenv("TLS_TEST_DIR", writeTestPKI(t))
+	compareWithNodeOutput(t, "testdata/tlsversions")
+}

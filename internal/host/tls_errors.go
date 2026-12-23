@@ -18,8 +18,11 @@ type tlsReason struct {
 }
 
 var (
-	errNoSigAlg       = errors.New("tls: no suitable signature algorithm")
-	errNoSharedCipher = errors.New("tls: no shared cipher")
+	errNoSigAlg          = errors.New("tls: no suitable signature algorithm")
+	errNoSharedCipher    = errors.New("tls: no shared cipher")
+	errNoProtocols       = errors.New("tls: no protocols available")
+	errUnexpectedMessage = errors.New("tls: unexpected message")
+	errNoCiphers         = errors.New("tls: no ciphers available")
 )
 
 // tlsAlerts has the alerts a peer may send, by crypto/tls's text for them.
@@ -66,6 +69,8 @@ var tlsLocalErrors = []struct {
 }{
 	{errNoSigAlg.Error(), tlsReason{118, "no suitable signature algorithm"}},
 	{errNoSharedCipher.Error(), tlsReason{193, "no shared cipher"}},
+	{errNoProtocols.Error(), tlsReason{191, "no protocols available"}},
+	{errNoCiphers.Error(), tlsReason{181, "no ciphers available"}},
 	{"offered only unsupported versions", tlsReason{258, "unsupported protocol"}},
 	{"server selected unsupported protocol version", tlsReason{258, "unsupported protocol"}},
 	{"no cipher suite supported by both", tlsReason{193, "no shared cipher"}},

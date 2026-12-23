@@ -1051,6 +1051,9 @@ native.register({
     define("require", require);
     define("__filename", name);
     define("__dirname", ".");
+    // Here crypto is the module, not the web's object.
+    Object.defineProperty(globalThis, "crypto", {
+      get: () => require("crypto"), set(v) { define("crypto", v); }, configurable: true, enumerable: true });
   },
 });
 

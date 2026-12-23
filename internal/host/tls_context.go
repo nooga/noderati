@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"slices"
 	"strings"
@@ -429,21 +430,115 @@ func (c *secureCtx) checkDHParam(data []byte) (warning string, err error) {
 	return "", nil
 }
 
-// versions returns the range of versions left by all that limits it.
-func (c *secureCtx) versions() (lo, hi uint16) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.minVersion, c.maxVersion
+// versions returns the range of versions left by all that limits it: the
+// options, the security level and the cipher lists.
+func (c *secureCtx) versions() (lo, hi uint16, err error) {
+	disabled := map[uint16]bool{
+		tls.VersionTLS10: c.options&sslOpNoTLSv1 != 0 || c.secLevel > 0,
+		tls.VersionTLS11: c.options&sslOpNoTLSv11 != 0 || c.secLevel > 0,
+		tls.VersionTLS12: c.options&sslOpNoTLSv12 != 0,
+		tls.VersionTLS13: c.options&sslOpNoTLSv13 != 0,
+	}
+	no12, no13 := len(c.ciphers) == 0, true
+	for _, id := range c.suites13 {
+		no13 = no13 && tls.CipherSuiteName(id) == fmt.Sprintf("0x%04X", id)
+	}
+	no13 = no13 && c.suites13 != nil
+	err = errNoProtocols
+	for v := uint16(tls.VersionTLS13); v >= tls.VersionTLS10; v-- {
+		if v < c.minVersion || c.maxVersion != 0 && v > c.maxVersion || disabled[v] {
+			if hi != 0 {
+				break // like OpenSSL, no gaps
+			}
+			continue
+		}
+		if v == tls.VersionTLS13 && no13 || v < tls.VersionTLS13 && no12 {
+			err = errNoCiphers // unless there is another version
+			if hi != 0 {
+				break
+			}
+			continue
+		}
+		if hi == 0 {
+			hi = v
+		}
+		lo = v
+	}
+	if hi != 0 {
+		err = nil
+	}
+	return lo, hi, err
 }
 
-// configure puts what the context holds into a config.
-func (c *secureCtx) configure(conf *tls.Config) {
+// configure puts what the context holds into a config. An error means that
+// no connection can come of it.
+func (c *secureCtx) configure(conf *tls.Config) error {
 	c.identify(conf)
-	conf.MinVersion, conf.MaxVersion = c.versions()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	lo, hi, err := c.versions()
+	conf.MinVersion, conf.MaxVersion = lo, hi
 	conf.CipherSuites = c.ciphers
 	conf.CurvePreferences = c.curves
+	return err
+}
+
+// pickSuite chooses the cipher suite for a client, as OpenSSL does: the first
+// that both have, in the server's order with SSL_OP_CIPHER_SERVER_PREFERENCE
+// and otherwise in the client's, among those that fit the certificates.
+// crypto/tls would go by an order of its own. In TLS 1.3 it cannot be told
+// what to choose, so there it is only seen to that something is left.
+func (c *secureCtx) pickSuite(conf *tls.Config, hello *tls.ClientHelloInfo) ([]uint16, error) {
+	var version uint16
+	for _, v := range hello.SupportedVersions {
+		if v >= conf.MinVersion && v <= conf.MaxVersion {
+			version = max(version, v)
+		}
+	}
+	if version == 0 {
+		return conf.CipherSuites, nil // crypto/tls will say so
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if version == tls.VersionTLS13 {
+		for _, id := range c.suites13 {
+			if slices.Contains(hello.CipherSuites, id) {
+				return conf.CipherSuites, nil
+			}
+		}
+		if c.suites13 == nil {
+			return conf.CipherSuites, nil
+		}
+		return nil, errNoSharedCipher
+	}
+	first, second := hello.CipherSuites, conf.CipherSuites
+	if c.options&sslOpServerPrefer != 0 {
+		first, second = second, first
+	}
+	for _, id := range first {
+		if slices.Contains(second, id) && suiteFits(id, version, conf, hello) {
+			return []uint16{id}, nil
+		}
+	}
+	return nil, errNoSharedCipher
+}
+
+func suiteFits(id, version uint16, conf *tls.Config, hello *tls.ClientHelloInfo) bool {
+	name := tls.CipherSuiteName(id)
+	ecdhe := strings.HasPrefix(name, "TLS_ECDHE_")
+	if ecdhe && len(hello.SupportedCurves) > 0 && len(conf.CurvePreferences) > 0 &&
+		!slices.ContainsFunc(conf.CurvePreferences, func(g tls.CurveID) bool { return slices.Contains(hello.SupportedCurves, g) }) {
+		return false
+	}
+	for _, suite := range slices.Concat(tls.CipherSuites(), tls.InsecureCipherSuites()) {
+		if suite.ID == id && !slices.Contains(suite.SupportedVersions, version) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(conf.Certificates, func(cert tls.Certificate) bool {
+		_, isRSA := cert.Leaf.PublicKey.(*rsa.PublicKey)
+		return isRSA != strings.HasPrefix(name, "TLS_ECDHE_ECDSA_")
+	})
 }
 
 // identify puts who the context is, and whom it trusts, into a config.

@@ -20,6 +20,11 @@ const {
 } = codes;
 
 tlsDefaults.DEFAULT_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-RSA-AES256-SHA256:DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA";
+tlsDefaults.DEFAULT_CIPHERS = cliOption("--tls-cipher-list", true) || tlsDefaults.DEFAULT_CIPHERS;
+tlsDefaults.DEFAULT_MIN_VERSION = cliOption("--tls-min-v1.0") ? "TLSv1" :
+  cliOption("--tls-min-v1.1") ? "TLSv1.1" :
+  !cliOption("--tls-min-v1.2") && cliOption("--tls-min-v1.3") ? "TLSv1.3" : "TLSv1.2";
+tlsDefaults.DEFAULT_MAX_VERSION = !cliOption("--tls-max-v1.3") && cliOption("--tls-max-v1.2") ? "TLSv1.2" : "TLSv1.3";
 const CLIENT_RENEG_LIMIT = 3;
 const CLIENT_RENEG_WINDOW = 600;
 
@@ -694,7 +699,7 @@ function connect(...args) {
   if (!options.keepAlive) options.singleUse = true;
   validateFunction(options.checkServerIdentity, "options.checkServerIdentity");
   validateNumber(options.minDHSize, "options.minDHSize", 1);
-  const context = options.secureContext || createSecureContext(options);
+  const context = options.secureContext || tlsModule.createSecureContext(options);
   if (options.servername && net.isIP(options.servername)) {
     throw new ERR_INVALID_ARG_VALUE("options.servername", options.servername, "Setting the TLS ServerName to an IP address is not permitted.");
   }

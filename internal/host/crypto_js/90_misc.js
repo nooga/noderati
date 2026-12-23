@@ -3,6 +3,14 @@
 
 const defaultCipherList = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-RSA-AES256-SHA256:DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA";
 
+// cipherListOption is --tls-cipher-list, if it was given.
+function cipherListOption() {
+  const args = [...(process.env.NODE_OPTIONS || "").split(" "), ...process.execArgv];
+  const i = args.findLastIndex((a) => a === "--tls-cipher-list" || a.startsWith("--tls-cipher-list="));
+  if (i < 0) return undefined;
+  return args[i].includes("=") ? args[i].slice("--tls-cipher-list=".length) : args[i + 1];
+}
+
 const constants = Object.freeze({
   __proto__: null,
   OPENSSL_VERSION_NUMBER: 811597856,
@@ -60,7 +68,7 @@ const constants = Object.freeze({
   POINT_CONVERSION_COMPRESSED: 2,
   POINT_CONVERSION_UNCOMPRESSED: 4,
   POINT_CONVERSION_HYBRID: 6,
-  defaultCipherList,
+  defaultCipherList: cipherListOption() ?? defaultCipherList,
 });
 
 function getFips() {

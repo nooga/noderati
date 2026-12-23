@@ -93,6 +93,7 @@ type tlsTransport struct {
 	prefix  []byte
 	readErr error // follows prefix
 	muted   atomic.Bool
+	greeted bool // a ClientHello came in
 }
 
 // release sends what was held back; from now on nothing is.
@@ -150,8 +151,11 @@ func (t *tlsTransport) alert(code byte) {
 
 // explain returns what the peer said, or how it hung up, if the handshake
 // failed because it no longer listens: crypto/tls stops at the failed write.
-func (t *tlsTransport) explain(err error) error {
+func (t *tlsTransport) explain(err error, isServer bool) error {
 	var op *net.OpError
+	if isServer && !t.greeted && errors.As(err, &op) && op.Op == "remote error" {
+		return errUnexpectedMessage // an alert instead of a ClientHello
+	}
 	if !errors.As(err, &op) || op.Op != "write" {
 		return err
 	}
@@ -200,6 +204,7 @@ type tlsStart struct {
 	hello        bool   // ask JS (onclienthello) about the ClientHello
 	refuse       bool   // a TLS 1.2 server is not to answer a bad client
 	prefix       []byte
+	unusable     error // why the context cannot make a connection
 }
 
 var (
@@ -231,6 +236,12 @@ func (h *netHandle) handshake(s *tlsStart) {
 	}
 	transport.prefix = append(s.prefix, transport.prefix...)
 	transport.holding = true
+	if s.unusable != nil && !l.isServer {
+		transport.alert(70)
+		_ = transport.release()
+		h.handshakeFailed(s.unusable)
+		return
+	}
 	var tc *tls.Conn
 	if l.isServer {
 		h.serverHooks(s, transport)
@@ -243,7 +254,7 @@ func (h *netHandle) handshake(s *tlsStart) {
 	h.conn = tc
 	h.mu.Unlock()
 	if err := tc.HandshakeContext(context.Background()); err != nil {
-		err = transport.explain(err)
+		err = transport.explain(err, l.isServer)
 		if h.js != nil {
 			_ = transport.release() // needs the VM thread
 			h.handshakeFailed(err)
@@ -353,6 +364,16 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 		l.mu.Lock()
 		l.servername = hello.ServerName
 		l.mu.Unlock()
+		transport.greeted = true
+		switch s.unusable {
+		case nil:
+		case errNoCiphers:
+			transport.alert(40)
+			return nil, errNoSharedCipher
+		default:
+			transport.alert(70)
+			return nil, s.unusable
+		}
 		c := conf
 		if s.hello {
 			ctx, err := h.askClientHello(hello)
@@ -375,9 +396,16 @@ func (h *netHandle) serverHooks(s *tlsStart, transport *tlsTransport) {
 			}
 			return nil, errNoSharedCipher
 		}
-		if c == conf {
-			return nil, nil
+		suites, err := l.ctx.pickSuite(c, hello)
+		if err != nil {
+			transport.alert(40)
+			return nil, err
 		}
+		if c == conf {
+			c = conf.Clone()
+			c.GetConfigForClient = nil
+		}
+		c.CipherSuites = suites
 		return c, nil
 	}
 }
@@ -501,7 +529,7 @@ func (h *netHandle) tlsConfig(o *vm.PlainObject) *tlsStart {
 	if v, ok := o.GetOwn("prefix"); ok && v.AsTypedArray() != nil {
 		s.prefix = append([]byte(nil), valueToBytes(h.vmInst, v)...)
 	}
-	l.ctx.configure(s.conf)
+	s.unusable = l.ctx.configure(s.conf)
 	if alpn := stringArrayOpt(o, "ALPNProtocols"); len(alpn) > 0 {
 		s.conf.NextProtos = alpn
 	}
@@ -581,9 +609,14 @@ func installTLSHandleMethods(h *netHandle) {
 		o := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
 		o.SetOwn("name", vm.NewString(goToOpenSSLCipher(std)))
 		o.SetOwn("standardName", vm.NewString(std))
-		ver := "TLSv1/SSLv3"
-		if cs.Version == tls.VersionTLS13 {
-			ver = "TLSv1.3"
+		ver := "TLSv1.3" // the first version to have the suite
+		for _, suite := range opensslCiphers() {
+			if suite.id == cs.CipherSuite {
+				ver = suite.version
+			}
+		}
+		if ver == "TLSv1" {
+			ver = "TLSv1.0"
 		}
 		o.SetOwn("version", vm.NewString(ver))
 		return vm.NewValueFromPlainObject(o), nil

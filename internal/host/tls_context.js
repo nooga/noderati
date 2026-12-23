@@ -13,13 +13,14 @@ const {
 
 // cliOption reads one of node's command line options; NODE_OPTIONS count as if
 // they came first. A worker has a process.execArgv of its own.
-export function cliOption(name) {
+export function cliOption(name, takesValue = false) {
   const no = "--no-" + name.slice(2);
+  const args = [...tb.nodeOptions(), ...process.execArgv];
   let value;
-  for (const a of [...tb.nodeOptions(), ...process.execArgv]) {
-    if (a === name) value = true;
-    else if (a === no) value = false;
-    else if (a.startsWith(name + "=")) value = a.slice(name.length + 1);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === name) value = takesValue ? args[++i] : true;
+    else if (args[i] === no) value = false;
+    else if (args[i].startsWith(name + "=")) value = args[i].slice(name.length + 1);
   }
   return value;
 }
