@@ -417,37 +417,21 @@ func asPlainObjectSafe(v vm.Value) *vm.PlainObject {
 	return v.AsPlainObject()
 }
 
-// wasmMemoryBridge is the copy-based JS<->wasm linear memory bridge:
-// wazero's api.Memory.Read/Write are real, write-through views into the
-// actual wasm linear memory (confirmed directly against a real fixture
-// module, not assumed from docs alone), but that view *disconnects* on
-// any capacity change (memory.grow), and paserati's own
-// ArrayBufferObject has no exported way to alias an externally-owned
-// []byte as its backing store (`data` is unexported - see buffer.go's
-// own doc comment on the same limitation). So this bridges by copying
-// at the two points where JS and wasm code can actually observe each
-// other's writes:
-//
-//   - syncIn(): pushes the current cached ArrayBuffer's bytes into real
-//     wasm memory, called immediately before any call that crosses into
-//     wasm (an exported function invocation).
-//   - markDirty()+bufferValue(): after such a call returns, wasm may have
-//     written into its own memory (and/or grown it) - rather than
-//     eagerly copying out every time (real undici's own llhttp Parser
-//     always re-reads `.memory.buffer` fresh rather than caching it, so
-//     eager sync-out isn't needed for that real call site), the dirty
-//     flag defers the actual copy to the next `.buffer` access.
-//
-// Never syncs out over an uncommitted JS-side write: bufferValue() only
-// refreshes from wasm when dirty or when wasm's own memory size changed
-// (a real grow), so a JS write made via `new Uint8Array(mem.buffer).set(...)`
-// that hasn't crossed into wasm yet is never silently discarded.
+// wasmMemoryBridge exposes a wazero memory as `memory.buffer`: an ArrayBuffer
+// over wazero's own bytes (vm.NewExternalArrayBuffer), so writes from JS and
+// from wasm are each seen by the other with nothing copied at a call boundary.
+// wazero's view of its memory (api.Memory.Read) is write-through but may be
+// reallocated when the memory grows, so the buffer is detached and the next
+// `.buffer` read makes a new one: on every JS `memory.grow(n)`, `grow(0)`
+// included, and, through detachIfGrown where control passes back to JS (an
+// import call, an export's return), whenever a grow inside wasm changed the
+// size. A wasm `memory.grow 0` changes nothing wazero holds, so the buffer
+// stays valid, but unlike in node it also stays attached.
 type wasmMemoryBridge struct {
 	mu    sync.Mutex
 	mem   api.Memory
 	ab    *vm.ArrayBufferObject
 	abVal vm.Value
-	dirty bool
 	size  int
 }
 
@@ -455,198 +439,43 @@ func newWasmMemoryBridge(mem api.Memory) *wasmMemoryBridge {
 	return &wasmMemoryBridge{mem: mem, abVal: vm.Undefined}
 }
 
-// syncIn must never push a *dirty* cached buffer into wasm memory - a
-// real, confirmed bug (round 87, docs/real-node-plan.md) fixed here:
-// dirty means "wasm may have written to memory more recently than this
-// cache reflects", so the cache is stale relative to real memory by
-// definition, and blindly writing it back would roll back whatever
-// wasm itself wrote in between, discarding real progress rather than
-// committing a pending JS write. This bit real undici's own
-// llhttp_execute/malloc/free/llhttp_execute pattern (routine for any
-// response whose body needs a bigger scratch buffer mid-stream, i.e.
-// almost every response above the initial ~4KB default): the first
-// execute() call updates the parser's own internal state directly in
-// wasm memory and leaves the bridge dirty; free()+malloc() are two
-// more exported calls that run *without* JS ever touching `.buffer`
-// in between (buffer growth only re-touches `.buffer` afterward, to
-// write the next chunk) - so under the old code, each of those two
-// calls' own syncIn() re-pushed the *pre-first-execute* stale
-// snapshot, silently resetting the parser's progress. The second
-// execute() call then ran against a wasm-memory image that looked
-// like the parser had never processed the first chunk at all -
-// confirmed directly via a minimal, undici-free repro (two
-// llhttp_execute() calls on one parser, split response, a free()+
-// malloc() growth cycle between them): llhttp incorrectly re-fired
-// on_message_begin and returned a parse error on the second call,
-// while the exact same two-call split with no malloc/free growth in
-// between (a single, sufficiently-large buffer allocated once)
-// completed correctly (on_body + on_message_complete as expected).
-// This is what silently hung real undici's fetch() for any GET/POST
-// whose body arrived in more than one physical socket read once it
-// exceeded the scratch buffer's current size - see Round 87's entry
-// for the full diagnosis chain (net.go's own paused-mode Readable
-// delivery was fully exonerated first, via a separate trace, before
-// landing here).
-func (b *wasmMemoryBridge) syncIn() {
+// detachIfGrown runs where control passes back to JS: it detaches the buffer
+// if wasm grew its memory in the meantime.
+func (b *wasmMemoryBridge) detachIfGrown() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.ab == nil || b.dirty {
-		return // no cached buffer, or the cache is already known-stale
-		// relative to wasm's own more recent writes - nothing here is a
-		// genuine pending JS write to commit; the bug above (a stale
-		// dirty cache being pushed anyway) is exactly what this guards.
-	}
-	data := b.ab.GetData()
-	if len(data) > 0 {
-		b.mem.Write(0, data)
+	if size := int(b.mem.Size()); size != b.size {
+		b.detachLocked()
+		b.size = size
 	}
 }
 
-func (b *wasmMemoryBridge) markDirty() {
-	b.mu.Lock()
-	b.dirty = true
-	b.mu.Unlock()
-}
-
-// forceSyncIn unconditionally pushes the cached ArrayBuffer's current
-// bytes into real wasm memory - the counterpart to syncOut() (which
-// unconditionally pulls the other way), used to bracket a host *import*
-// call (wasm calling into JS mid-execution, not the outer JS-calls-an-
-// export boundary syncIn()/syncOut() already bracket).
-//
-// Unlike syncIn(), this ignores the dirty flag entirely, on purpose:
-// real Emscripten-generated glue (confirmed directly against real
-// sql.js's own environ_get/getcwd/etc. import implementations) never
-// re-reads `.buffer` per call the way this bridge's dirty-flag
-// freshness tracking assumes - it fetches the live view exactly once,
-// right after instantiation (`updateMemoryViews()`), caches it in a
-// module-level variable, and reuses that same view for the module's
-// entire lifetime (matching the doc comment on detachIfGrownLocked:
-// real callers only re-touch `.buffer` after detecting a grow, not on
-// every call). So `dirty` stays permanently true from the very first
-// markDirty() onward, and a syncIn() gated on `!dirty` (correct for
-// the outer export-call boundary's own JS-writes-via-fresh-.buffer-
-// read case) never fires for this far more common caching pattern -
-// confirmed directly: a minimal .wat repro using a fresh `.buffer`
-// fetch inside the import round-tripped correctly through a
-// dirty-gated syncIn(), but real sql.js's own environ_get (writing
-// through a long-cached view) did not, leaving wasm's real memory
-// holding zero bytes where real environment-variable text should be,
-// eventually surfacing many calls later as sqlite3's own spurious
-// "out of memory" (garbage/zeroed state its allocator init depends on).
-// Safe to call unconditionally specifically because callers always
-// pair it with a matching syncOut() immediately before invoking the
-// same import (see makeHostImportTrampoline): that pull guarantees the
-// cache is an accurate, wasm-fresh baseline the instant JS is handed
-// it, so anything different by the time this runs can only be a real
-// write that same JS call just made - never stale data clobbering a
-// wasm-internal write made outside this bracket.
-func (b *wasmMemoryBridge) forceSyncIn() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.ab == nil {
-		return
-	}
-	data := b.ab.GetData()
-	if len(data) > 0 {
-		b.mem.Write(0, data)
-	}
-}
-
-// detachIfGrownLocked detaches the currently-vended ArrayBuffer (if any)
-// the moment a real memory.grow is observed (currentSize != b.size),
-// instead of waiting for the next `.buffer` property read to notice.
-// Callers must hold b.mu.
-//
-// A real `WebAssembly.Memory.buffer`'s identity only changes on a grow,
-// and a real engine detaches every existing view over the old buffer the
-// instant that grow happens - there's no "wait for JS to ask again"
-// step. This copy-based bridge (paserati's ArrayBufferObject can't alias
-// an externally-owned []byte, so `.buffer` is never a true zero-copy
-// view) can't do that for free, so it needs to detach proactively to
-// match. Code that never caches `.buffer` across calls (real undici's
-// llhttp call site re-reads it fresh every time) doesn't notice the
-// difference. Code that does cache it, the spec-compliant way -
-// wasm-bindgen's own getUint8ArrayMemory0 only re-wraps
-// `wasm.memory.buffer` when the cached view's `.byteLength` reads back
-// 0 - needs this: without it, a grow that happens while nothing asks
-// for `.buffer` leaves the old cached view looking valid (non-zero
-// byteLength) but frozen at stale, pre-grow contents. That's exactly
-// what made the real photon probe's get_bytes()/get_bytes_jpeg() come
-// back length-correct but all-zero, until this fix (see
-// docs/real-node-plan.md's Round 96 for the verification).
-func (b *wasmMemoryBridge) detachIfGrownLocked(currentSize int) {
-	if currentSize == b.size {
-		return
-	}
+func (b *wasmMemoryBridge) detachLocked() {
 	if b.ab != nil {
 		b.ab.Detach()
 		b.ab = nil
 		b.abVal = vm.Undefined
 	}
-	b.size = currentSize
-	b.dirty = true
 }
 
-// syncOut eagerly copies wasm's current memory bytes into the
-// already-vended ArrayBuffer, rather than deferring that copy to the
-// next `.buffer` property read the way markDirty() alone would (a read
-// that, per detachIfGrownLocked's own doc comment, real caller code is
-// entitled to never make again once it has cached a view).
-func (b *wasmMemoryBridge) syncOut() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	currentSize := int(b.mem.Size())
-	b.detachIfGrownLocked(currentSize)
-	if b.ab == nil {
-		// Nothing vended yet, or just detached above by a grow - the
-		// next `.buffer` access builds a fresh buffer via bufferValue().
-		return
-	}
-	if view, ok := b.mem.Read(0, uint32(currentSize)); ok {
-		copy(b.ab.GetData(), view)
-	}
-	b.dirty = false
-}
-
-// bufferValue returns the current `.buffer` value: the already-vended
-// ArrayBuffer (refreshed in place first if dirty - see syncOut, which
-// runs this same refresh eagerly after every exported-function call, so
-// this is typically a no-op by the time JS reads `.buffer`), or a fresh
-// one built from wasm's current memory if none has been vended yet
-// (including right after detachIfGrownLocked cleared the old one).
+// bufferValue returns the current `.buffer`, making a new one over wasm's
+// memory after a grow detached the last.
 func (b *wasmMemoryBridge) bufferValue() vm.Value {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	currentSize := int(b.mem.Size())
-	b.detachIfGrownLocked(currentSize)
-
-	if b.ab != nil {
-		if b.dirty {
-			if view, ok := b.mem.Read(0, uint32(currentSize)); ok {
-				copy(b.ab.GetData(), view)
-			}
-			b.dirty = false
+	size := int(b.mem.Size())
+	if size != b.size {
+		b.detachLocked()
+		b.size = size
+	}
+	if b.ab == nil {
+		view, ok := b.mem.Read(0, uint32(size))
+		if !ok {
+			view = nil
 		}
-		return b.abVal
+		b.abVal = vm.NewExternalArrayBuffer(view)
+		b.ab = b.abVal.AsArrayBuffer()
 	}
-
-	view, ok := b.mem.Read(0, uint32(currentSize))
-	if !ok {
-		// Reading a module's own full current memory range
-		// (offset 0, length mem.Size()) should never fail - if it
-		// somehow does, don't fabricate a plausible-looking but wrong
-		// zero-filled buffer's worth of *garbage*; a zero-filled one is
-		// the most honest fallback left once detachIfGrownLocked has
-		// already dropped the old reference.
-		view = nil
-	}
-	newABVal := vm.NewArrayBuffer(currentSize)
-	newAB := newABVal.AsArrayBuffer()
-	copy(newAB.GetData(), view)
-	b.ab = newAB
-	b.abVal = newABVal
-	b.dirty = false
 	return b.abVal
 }
 
@@ -658,12 +487,10 @@ func (b *wasmMemoryBridge) grow(delta int) (int, error) {
 	if !ok {
 		return 0, fmt.Errorf("failed to grow memory by %d page(s)", delta)
 	}
-	// Explicit JS-driven grow needs the same eager detach
-	// detachIfGrownLocked gives implicit (wasm-internal) growth via
-	// syncOut - per spec, growing memory.buffer detaches the
-	// previously-vended ArrayBuffer immediately, not on next access.
+	// Memory.prototype.grow detaches the old buffer even when delta is 0.
 	b.mu.Lock()
-	b.detachIfGrownLocked(int(b.mem.Size()))
+	b.detachLocked()
+	b.size = int(b.mem.Size())
 	b.mu.Unlock()
 	return int(prevPages), nil
 }
@@ -1134,49 +961,8 @@ func (e *wasmJSCallPanic) Unwrap() error { return e.err }
 // original JS exception value out of fn.Call's error and re-throw it
 // faithfully.
 //
-// Also brackets the call with syncOut()/forceSyncIn() (pull-then-push),
-// the same pair of primitives wrapWasmExportedFunction uses at the
-// *outer* JS->wasm boundary, applied here to the *inner* wasm->JS->wasm
-// boundary a host import call represents - fixing a real, previously-
-// undiagnosed noderati bug (this investigation's own
-// docs/real-node-plan.md, the sql.js "out of memory" round): without
-// this, a JS import callback that writes into `memory.buffer` (real
-// Emscripten glue's environ_get/getcwd/fd_read/etc. all do exactly
-// this - the entire point of those imports is to hand wasm data it
-// can't fetch itself) only ever lands in wasmMemoryBridge's *cached*
-// ArrayBuffer, never in wazero's own real linear memory - because the
-// only place that cache was ever pushed back (syncIn) was immediately
-// before the *outer* exported-function call begins, gated on
-// `!dirty`, and markDirty() (called right before that same outer call)
-// leaves it permanently dirty from that point on, so the gate never
-// opens again. wasm bytecode reads real memory directly, so it never
-// observes the write at all.
-//
-// A first attempt just called markDirty()+syncIn() (the dirty-gated
-// pair) around the import call instead of syncOut()+forceSyncIn() -
-// confirmed directly with a minimal, dependency-free .wat repro (one
-// import that writes a byte via a *freshly re-fetched*
-// `new Uint8Array(memory.buffer)`, one export that calls it then reads
-// the same byte back) that this fixed *that* shape. But real sql.js's
-// own environ_get et al don't re-fetch `.buffer` per call the way that
-// repro did - real Emscripten glue fetches the live view exactly once,
-// right after instantiation, caches it in a module-level variable, and
-// reuses that same view for the module's entire lifetime (matching the
-// existing doc comment on detachIfGrownLocked). So `dirty` never gets
-// reset by a fresh `.buffer` read during any later import call, stays
-// permanently true, and syncIn()'s own `!dirty` guard never opens -
-// confirmed directly by dumping the real bytes environ_get was supposed
-// to have written into wasm memory a few calls later (real Node: the
-// actual "USER=web_user..." text; noderati with the markDirty()+
-// syncIn() fix: still all zero bytes). syncOut()+forceSyncIn() fixes
-// this because it doesn't rely on JS having touched `.buffer` at all:
-// syncOut() unconditionally pulls a fresh, accurate cache from real
-// memory right before handing control to JS (so whichever way JS
-// writes - a live cached view or a fresh fetch - lands on an accurate
-// baseline), and forceSyncIn() unconditionally pushes that cache back
-// afterward. See forceSyncIn's own doc comment for why the
-// unconditional push is safe specifically because syncOut() always
-// runs immediately before it in this same bracket.
+// Before calling JS it runs detachIfGrown on every memory, so a callback
+// never reads a buffer over memory a grow during this call replaced.
 func makeHostImportTrampoline(vmInst *vm.VM, jsFn vm.Value, params, results []api.ValueType, bridges *[]*wasmMemoryBridge) api.GoFunc {
 	return func(ctx context.Context, stack []uint64) {
 		args := make([]vm.Value, len(params))
@@ -1184,12 +970,9 @@ func makeHostImportTrampoline(vmInst *vm.VM, jsFn vm.Value, params, results []ap
 			args[i] = wazeroU64ToJSValue(stack[i], t)
 		}
 		for _, b := range *bridges {
-			b.syncOut()
+			b.detachIfGrown()
 		}
 		result, err := vmInst.Call(jsFn, vm.Undefined, args)
-		for _, b := range *bridges {
-			b.forceSyncIn()
-		}
 		if err != nil {
 			panic(&wasmJSCallPanic{err: err})
 		}
@@ -1297,10 +1080,9 @@ func instantiateWasmModule(vmInst *vm.VM, instanceProtoVal, memoryProtoVal, tabl
 
 	// Declared before the import-building loop below (not just before
 	// the exported-memory-discovery loop further down, where it used to
-	// live) because makeHostImportTrampoline needs to bracket every
-	// nested wasm->JS import call with the same
-	// markDirty()/syncIn() pair the outer exported-call boundary uses
-	// (see its own doc comment) - and those trampolines are built here,
+	// live) because makeHostImportTrampoline checks every memory for
+	// growth before each nested wasm->JS import call (see its own doc
+	// comment) - and those trampolines are built here,
 	// before any exported memory (and its bridge) has been discovered.
 	// Passed to the trampoline maker as a pointer so each closure sees
 	// this slice fully populated once the loop below fills it in,
@@ -1409,30 +1191,12 @@ func instantiateWasmModule(vmInst *vm.VM, instanceProtoVal, memoryProtoVal, tabl
 }
 
 // wrapWasmExportedFunction wraps one wazero-exported function as a real
-// JS-callable native function: syncs every known memory bridge in
-// (JS-side writes made since the last crossing) immediately before the
-// call, invokes the real wasm function, then marks those bridges dirty
-// so the next `.buffer` access re-syncs out from wasm's own current
-// state (including any grow that happened during this very call).
+// JS-callable native function: it invokes the wasm function, then runs
+// detachIfGrown on every memory so JS doesn't keep a buffer over memory a
+// grow during the call replaced.
 func wrapWasmExportedFunction(vmInst *vm.VM, fn api.Function, params, resultsT []api.ValueType, bridges []*wasmMemoryBridge, runtimeErrorCtor vm.Value) vm.Value {
 	name := fn.Definition().DebugName()
 	return vm.NewNativeFunction(len(params), false, name, func(args []vm.Value) (vm.Value, error) {
-		for _, b := range bridges {
-			b.syncIn()
-			// Mark dirty immediately, *before* the call, not just after
-			// it returns. syncIn() just committed every pending JS write
-			// into wasm memory, so wasm's own memory is authoritative
-			// starting now - and wasm may call back into JS (a host
-			// import) *during* fn.Call below, before this wrapper ever
-			// returns. If a host import reads memory.buffer expecting to
-			// see bytes wasm wrote earlier in this same call (real
-			// llhttp callbacks do exactly this: they're invoked with
-			// pointers into memory wasm just populated), dirty must
-			// already be true so bufferValue() re-reads from wasm rather
-			// than handing back a stale cached ArrayBuffer.
-			b.markDirty()
-		}
-
 		callArgs := make([]uint64, len(params))
 		for i, t := range params {
 			var argVal vm.Value = vm.Undefined
@@ -1449,15 +1213,7 @@ func wrapWasmExportedFunction(vmInst *vm.VM, fn api.Function, params, resultsT [
 		results, callErr := fn.Call(context.Background(), callArgs...)
 
 		for _, b := range bridges {
-			// Eager, not just markDirty()+defer-to-next-access: see
-			// syncOut's own doc comment for why a deferred sync alone
-			// isn't enough for glue that caches its own TypedArray view
-			// across calls (real wasm-bindgen glue does exactly this).
-			// A real grow is still handled lazily by bufferValue() on
-			// next access (syncOut defers to that itself when the size
-			// changed), so this remains correct for the llhttp call
-			// site's own memory.grow-mid-stream pattern too.
-			b.syncOut()
+			b.detachIfGrown()
 		}
 
 		if callErr != nil {

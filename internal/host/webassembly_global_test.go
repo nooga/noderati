@@ -279,10 +279,10 @@ func TestWebAssemblyHostImportWriteViaFreshBufferFetch(t *testing.T) {
 // a spurious sqlite3 "out of memory") - because with a pre-cached view,
 // `.buffer` is never accessed again after the first call, so the dirty
 // flag this bridge's freshness-tracking depends on never resets to
-// false, and the guarded push never fires. See
-// wasmMemoryBridge.forceSyncIn's own doc comment for the actual fix
-// (an unconditional pull-then-push bracket instead of a dirty-gated
-// one).
+// false, and the guarded push never fires. That was fixed by an
+// unconditional pull-then-push bracket; since #40 memory.buffer aliases
+// wasm memory, so there is no copy to keep fresh, and this test guards
+// the same behaviour.
 func TestWebAssemblyHostImportWriteViaCachedView(t *testing.T) {
 	p := New([]string{"noderati"})
 	p.SetSkipTypeCheck(true)
@@ -355,8 +355,8 @@ func TestWebAssemblyMemoryReadWrite(t *testing.T) {
 // undici's Parser.execute uses: `new Uint8Array(memory.buffer, ptr,
 // len).set(data)` - a *view* into the buffer at a nonzero offset, not
 // the whole-buffer form TestWebAssemblyMemoryReadWrite uses. This is
-// what actually proves syncIn pushes a JS-side write that landed inside
-// a view, not just one written to buffer[0].
+// what proves a JS-side write that landed inside a view reaches wasm,
+// not just one written to buffer[0].
 func TestWebAssemblyMemoryOffsetView(t *testing.T) {
 	p := New([]string{"noderati"})
 	p.SetSkipTypeCheck(true)
@@ -442,6 +442,62 @@ func TestWebAssemblyMemoryGrow(t *testing.T) {
 	want := `{"beforeLen":65536,"prevPages":1,"afterLen":196608,"survived":9,"grew":true}`
 	if val.ToString() != want {
 		t.Errorf("got %s, want %s", val.ToString(), want)
+	}
+}
+
+// TestWebAssemblyMemoryBufferAliasesWasmMemory checks memory.buffer as the
+// wasm memory itself rather than a copy (#40): writes on either side are seen
+// through a view taken once, the buffer can't be transferred away (alone or
+// beside an ordinary buffer on the list), and a grow detaches it - grow(0)
+// from JS, and a wasm grow that adds pages by the time JS runs again. The
+// expected output is node v25.2.0's for the same script.
+func TestWebAssemblyMemoryBufferAliasesWasmMemory(t *testing.T) {
+	p := New([]string{"noderati"})
+	p.SetSkipTypeCheck(true)
+	installWasmFixtureBuffer(t, p)
+	val, errs := p.RunCode(`
+		const inst = new WebAssembly.Instance(new WebAssembly.Module(FIXTURE_WASM_BYTES), { env: { host_add: (a, b) => a + b } });
+		const mem = inst.exports.memory;
+		const out = {};
+
+		// A view taken once sees wasm's writes, and wasm sees the view's, with no fresh .buffer read.
+		const view = new Uint8Array(mem.buffer);
+		inst.exports.write_byte(7, 42);
+		view[8] = 5;
+		out.viewSeesWasm = view[7];
+		out.wasmSeesView = inst.exports.read_byte(8);
+
+		// Neither transfer() nor a structuredClone transfer list can take the buffer away.
+		const b = mem.buffer;
+		try { b.transfer(); out.transfer = "allowed"; } catch (e) { out.transfer = e.constructor.name; }
+		try { structuredClone(b, { transfer: [b] }); out.cloneTransfer = "allowed"; } catch (e) { out.cloneTransfer = e.name; }
+		// A list that also holds an ordinary buffer is refused before that one changes hands.
+		const plain = new ArrayBuffer(8);
+		try { structuredClone(plain, { transfer: [plain, b] }); out.mixedTransfer = "allowed"; } catch (e) { out.mixedTransfer = e.name; }
+		out.plainAttached = !plain.detached;
+		out.stillAttached = !b.detached;
+
+		// grow(0) from JS detaches the old buffer too.
+		mem.grow(0);
+		out.growZeroDetached = b.detached && b.byteLength === 0 && mem.buffer !== b;
+
+		// A grow inside wasm detaches it by the time JS runs again, and the data survives.
+		const b1 = mem.buffer;
+		inst.exports.grow(1);
+		out.wasmGrowDetached = b1.detached;
+		out.newLength = mem.buffer.byteLength;
+		out.dataKept = new Uint8Array(mem.buffer)[7];
+		out.sameBetweenReads = mem.buffer === mem.buffer;
+		JSON.stringify(out)
+	`, driver.RunOptions{})
+	if len(errs) > 0 {
+		t.Fatalf("RunCode: %v", errs[0])
+	}
+	want := `{"viewSeesWasm":42,"wasmSeesView":5,"transfer":"TypeError","cloneTransfer":"DataCloneError",` +
+		`"mixedTransfer":"DataCloneError","plainAttached":true,` +
+		`"stillAttached":true,"growZeroDetached":true,"wasmGrowDetached":true,"newLength":131072,"dataKept":42,"sameBetweenReads":true}`
+	if val.ToString() != want {
+		t.Errorf("got  %s\nwant %s", val.ToString(), want)
 	}
 }
 
