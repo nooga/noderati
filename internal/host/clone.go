@@ -163,7 +163,9 @@ func (w *cloneWriter) addTransfer(t vm.Value) (isBuffer bool, err error) {
 	default:
 		return false, throwDataClone(w.ts, "Found invalid value in transferList.")
 	}
-	if w.ts.untransferable.AsWeakSet().Has(t) || (kind == "ArrayBuffer" && t.AsArrayBuffer().IsDetached()) {
+	// An external buffer (a WebAssembly.Memory's) is refused here, before anything
+	// on the list has changed hands, as node does.
+	if w.ts.untransferable.AsWeakSet().Has(t) || (kind == "ArrayBuffer" && (t.AsArrayBuffer().IsDetached() || t.AsArrayBuffer().IsExternal())) {
 		return false, throwDataClone(w.ts, "Cannot transfer object of unsupported type.")
 	}
 	if port != nil && port == w.source {

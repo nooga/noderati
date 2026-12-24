@@ -470,6 +470,10 @@ func TestWebAssemblyMemoryBufferAliasesWasmMemory(t *testing.T) {
 		const b = mem.buffer;
 		try { b.transfer(); out.transfer = "allowed"; } catch (e) { out.transfer = e.constructor.name; }
 		try { structuredClone(b, { transfer: [b] }); out.cloneTransfer = "allowed"; } catch (e) { out.cloneTransfer = e.name; }
+		// A list that also holds an ordinary buffer is refused before that one changes hands.
+		const plain = new ArrayBuffer(8);
+		try { structuredClone(plain, { transfer: [plain, b] }); out.mixedTransfer = "allowed"; } catch (e) { out.mixedTransfer = e.name; }
+		out.plainAttached = !plain.detached;
 		out.stillAttached = !b.detached;
 
 		// grow(0) from JS detaches the old buffer too.
@@ -489,6 +493,7 @@ func TestWebAssemblyMemoryBufferAliasesWasmMemory(t *testing.T) {
 		t.Fatalf("RunCode: %v", errs[0])
 	}
 	want := `{"viewSeesWasm":42,"wasmSeesView":5,"transfer":"TypeError","cloneTransfer":"DataCloneError",` +
+		`"mixedTransfer":"DataCloneError","plainAttached":true,` +
 		`"stillAttached":true,"growZeroDetached":true,"wasmGrowDetached":true,"newLength":131072,"dataKept":42,"sameBetweenReads":true}`
 	if val.ToString() != want {
 		t.Errorf("got  %s\nwant %s", val.ToString(), want)
