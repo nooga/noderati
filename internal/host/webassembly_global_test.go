@@ -445,6 +445,56 @@ func TestWebAssemblyMemoryGrow(t *testing.T) {
 	}
 }
 
+// TestWebAssemblyMemoryBufferAliasesWasmMemory checks memory.buffer as the
+// wasm memory itself rather than a copy (#40): writes on either side are seen
+// through a view taken once, the buffer can't be transferred away, and every
+// grow detaches it - grow(0) from JS, and a grow inside wasm by the time JS
+// runs again. The expected output is node v25.2.0's for the same script.
+func TestWebAssemblyMemoryBufferAliasesWasmMemory(t *testing.T) {
+	p := New([]string{"noderati"})
+	p.SetSkipTypeCheck(true)
+	installWasmFixtureBuffer(t, p)
+	val, errs := p.RunCode(`
+		const inst = new WebAssembly.Instance(new WebAssembly.Module(FIXTURE_WASM_BYTES), { env: { host_add: (a, b) => a + b } });
+		const mem = inst.exports.memory;
+		const out = {};
+
+		// A view taken once sees wasm's writes, and wasm sees the view's, with no fresh .buffer read.
+		const view = new Uint8Array(mem.buffer);
+		inst.exports.write_byte(7, 42);
+		view[8] = 5;
+		out.viewSeesWasm = view[7];
+		out.wasmSeesView = inst.exports.read_byte(8);
+
+		// Neither transfer() nor a structuredClone transfer list can take the buffer away.
+		const b = mem.buffer;
+		try { b.transfer(); out.transfer = "allowed"; } catch (e) { out.transfer = e.constructor.name; }
+		try { structuredClone(b, { transfer: [b] }); out.cloneTransfer = "allowed"; } catch (e) { out.cloneTransfer = e.name; }
+		out.stillAttached = !b.detached;
+
+		// grow(0) from JS detaches the old buffer too.
+		mem.grow(0);
+		out.growZeroDetached = b.detached && b.byteLength === 0 && mem.buffer !== b;
+
+		// A grow inside wasm detaches it by the time JS runs again, and the data survives.
+		const b1 = mem.buffer;
+		inst.exports.grow(1);
+		out.wasmGrowDetached = b1.detached;
+		out.newLength = mem.buffer.byteLength;
+		out.dataKept = new Uint8Array(mem.buffer)[7];
+		out.sameBetweenReads = mem.buffer === mem.buffer;
+		JSON.stringify(out)
+	`, driver.RunOptions{})
+	if len(errs) > 0 {
+		t.Fatalf("RunCode: %v", errs[0])
+	}
+	want := `{"viewSeesWasm":42,"wasmSeesView":5,"transfer":"TypeError","cloneTransfer":"DataCloneError",` +
+		`"stillAttached":true,"growZeroDetached":true,"wasmGrowDetached":true,"newLength":131072,"dataKept":42,"sameBetweenReads":true}`
+	if val.ToString() != want {
+		t.Errorf("got  %s\nwant %s", val.ToString(), want)
+	}
+}
+
 // TestWebAssemblyBufferSourceUnsupported checks the honest-refusal path:
 // something that isn't a BufferSource must throw a real, catchable
 // CompileError, not panic.
