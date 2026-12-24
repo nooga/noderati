@@ -279,10 +279,10 @@ func TestWebAssemblyHostImportWriteViaFreshBufferFetch(t *testing.T) {
 // a spurious sqlite3 "out of memory") - because with a pre-cached view,
 // `.buffer` is never accessed again after the first call, so the dirty
 // flag this bridge's freshness-tracking depends on never resets to
-// false, and the guarded push never fires. See
-// wasmMemoryBridge.forceSyncIn's own doc comment for the actual fix
-// (an unconditional pull-then-push bracket instead of a dirty-gated
-// one).
+// false, and the guarded push never fires. That was fixed by an
+// unconditional pull-then-push bracket; since #40 memory.buffer aliases
+// wasm memory, so there is no copy to keep fresh, and this test guards
+// the same behaviour.
 func TestWebAssemblyHostImportWriteViaCachedView(t *testing.T) {
 	p := New([]string{"noderati"})
 	p.SetSkipTypeCheck(true)
@@ -355,8 +355,8 @@ func TestWebAssemblyMemoryReadWrite(t *testing.T) {
 // undici's Parser.execute uses: `new Uint8Array(memory.buffer, ptr,
 // len).set(data)` - a *view* into the buffer at a nonzero offset, not
 // the whole-buffer form TestWebAssemblyMemoryReadWrite uses. This is
-// what actually proves syncIn pushes a JS-side write that landed inside
-// a view, not just one written to buffer[0].
+// what proves a JS-side write that landed inside a view reaches wasm,
+// not just one written to buffer[0].
 func TestWebAssemblyMemoryOffsetView(t *testing.T) {
 	p := New([]string{"noderati"})
 	p.SetSkipTypeCheck(true)
@@ -447,9 +447,10 @@ func TestWebAssemblyMemoryGrow(t *testing.T) {
 
 // TestWebAssemblyMemoryBufferAliasesWasmMemory checks memory.buffer as the
 // wasm memory itself rather than a copy (#40): writes on either side are seen
-// through a view taken once, the buffer can't be transferred away, and every
-// grow detaches it - grow(0) from JS, and a grow inside wasm by the time JS
-// runs again. The expected output is node v25.2.0's for the same script.
+// through a view taken once, the buffer can't be transferred away (alone or
+// beside an ordinary buffer on the list), and a grow detaches it - grow(0)
+// from JS, and a wasm grow that adds pages by the time JS runs again. The
+// expected output is node v25.2.0's for the same script.
 func TestWebAssemblyMemoryBufferAliasesWasmMemory(t *testing.T) {
 	p := New([]string{"noderati"})
 	p.SetSkipTypeCheck(true)
