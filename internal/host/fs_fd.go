@@ -126,6 +126,8 @@ func fsTimeArg(vmInst *vm.VM, v vm.Value) (time.Time, error) {
 	var secs float64
 	switch {
 	case v.IsNumber():
+		// The validators have converted what the program passed, so a
+		// negative number is a time before 1970.
 		secs = v.ToFloat()
 	case v.IsString():
 		n, err := strconv.ParseFloat(strings.TrimSpace(v.ToString()), 64)
@@ -136,7 +138,7 @@ func fsTimeArg(vmInst *vm.VM, v vm.Value) (time.Time, error) {
 	default:
 		return time.Time{}, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE", `The "time" argument must be of type number or an instance of Date`)
 	}
-	if math.IsNaN(secs) || math.IsInf(secs, 0) || secs < 0 {
+	if math.IsNaN(secs) || math.IsInf(secs, 0) {
 		return time.Now(), nil
 	}
 	return time.Unix(0, int64(secs*1e9)), nil

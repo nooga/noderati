@@ -899,6 +899,7 @@ func installFSLazyExtras(p *driver.Paserati) {
 	}
 	installLazyJSExportsRenamed(p, "fs/promises", "noderati-internal:fs-extra", "promises_", promiseFns)
 	installLazyJSExportsRenamed(p, "fs/promises", "noderati-internal:fs-watch", "promises", []string{"watch"})
+	installLazyJSExports(p, "fs", "noderati-internal:fs-validate", []string{"_toUnixTimestamp"}, nil)
 	setNativeExport(p, "fs/promises", "constants", fsConstantsObject(p.GetVM()))
 }
 
