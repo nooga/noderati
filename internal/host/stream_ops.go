@@ -122,14 +122,14 @@ function map(fn, options) {
   }.call(this);
 }
 
-async function some(fn, options) {
+async function some(fn, options = undefined) {
   for await (const unused of filter.call(this, fn, options)) {
     return true;
   }
   return false;
 }
 
-async function every(fn, options) {
+async function every(fn, options = undefined) {
   validateFunction(fn, "fn");
   return !(await some.call(this, async (...args) => {
     return !(await fn(...args));
@@ -225,7 +225,7 @@ function toIntegerOrInfinity(number) {
   return number;
 }
 
-function drop(number, options) {
+function drop(number, options = undefined) {
   validateOperatorOptions(options);
   number = toIntegerOrInfinity(number);
   return async function* drop() {
@@ -237,7 +237,7 @@ function drop(number, options) {
   }.call(this);
 }
 
-function take(number, options) {
+function take(number, options = undefined) {
   validateOperatorOptions(options);
   number = toIntegerOrInfinity(number);
   return async function* take() {
