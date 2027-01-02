@@ -36,6 +36,7 @@ type processState struct {
 	exitCode        vm.Value // process.exitCode (undefined, null or an integer)
 	rejectionID     int      // last unhandled-rejection id (Node's lastPromiseId)
 	warnedMkdtempX  bool     // the non-portable mkdtemp template warning
+	warnedStatsCtor bool     // DEP0180
 }
 
 type processFinalizer struct {

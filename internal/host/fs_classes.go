@@ -34,6 +34,10 @@ func fsClasses(vmInst *vm.VM) *fsClassSet {
 	c.statsCtor = buildCtor(c.statsProto, "Stats", 18, func(args []vm.Value) (vm.Value, error) {
 		// Node 26's (deprecated) signature: the ten numeric fields, then
 		// each timestamp as a (seconds, nanoseconds) pair.
+		if st := processStateFor(vmInst); !st.warnedStatsCtor {
+			st.warnedStatsCtor = true
+			emitProcessWarning(vmInst, "fs.Stats constructor is deprecated.", "DeprecationWarning", "DEP0180")
+		}
 		obj := vm.NewObject(vm.NewValueFromPlainObject(c.statsProto)).AsPlainObject()
 		for i, name := range statsNumberFields {
 			obj.SetOwn(name, argAt(args, i))
@@ -365,7 +369,7 @@ func fsConstantsObject(vmInst *vm.VM) vm.Value {
 	if v, ok := fsConstantsObjects.Load(vmInst); ok {
 		return v.(vm.Value)
 	}
-	obj := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
+	obj := vm.NewObject(vm.Null).AsPlainObject()
 	for _, c := range fsConstantEntries() {
 		obj.SetOwn(c.Name, vm.NumberValue(float64(c.Value)))
 	}
