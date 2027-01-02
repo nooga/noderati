@@ -697,6 +697,8 @@ export const fs = {
     if (typeof options === "function") callback = options;
     makeCallback(callback);
     getValidatedPath(path);
+    // Only this form of stat takes a signal.
+    if (options?.signal !== undefined) validateAbortSignal(options.signal, "options.signal");
   },
   statfs(path, options, callback) {
     if (typeof options === "function") callback = options;

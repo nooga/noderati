@@ -158,8 +158,18 @@ func declareFSAsync(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		// exactly this 3-argument form, and the missing callback left a
 		// real webpack compile hanging forever with no error at all.
 		cb := findAsyncCallback(opts)
+		if signal, ok := objOption(argAt(opts, 0), "signal"); ok {
+			if e, aborted := (fsFileOptions{signal: signal}).aborted(vmInst); aborted {
+				scheduleCallback(vmInst, cb, []vm.Value{e})
+				return vm.Undefined, nil
+			}
+		}
 		info, err := os.Stat(path)
 		if err != nil {
+			if os.IsNotExist(err) && statThrowIfNoEntryFalse(opts) {
+				scheduleCallback(vmInst, cb, []vm.Value{vm.Null, vm.Undefined})
+				return vm.Undefined, nil
+			}
 			scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(wrapFsErr(vmInst, "stat", path, err))})
 			return vm.Undefined, nil
 		}

@@ -30,7 +30,7 @@ func init() {
 		fsPathArgs[name+"Sync"] = fsOnePath
 	}
 	// No paths, but options that may need copying.
-	for _, name := range []string{"read", "readv", "write", "writev"} {
+	for _, name := range []string{"fstat", "read", "readv", "write", "writev"} {
 		fsPathArgs[name] = []int{}
 		fsPathArgs[name+"Sync"] = []int{}
 	}

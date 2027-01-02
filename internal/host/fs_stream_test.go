@@ -257,3 +257,41 @@ func TestFSNonObjectReceiversAndOptions(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// The options of the stat family, fs.constants, and the times utimes takes.
+func TestFSStatOptionsAndTimestamps(t *testing.T) {
+	got := runScriptString(t, `import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+const base = fs.mkdtempSync(path.join(os.tmpdir(), "st-"));
+const f = path.join(base, "f"), none = path.join(base, "none");
+fs.writeFileSync(f, "x");
+const fd = fs.openSync(f);
+const out = [];
+const code = (e) => e ? e.code : null;
+const cb = (fn, ...args) => new Promise((r) => fn(...args, (e, v) => r([code(e), typeof v])));
+const p = (promise) => promise.then((v) => typeof v, (e) => e.code);
+const signal = AbortSignal.abort();
+out.push(await cb(fs.stat, f, { signal }), await cb(fs.lstat, f, { signal }), await p(fs.promises.stat(f, { signal })));
+try { fs.stat(f, { signal: 1 }, () => {}); } catch (e) { out.push(e.code); }
+const quiet = { throwIfNoEntry: false };
+out.push(typeof fs.statSync(none, quiet), typeof fs.lstatSync(none, quiet), await cb(fs.stat, none, quiet), await cb(fs.lstat, none, quiet));
+out.push(await p(fs.promises.stat(none, quiet)), await p(fs.promises.lstat(none, quiet)));
+const big = new Proxy({ bigint: true }, {});
+out.push(typeof fs.fstatSync(fd, big).dev, typeof fs.statSync(f, big).dev);
+out.push(Object.getPrototypeOf(fs.constants), Object.getPrototypeOf(fs.promises.constants));
+for (const t of [1, "-1", "", 1.5, new Date(5000)]) out.push(fs._toUnixTimestamp(t));
+out.push(fs._toUnixTimestamp(-1) > 1e9);
+for (const t of ["x", NaN, null, {}]) { try { fs._toUnixTimestamp(t); } catch (e) { out.push(e.message); } }
+for (const t of ["", "-1", new Date(-2000), 7]) { fs.utimesSync(f, t, t); out.push(fs.statSync(f).mtimeMs); }
+fs.futimesSync(fd, "3", "4");
+out.push(fs.statSync(f).atimeMs, fs.statSync(f).mtimeMs);
+fs.closeSync(fd);
+const result = JSON.stringify(out);
+result;
+`)
+	want := `[["ABORT_ERR","undefined"],[null,"object"],"object","ERR_INVALID_ARG_TYPE","undefined","undefined",[null,"undefined"],["ENOENT","undefined"],"undefined","ENOENT","bigint","bigint",null,null,1,-1,0,1.5,5,true,"The \"time\" argument must be an instance of Date or an Time in seconds. Received type string ('x')","The \"time\" argument must be an instance of Date or an Time in seconds. Received type number (NaN)","The \"time\" argument must be an instance of Date or an Time in seconds. Received null","The \"time\" argument must be an instance of Date or an Time in seconds. Received an instance of Object",0,-1000,-2000,7000,3000,4000]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

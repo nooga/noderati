@@ -47,6 +47,9 @@ func declareFSPromises(p *driver.Paserati) {
 			fsTouch("stat", path)
 			info, err := os.Stat(path)
 			if err != nil {
+				if os.IsNotExist(err) && statThrowIfNoEntryFalse(opts) {
+					return vm.Undefined, nil
+				}
 				return vm.Undefined, wrapFsErr(vmInst, "stat", path, err)
 			}
 			return fsStatsValueOpt(vmInst, info, bigintRequested(opts)), nil
