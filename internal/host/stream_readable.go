@@ -18,7 +18,10 @@ function ReadableState(options, stream, isDuplex) {
   this.highWaterMark = options ?
     getHighWaterMark(this, options, "readableHighWaterMark", isDuplex) :
     getDefaultHighWaterMark(false);
+  // The chunks from bufferIndex on are unread, as in Node; taking one moves
+  // the index, since shift() costs the whole array on this engine.
   this.buffer = [];
+  this.bufferIndex = 0;
   this.length = 0;
   this.pipes = [];
   this.flowing = null;
@@ -197,8 +200,9 @@ function addChunk(stream, state, chunk, addToFront) {
     stream.emit("data", chunk);
   } else {
     state.length += state.objectMode ? 1 : chunk.length;
-    if (addToFront) state.buffer.unshift(chunk);
-    else state.buffer.push(chunk);
+    if (!addToFront) state.buffer.push(chunk);
+    else if (state.bufferIndex > 0) state.buffer[--state.bufferIndex] = chunk;
+    else state.buffer.unshift(chunk);
     if (state.needReadable) emitReadable(stream);
   }
   maybeReadMore(stream, state);
@@ -215,8 +219,9 @@ Readable.prototype.setEncoding = function (enc) {
   state.decoder = decoder;
   state.encoding = decoder.encoding ?? normalizeEncoding(enc);
   let content = "";
-  for (const data of state.buffer) content += decoder.write(data);
+  for (let i = state.bufferIndex; i < state.buffer.length; i++) content += decoder.write(state.buffer[i]);
   state.buffer = [];
+  state.bufferIndex = 0;
   if (content !== "") state.buffer.push(content);
   state.length = content.length;
   return this;
@@ -239,7 +244,7 @@ function howMuchToRead(n, state) {
   if (n <= 0 || (state.length === 0 && state.ended)) return 0;
   if (state.objectMode) return 1;
   if (Number.isNaN(n)) {
-    if ((!state.decoder || state.flowing) && state.length) return state.buffer[0].length;
+    if ((!state.decoder || state.flowing) && state.length) return state.buffer[state.bufferIndex].length;
     return state.length;
   }
   if (n <= state.length) return n;
@@ -727,34 +732,41 @@ Object.defineProperties(Readable.prototype, {
 function fromList(n, state) {
   if (state.length === 0) return null;
   const buf = state.buffer;
+  const len = buf.length;
+  let idx = state.bufferIndex;
   let ret;
   if (state.objectMode) {
-    ret = buf.shift();
+    ret = buf[idx];
+    buf[idx++] = null;
   } else if (!n || n >= state.length) {
-    if (state.decoder) ret = buf.join("");
-    else if (buf.length === 1) ret = buf[0];
-    else ret = Buffer.concat(buf, state.length);
+    const rest = idx === 0 ? buf : buf.slice(idx);
+    if (state.decoder) ret = rest.join("");
+    else if (rest.length === 1) ret = rest[0];
+    else ret = Buffer.concat(rest, state.length);
     state.buffer = [];
-  } else if (n < buf[0].length) {
-    ret = buf[0].slice(0, n);
-    buf[0] = buf[0].slice(n);
-  } else if (n === buf[0].length) {
-    ret = buf.shift();
+    state.bufferIndex = 0;
+    return ret;
+  } else if (n < buf[idx].length) {
+    ret = buf[idx].slice(0, n);
+    buf[idx] = buf[idx].slice(n);
+  } else if (n === buf[idx].length) {
+    ret = buf[idx];
+    buf[idx++] = null;
   } else if (state.decoder) {
     ret = "";
-    while (buf.length) {
-      const str = buf[0];
+    while (idx < len) {
+      const str = buf[idx];
       if (n > str.length) {
         ret += str;
         n -= str.length;
-        buf.shift();
+        buf[idx++] = null;
       } else {
         if (n === str.length) {
           ret += str;
-          buf.shift();
+          buf[idx++] = null;
         } else {
           ret += str.slice(0, n);
-          buf[0] = str.slice(n);
+          buf[idx] = str.slice(n);
         }
         break;
       }
@@ -762,24 +774,34 @@ function fromList(n, state) {
   } else {
     ret = Buffer.allocUnsafe(n);
     const retLen = n;
-    while (buf.length) {
-      const data = buf[0];
+    while (idx < len) {
+      const data = buf[idx];
       if (n > data.length) {
         ret.set(data, retLen - n);
         n -= data.length;
-        buf.shift();
+        buf[idx++] = null;
       } else {
         if (n === data.length) {
           ret.set(data, retLen - n);
-          buf.shift();
+          buf[idx++] = null;
         } else {
           ret.set(data.subarray(0, n), retLen - n);
-          buf[0] = data.subarray(n);
+          buf[idx] = data.subarray(n);
         }
         break;
       }
     }
   }
+  if (idx === len) {
+    buf.length = 0;
+    idx = 0;
+  } else if (idx > 1024 && idx * 2 > len) {
+    // Drop the read part only once it is the larger one, so that each
+    // chunk is moved a constant number of times.
+    buf.splice(0, idx);
+    idx = 0;
+  }
+  state.bufferIndex = idx;
   return ret;
 }
 Readable._fromList = fromList;

@@ -451,3 +451,43 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// The buffer is read through an index: partial reads, unshift and a late
+// setEncoding, and a long queue that shift() would take seconds to drain.
+func TestStreamReadableBufferMatchesNode(t *testing.T) {
+	got := runScriptString(t, `
+import { Readable } from "stream";
+const out = [];
+const show = (x) => (x === null ? null : typeof x === "object" && !Buffer.isBuffer(x) ? x.n : String(x));
+const s = new Readable({ read() {}, highWaterMark: 4 });
+for (const c of ["abcd", "efg", "hij", "klmnop", "qr"]) s.push(c);
+out.push(show(s.read(2)), show(s.read(2)), show(s.read(3)), show(s.read(5)), s.readableLength);
+s.unshift(Buffer.from("XY"));
+out.push(show(s.read(3)), s.readableLength);
+s.unshift(Buffer.from("Z"));
+s.unshift(Buffer.from("W"));
+out.push(show(s.read()), s.readableLength);
+s.push("stu"); s.push("vwx"); out.push(show(s.read(3))); s.setEncoding("utf8"); out.push(s.read(2), s.read(), s.readableLength);
+const d = new Readable({ read() {}, encoding: "utf8" });
+for (const c of ["one", "two", "three"]) d.push(c);
+out.push(d.read(3), d.read(4), d.read(1), d.read());
+const o = new Readable({ read() {}, objectMode: true });
+const N = 20000;
+for (let n = 0; n < N; n++) o.push({ n });
+o.unshift({ n: -1 });
+let sum = 0, count = 0, v;
+while ((v = o.read()) !== null) { sum += v.n; count++; if (count === 5) o.unshift({ n: 100 }); }
+out.push(count, sum, o.readableLength);
+const b = new Readable({ read() {} });
+for (let n = 0; n < 3000; n++) b.push("0123456789");
+let got = "", part;
+while (got.length < 20000 && (part = b.read(7)) !== null) got += part;
+out.push(got.length, got.slice(-10), b.readableLength, b.read().length);
+const result = JSON.stringify(out);
+result;
+`)
+	want := `["ab","cd","efg","hijkl",6,"XYm",5,"W",6,"Zno","pq","rstuvwx",0,"one","twot","h","ree",20002,199990099,0,20006,"6789012345",9994,4]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
