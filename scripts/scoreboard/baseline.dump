@@ -606,7 +606,7 @@
 -node/parallel/test-common-gc.js
 +node/parallel/test-common-must-not-call.js
 +node/parallel/test-common-must-not-mutate-object-deep.mjs
--node/parallel/test-common.js
++node/parallel/test-common.js
 -node/parallel/test-compile-cache-api-env.js
 -node/parallel/test-compile-cache-api-error.js
 -node/parallel/test-compile-cache-api-flush.js
@@ -1214,7 +1214,7 @@
 +node/parallel/test-fetch.mjs
 ~node/parallel/test-ffi-missing-build.js	needs --expose-internals
 +node/parallel/test-file-read-noexist.js
--node/parallel/test-file-validate-mode-flag.js
++node/parallel/test-file-validate-mode-flag.js
 +node/parallel/test-file-write-stream.js
 +node/parallel/test-file-write-stream2.js
 +node/parallel/test-file-write-stream3.js
@@ -1236,8 +1236,8 @@
 +node/parallel/test-fs-append-file-flush.js
 +node/parallel/test-fs-append-file-sync.js
 +node/parallel/test-fs-append-file.js
--node/parallel/test-fs-assert-encoding-error.js
--node/parallel/test-fs-buffer.js
++node/parallel/test-fs-assert-encoding-error.js
++node/parallel/test-fs-buffer.js
 +node/parallel/test-fs-buffertype-writesync.js
 +node/parallel/test-fs-chmod-mask.js
 +node/parallel/test-fs-chmod.js
@@ -1245,7 +1245,7 @@
 +node/parallel/test-fs-chown-type-check.js
 +node/parallel/test-fs-close-errors.js
 +node/parallel/test-fs-close.js
--node/parallel/test-fs-constants.js
++node/parallel/test-fs-constants.js
 +node/parallel/test-fs-copyfile-respect-permissions.js
 ~node/parallel/test-fs-copyfile.js	needs --expose-internals
 +node/parallel/test-fs-cp-async-async-filter-function.mjs
@@ -1350,10 +1350,10 @@
 +node/parallel/test-fs-mkdir-mode-mask.js
 +node/parallel/test-fs-mkdir-recursive-eaccess.js
 +node/parallel/test-fs-mkdir-rmdir.js
--node/parallel/test-fs-mkdir.js
++node/parallel/test-fs-mkdir.js
 +node/parallel/test-fs-mkdtemp-prefix-check.js
 +node/parallel/test-fs-mkdtemp.js
--node/parallel/test-fs-mkdtempDisposableSync.js
++node/parallel/test-fs-mkdtempDisposableSync.js
 +node/parallel/test-fs-non-number-arguments-throw.js
 +node/parallel/test-fs-null-bytes.js
 ~node/parallel/test-fs-open-flags.js	needs --expose-internals
@@ -1361,7 +1361,7 @@
 +node/parallel/test-fs-open-no-close.js
 +node/parallel/test-fs-open-numeric-flags.js
 +node/parallel/test-fs-open.js
--node/parallel/test-fs-opendir.js
++node/parallel/test-fs-opendir.js
 +node/parallel/test-fs-operations-with-surrogate-pairs.js
 +node/parallel/test-fs-options-immutable.js
 +node/parallel/test-fs-promises-exists.js
@@ -1373,7 +1373,7 @@
 ~node/parallel/test-fs-promises-file-handle-op-errors.js	needs --expose-internals
 -node/parallel/test-fs-promises-file-handle-pull.js
 -node/parallel/test-fs-promises-file-handle-pullsync.js
--node/parallel/test-fs-promises-file-handle-read-worker.js
++node/parallel/test-fs-promises-file-handle-read-worker.js
 +node/parallel/test-fs-promises-file-handle-read.js
 +node/parallel/test-fs-promises-file-handle-readFile.js
 +node/parallel/test-fs-promises-file-handle-readLines.mjs
@@ -1384,18 +1384,18 @@
 +node/parallel/test-fs-promises-file-handle-write.js
 +node/parallel/test-fs-promises-file-handle-writeFile.js
 -node/parallel/test-fs-promises-file-handle-writer.js
--node/parallel/test-fs-promises-mkdtempDisposable.js
++node/parallel/test-fs-promises-mkdtempDisposable.js
 +node/parallel/test-fs-promises-readfile-empty.js
 +node/parallel/test-fs-promises-readfile-with-fd.js
 ~node/parallel/test-fs-promises-readfile.js	needs --expose-internals
 +node/parallel/test-fs-promises-statfs-validate-path.js
--node/parallel/test-fs-promises-watch-ignore-function.mjs
--node/parallel/test-fs-promises-watch-ignore-glob.mjs
--node/parallel/test-fs-promises-watch-ignore-invalid.mjs
--node/parallel/test-fs-promises-watch-ignore-mixed.mjs
--node/parallel/test-fs-promises-watch-ignore-regexp.mjs
++node/parallel/test-fs-promises-watch-ignore-function.mjs
++node/parallel/test-fs-promises-watch-ignore-glob.mjs
++node/parallel/test-fs-promises-watch-ignore-invalid.mjs
++node/parallel/test-fs-promises-watch-ignore-mixed.mjs
++node/parallel/test-fs-promises-watch-ignore-regexp.mjs
 +node/parallel/test-fs-promises-watch-iterator.js
--node/parallel/test-fs-promises-watch.js
++node/parallel/test-fs-promises-watch.js
 +node/parallel/test-fs-promises-write-optional-params.js
 +node/parallel/test-fs-promises-writefile-typedarray.js
 +node/parallel/test-fs-promises-writefile-with-fd.js
@@ -1410,16 +1410,16 @@
 +node/parallel/test-fs-read-optional-params.js
 +node/parallel/test-fs-read-position-validation.mjs
 +node/parallel/test-fs-read-promises-optional-params.js
--node/parallel/test-fs-read-promises-position-validation.mjs
++node/parallel/test-fs-read-promises-position-validation.mjs
 +node/parallel/test-fs-read-stream-autoClose.js
 +node/parallel/test-fs-read-stream-concurrent-reads.js
 +node/parallel/test-fs-read-stream-double-close.js
 +node/parallel/test-fs-read-stream-encoding.js
--node/parallel/test-fs-read-stream-err.js
++node/parallel/test-fs-read-stream-err.js
 +node/parallel/test-fs-read-stream-fd-leak.js
--node/parallel/test-fs-read-stream-fd.js
--node/parallel/test-fs-read-stream-file-handle.js
--node/parallel/test-fs-read-stream-inherit.js
++node/parallel/test-fs-read-stream-fd.js
++node/parallel/test-fs-read-stream-file-handle.js
++node/parallel/test-fs-read-stream-inherit.js
 +node/parallel/test-fs-read-stream-patch-open.js
 +node/parallel/test-fs-read-stream-pos.js
 +node/parallel/test-fs-read-stream-resume.js
@@ -1427,7 +1427,7 @@
 +node/parallel/test-fs-read-stream.js
 +node/parallel/test-fs-read-type.js
 +node/parallel/test-fs-read-zero-length.js
--node/parallel/test-fs-read.js
++node/parallel/test-fs-read.js
 +node/parallel/test-fs-readSync-optional-params.js
 +node/parallel/test-fs-readSync-position-validation.mjs
 +node/parallel/test-fs-readdir-buffer.js
@@ -1457,11 +1457,11 @@
 +node/parallel/test-fs-readv-sync.js
 +node/parallel/test-fs-readv.js
 +node/parallel/test-fs-ready-event-stream.js
--node/parallel/test-fs-realpath-buffer-encoding.js
--node/parallel/test-fs-realpath-native.js
++node/parallel/test-fs-realpath-buffer-encoding.js
++node/parallel/test-fs-realpath-native.js
 ~node/parallel/test-fs-realpath-on-substed-drive.js	node: self-skipped: Test for Windows only
 +node/parallel/test-fs-realpath-pipe.js
--node/parallel/test-fs-realpath.js
++node/parallel/test-fs-realpath.js
 +node/parallel/test-fs-rename-type-check.js
 ~node/parallel/test-fs-rm.js	needs --expose-internals
 +node/parallel/test-fs-rmSync-special-char.js
@@ -1470,19 +1470,19 @@
 +node/parallel/test-fs-rmdir-throws-on-file.js
 +node/parallel/test-fs-rmdir-type-check.js
 +node/parallel/test-fs-sir-writes-alot.js
--node/parallel/test-fs-stat-abort-test.js
--node/parallel/test-fs-stat-bigint.js
++node/parallel/test-fs-stat-abort-test.js
++node/parallel/test-fs-stat-bigint.js
 +node/parallel/test-fs-stat-date.mjs
 ~node/parallel/test-fs-stat-temporal.mjs	node: self-skipped: Temporal support unavailable
--node/parallel/test-fs-stat.js
++node/parallel/test-fs-stat.js
 +node/parallel/test-fs-statfs.js
--node/parallel/test-fs-stream-construct-compat-error-read.js
--node/parallel/test-fs-stream-construct-compat-error-write.js
--node/parallel/test-fs-stream-construct-compat-graceful-fs.js
--node/parallel/test-fs-stream-construct-compat-old-node.js
++node/parallel/test-fs-stream-construct-compat-error-read.js
++node/parallel/test-fs-stream-construct-compat-error-write.js
++node/parallel/test-fs-stream-construct-compat-graceful-fs.js
++node/parallel/test-fs-stream-construct-compat-old-node.js
 +node/parallel/test-fs-stream-destroy-emit-error.js
 +node/parallel/test-fs-stream-double-close.js
--node/parallel/test-fs-stream-fs-options.js
++node/parallel/test-fs-stream-fs-options.js
 +node/parallel/test-fs-stream-options.js
 +node/parallel/test-fs-symlink-buffer-path.js
 +node/parallel/test-fs-symlink-dir-junction-relative.js
@@ -1492,7 +1492,7 @@
 +node/parallel/test-fs-symlink.js
 ~node/parallel/test-fs-sync-fd-leak.js	needs --expose-internals
 ~node/parallel/test-fs-syncwritestream.js	requires internal/ modules
--node/parallel/test-fs-timestamp-parsing-error.js
++node/parallel/test-fs-timestamp-parsing-error.js
 +node/parallel/test-fs-truncate-clear-file-zero.js
 +node/parallel/test-fs-truncate-sync.js
 +node/parallel/test-fs-truncate.js
@@ -1503,20 +1503,20 @@
 -node/parallel/test-fs-utimes.js
 ~node/parallel/test-fs-watch-abort-signal.js	needs --expose-internals
 +node/parallel/test-fs-watch-close-when-destroyed.js
--node/parallel/test-fs-watch-encoding.js
++node/parallel/test-fs-watch-encoding.js
 ~node/parallel/test-fs-watch-enoent.js	needs --expose-internals
 +node/parallel/test-fs-watch-file-enoent-after-deletion.js
--node/parallel/test-fs-watch-ignore-function.js
--node/parallel/test-fs-watch-ignore-glob.js
++node/parallel/test-fs-watch-ignore-function.js
++node/parallel/test-fs-watch-ignore-glob.js
 +node/parallel/test-fs-watch-ignore-invalid.js
--node/parallel/test-fs-watch-ignore-mixed.js
--node/parallel/test-fs-watch-ignore-recursive-glob-subdirectories.js
--node/parallel/test-fs-watch-ignore-recursive-glob.js
--node/parallel/test-fs-watch-ignore-recursive-mixed.js
++node/parallel/test-fs-watch-ignore-mixed.js
++node/parallel/test-fs-watch-ignore-recursive-glob-subdirectories.js
++node/parallel/test-fs-watch-ignore-recursive-glob.js
++node/parallel/test-fs-watch-ignore-recursive-mixed.js
 -node/parallel/test-fs-watch-ignore-recursive-regexp.js
--node/parallel/test-fs-watch-ignore-regexp.js
++node/parallel/test-fs-watch-ignore-regexp.js
 +node/parallel/test-fs-watch-recursive-add-file-to-existing-subfolder.js
--node/parallel/test-fs-watch-recursive-add-file-to-new-folder.js
++node/parallel/test-fs-watch-recursive-add-file-to-new-folder.js
 +node/parallel/test-fs-watch-recursive-add-file-with-url.js
 +node/parallel/test-fs-watch-recursive-add-file.js
 +node/parallel/test-fs-watch-recursive-add-folder.js
@@ -1524,18 +1524,18 @@
 +node/parallel/test-fs-watch-recursive-delete.js
 ~node/parallel/test-fs-watch-recursive-linux-parallel-remove.js	node: self-skipped: This test can run only on Linux
 +node/parallel/test-fs-watch-recursive-promise.js
--node/parallel/test-fs-watch-recursive-symlink.js
++node/parallel/test-fs-watch-recursive-symlink.js
 +node/parallel/test-fs-watch-recursive-sync-write.js
 +node/parallel/test-fs-watch-recursive-update-file.js
 +node/parallel/test-fs-watch-recursive-validate.js
 +node/parallel/test-fs-watch-recursive-watch-file.js
 +node/parallel/test-fs-watch-ref-unref.js
--node/parallel/test-fs-watch-stop-async.js
--node/parallel/test-fs-watch-stop-sync.js
++node/parallel/test-fs-watch-stop-async.js
++node/parallel/test-fs-watch-stop-sync.js
 +node/parallel/test-fs-watch.js
 ~node/parallel/test-fs-watchfile-bigint.js	needs --expose-internals
 +node/parallel/test-fs-watchfile-ref-unref.js
--node/parallel/test-fs-watchfile.js
++node/parallel/test-fs-watchfile.js
 +node/parallel/test-fs-whatwg-url.js
 +node/parallel/test-fs-write-buffer-large.js
 +node/parallel/test-fs-write-buffer.js
@@ -1550,14 +1550,14 @@
 +node/parallel/test-fs-write-optional-params.js
 +node/parallel/test-fs-write-reuse-callback.js
 ~node/parallel/test-fs-write-sigxfsz.js	node: self-skipped: SIGXFSZ signal handler not installed in shared library mode
--node/parallel/test-fs-write-stream-autoclose-option.js
++node/parallel/test-fs-write-stream-autoclose-option.js
 +node/parallel/test-fs-write-stream-change-open.js
 +node/parallel/test-fs-write-stream-close-without-callback.js
 +node/parallel/test-fs-write-stream-double-close.js
--node/parallel/test-fs-write-stream-eagain.mjs
++node/parallel/test-fs-write-stream-eagain.mjs
 +node/parallel/test-fs-write-stream-encoding.js
 +node/parallel/test-fs-write-stream-end.js
--node/parallel/test-fs-write-stream-err.js
++node/parallel/test-fs-write-stream-err.js
 +node/parallel/test-fs-write-stream-file-handle-2.js
 +node/parallel/test-fs-write-stream-file-handle.js
 +node/parallel/test-fs-write-stream-flush.js
@@ -2015,7 +2015,7 @@
 +node/parallel/test-http2-buffersize.js
 +node/parallel/test-http2-byteswritten-server.js
 +node/parallel/test-http2-cancel-while-client-reading.js
--node/parallel/test-http2-capture-rejection.js
++node/parallel/test-http2-capture-rejection.js
 +node/parallel/test-http2-clean-output.js
 +node/parallel/test-http2-client-connection-tunnelling.js
 +node/parallel/test-http2-client-data-end.js
@@ -3558,7 +3558,7 @@
 +node/parallel/test-stream-end-paused.js
 +node/parallel/test-stream-err-multiple-callback-construction.js
 +node/parallel/test-stream-error-once.js
--node/parallel/test-stream-event-names.js
++node/parallel/test-stream-event-names.js
 +node/parallel/test-stream-events-prepend.js
 +node/parallel/test-stream-filter.js
 ~node/parallel/test-stream-finished-async-local-storage.js	needs --expose-internals
@@ -3611,7 +3611,7 @@
 -node/parallel/test-stream-iter-validation.js
 -node/parallel/test-stream-iter-writable-from.js
 -node/parallel/test-stream-iter-writable-interop.js
--node/parallel/test-stream-iterator-helpers-test262-tests.mjs
++node/parallel/test-stream-iterator-helpers-test262-tests.mjs
 +node/parallel/test-stream-map.js
 +node/parallel/test-stream-objectmode-undefined.js
 +node/parallel/test-stream-once-readable-pipe.js
@@ -3637,7 +3637,7 @@
 +node/parallel/test-stream-pipe-without-listenerCount.js
 +node/parallel/test-stream-pipeline-async-iterator.js
 +node/parallel/test-stream-pipeline-duplex.js
--node/parallel/test-stream-pipeline-http2.js
++node/parallel/test-stream-pipeline-http2.js
 +node/parallel/test-stream-pipeline-listeners.js
 +node/parallel/test-stream-pipeline-process.js
 +node/parallel/test-stream-pipeline-queued-end-in-destroy.js
@@ -3717,7 +3717,7 @@
 ~node/parallel/test-stream-wrap-encoding.js	needs --expose-internals
 ~node/parallel/test-stream-wrap.js	needs --expose-internals
 +node/parallel/test-stream-writable-aborted.js
--node/parallel/test-stream-writable-change-default-encoding.js
++node/parallel/test-stream-writable-change-default-encoding.js
 +node/parallel/test-stream-writable-clear-buffer.js
 +node/parallel/test-stream-writable-constructor-set-methods.js
 +node/parallel/test-stream-writable-decoded-encoding.js
@@ -4013,7 +4013,7 @@
 +node/parallel/test-tls-root-certificates.js
 +node/parallel/test-tls-secure-context-usage-order.js
 +node/parallel/test-tls-secure-session.js
--node/parallel/test-tls-server-capture-rejection.js
++node/parallel/test-tls-server-capture-rejection.js
 +node/parallel/test-tls-server-connection-server.js
 +node/parallel/test-tls-server-failed-handshake-emits-clienterror.js
 +node/parallel/test-tls-server-parent-constructor-options.js
@@ -4025,7 +4025,7 @@
 -node/parallel/test-tls-set-ciphers.js
 -node/parallel/test-tls-set-default-ca-certificates-append-fetch.mjs
 +node/parallel/test-tls-set-default-ca-certificates-append-https-request.js
--node/parallel/test-tls-set-default-ca-certificates-array-buffer.js
++node/parallel/test-tls-set-default-ca-certificates-array-buffer.js
 +node/parallel/test-tls-set-default-ca-certificates-basic.js
 +node/parallel/test-tls-set-default-ca-certificates-error.js
 ~node/parallel/test-tls-set-default-ca-certificates-extra-override.js	fails under real node
@@ -4751,7 +4751,7 @@
 ~node/sequential/test-resolution-inspect-brk.js	needs the inspector
 ~node/sequential/test-runner-run-inspect.mjs	needs --expose-internals
 +node/sequential/test-stream2-fs.js
--node/sequential/test-stream2-stderr-sync.js
++node/sequential/test-stream2-stderr-sync.js
 ~node/sequential/test-timers-block-eventloop.js	needs --expose-internals
 ~node/sequential/test-timers-set-interval-excludes-callback-duration.js	needs --expose-internals
 -node/sequential/test-tls-connect.js
