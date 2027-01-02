@@ -3,7 +3,6 @@ package host
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -308,13 +307,13 @@ func declareFS(p *driver.Paserati) {
 			return nil, wrapFsErr(vmInst, "chmod", path, os.Chmod(path, os.FileMode(mode)))
 		})
 		m.Const("constants", fsConstantsObject(vmInst))
-		m.Function("readdirSync", func(pathVal vm.Value, opts map[string]interface{}) ([]vm.Value, error) {
+		m.Function("readdirSync", func(pathVal vm.Value, opts ...vm.Value) ([]vm.Value, error) {
 			path, perr := pathArg(vmInst, pathVal)
 			if perr != nil {
 				return nil, perr
 			}
 			fsTouch("readdir", path)
-			entries, err := readdirEntries(vmInst, path, opts)
+			entries, err := readdirEntries(vmInst, path, argAt(opts, 0))
 			if err != nil {
 				return nil, wrapFsErr(vmInst, "scandir", path, err)
 			}
@@ -356,14 +355,6 @@ func declareFS(p *driver.Paserati) {
 				return vm.Undefined, wrapFsErr(vmInst, "lstat", path, err)
 			}
 			return fsStatsValueOpt(vmInst, info, bigintRequested(opts)), nil
-		})
-		m.Function("realpathSync", func(pathVal vm.Value, _ ...interface{}) (string, error) {
-			path, perr := pathArg(vmInst, pathVal)
-			if perr != nil {
-				return "", perr
-			}
-			resolved, err := filepath.EvalSymlinks(path)
-			return resolved, wrapFsErr(vmInst, "realpath", path, err)
 		})
 		m.Function("renameSync", func(oldPathVal, newPathVal vm.Value) (interface{}, error) {
 			oldPath, perr := pathArg(vmInst, oldPathVal)

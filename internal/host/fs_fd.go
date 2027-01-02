@@ -734,16 +734,16 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 		}
 		return "rmdir", path, nil, syscall.Rmdir(path)
 	})
-	asyncFn("realpath", func(args []vm.Value) (string, string, []vm.Value, error) {
+	both("realpath", func(args []vm.Value) (string, string, []vm.Value, error) {
 		path, err := pathOf(args, 0)
 		if err != nil {
 			return "realpath", "", nil, err
 		}
-		resolved, err := filepath.EvalSymlinks(path)
-		if err == nil {
-			resolved, err = filepath.Abs(resolved)
+		resolved, syscallName, failed, err := fsRealpath(path)
+		if err != nil {
+			return syscallName, failed, nil, err
 		}
-		return "realpath", path, []vm.Value{vm.NewString(resolved)}, err
+		return "", "", []vm.Value{fsNameValue(vmInst, resolved, argAt(args, 1))}, nil
 	})
 	asyncFn("chmod", func(args []vm.Value) (string, string, []vm.Value, error) {
 		path, err := pathOf(args, 0)
@@ -827,7 +827,7 @@ func declareFSFd(m *driver.ModuleBuilder, vmInst *vm.VM) {
 			return "readlink", "", nil, err
 		}
 		target, err := os.Readlink(path)
-		return "readlink", path, []vm.Value{vm.NewString(target)}, err
+		return "readlink", path, []vm.Value{fsNameValue(vmInst, target, argAt(args, 1))}, err
 	})
 }
 

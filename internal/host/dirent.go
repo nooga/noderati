@@ -14,23 +14,13 @@ import (
 // they don't need a second stat() call per entry just to tell files from
 // directories.
 
-// withFileTypesRequested reports whether a readdir(Sync) options argument
-// (a JS object; noderati's own reflection converts it to a Go map, a
-// string "encoding" shorthand converts to nil) asked for Dirent entries.
-func withFileTypesRequested(opts map[string]interface{}) bool {
-	if opts == nil {
+// readdirOption reports whether a readdir options argument sets name.
+func readdirOption(vmInst *vm.VM, options vm.Value, name string) bool {
+	if !options.IsObject() || options.IsCallable() {
 		return false
 	}
-	v, ok := opts["withFileTypes"].(bool)
-	return ok && v
-}
-
-func recursiveRequested(opts map[string]interface{}) bool {
-	if opts == nil {
-		return false
-	}
-	v, ok := opts["recursive"].(bool)
-	return ok && v
+	v, err := vmInst.GetProperty(options, name)
+	return err == nil && v.IsTruthy()
 }
 
 // readdirEntries lists path's entries as vm.Values — plain name strings
@@ -38,13 +28,13 @@ func recursiveRequested(opts map[string]interface{}) bool {
 // recursive it walks breadth-first like real Node, naming nested entries
 // by their path relative to `path` (Dirents keep the basename and carry
 // the containing directory as parentPath).
-func readdirEntries(vmInst *vm.VM, path string, opts map[string]interface{}) ([]vm.Value, error) {
+func readdirEntries(vmInst *vm.VM, path string, options vm.Value) ([]vm.Value, error) {
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}
-	withTypes := withFileTypesRequested(opts)
-	recursive := recursiveRequested(opts)
+	withTypes := readdirOption(vmInst, options, "withFileTypes")
+	recursive := readdirOption(vmInst, options, "recursive")
 	var out []vm.Value
 	type pending struct {
 		rel     string
@@ -64,9 +54,10 @@ func readdirEntries(vmInst *vm.VM, path string, opts map[string]interface{}) ([]
 				rel = filepath.Join(cur.rel, e.Name())
 			}
 			if withTypes {
-				out = append(out, newDirent(vmInst, e.Name(), parent, e.Type()))
+				out = append(out, newDirentTyped(vmInst, fsNameValue(vmInst, e.Name(), options),
+					vm.NewString(parent), vm.NumberValue(float64(direntTypeOf(e.Type())))))
 			} else {
-				out = append(out, vm.NewString(rel))
+				out = append(out, fsNameValue(vmInst, rel, options))
 			}
 			if recursive && e.IsDir() {
 				if sub, err := os.ReadDir(filepath.Join(path, rel)); err == nil {

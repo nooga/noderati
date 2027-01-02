@@ -196,23 +196,15 @@ func declareFSAsync(m *driver.ModuleBuilder, vmInst *vm.VM) {
 	// so withFileTypes/recursive behave identically between the sync
 	// and callback-style entry points.
 	m.Function("readdir", func(path string, opts ...vm.Value) (vm.Value, error) {
-		cb := vm.Undefined
-		optsMap := map[string]interface{}{}
+		cb, options := vm.Undefined, vm.Undefined
 		for _, v := range opts {
 			if v.IsCallable() {
 				cb = v
 				continue
 			}
-			if obj := v.AsPlainObject(); obj != nil {
-				if wv, ok := obj.GetOwn("withFileTypes"); ok {
-					optsMap["withFileTypes"] = wv.IsTruthy()
-				}
-				if rv, ok := obj.GetOwn("recursive"); ok {
-					optsMap["recursive"] = rv.IsTruthy()
-				}
-			}
+			options = v
 		}
-		entries, err := readdirEntries(vmInst, path, optsMap)
+		entries, err := readdirEntries(vmInst, path, options)
 		if err != nil {
 			scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(wrapFsErr(vmInst, "scandir", path, err))})
 			return vm.Undefined, nil
@@ -272,7 +264,7 @@ func declareFSAsync(m *driver.ModuleBuilder, vmInst *vm.VM) {
 			scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(wrapFsErr(vmInst, "readlink", path, err))})
 			return vm.Undefined, nil
 		}
-		scheduleCallback(vmInst, cb, []vm.Value{vm.Null, vm.NewString(target)})
+		scheduleCallback(vmInst, cb, []vm.Value{vm.Null, fsNameValue(vmInst, target, argAt(opts, 0))})
 		return vm.Undefined, nil
 	})
 }
