@@ -26,7 +26,8 @@ if (process.argv[2] === 'child') {
     console.log(await read(await listen(one)));
     const two = net.createServer();
     const port = await listen(two);
-    child.send('server', two, () => two.close());
+    // While this process listens too, it can get the connection, and then nobody answers.
+    await new Promise((r) => child.send('server', two, () => two.close(r)));
     console.log(await read(port));
     const u = dgram.createSocket('udp4');
     u.bind(0, '127.0.0.1', () => {
