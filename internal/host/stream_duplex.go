@@ -38,6 +38,7 @@ function Duplex(options) {
   } else {
     this.allowHalfOpen = true;
   }
+  presetEvents(this, ["close", "error", "prefinish", "finish", "drain", "data", "end", "readable"]);
   Stream.call(this, options);
   if (this._construct != null) {
     construct(this, () => {
