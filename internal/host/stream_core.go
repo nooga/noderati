@@ -152,7 +152,8 @@ const codes = {
   ERR_STREAM_UNABLE_TO_PIPE: makeNodeError(Error, "ERR_STREAM_UNABLE_TO_PIPE", "Cannot pipe to a closed or destroyed stream"),
   ERR_STREAM_UNSHIFT_AFTER_END_EVENT: makeNodeError(Error, "ERR_STREAM_UNSHIFT_AFTER_END_EVENT", "stream.unshift() after end event"),
   ERR_STREAM_WRITE_AFTER_END: makeNodeError(Error, "ERR_STREAM_WRITE_AFTER_END", "write after end"),
-  ERR_UNKNOWN_ENCODING: makeNodeError(TypeError, "ERR_UNKNOWN_ENCODING", "Unknown encoding: %s"),
+  ERR_UNKNOWN_ENCODING: makeNodeError(TypeError, "ERR_UNKNOWN_ENCODING",
+    (encoding) => "Unknown encoding: " + (typeof encoding === "object" && encoding !== null ? __inspect(encoding) : String(encoding))),
 };
 const {
   ERR_INVALID_ARG_TYPE, ERR_INVALID_ARG_VALUE, ERR_INVALID_RETURN_VALUE, ERR_METHOD_NOT_IMPLEMENTED,

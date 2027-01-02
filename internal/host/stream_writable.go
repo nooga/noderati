@@ -83,6 +83,7 @@ function Writable(options) {
     if (typeof options.construct === "function") this._construct = options.construct;
     if (options.signal) addAbortSignal(options.signal, this);
   }
+  presetEvents(this, ["close", "error", "prefinish", "finish", "drain"]);
   Stream.call(this, options);
   if (this._construct != null) {
     construct(this, () => {

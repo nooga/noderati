@@ -418,3 +418,36 @@ func TestStreamPassThroughIsIdentity(t *testing.T) {
 		t.Errorf("got %q, want %q", val.ToString(), "abcdef")
 	}
 }
+
+func TestStreamEventNamesEncodingsAndOperatorsMatchNode(t *testing.T) {
+	got := runScriptString(t, `
+import { Readable, Writable, Duplex, PassThrough } from "stream";
+import { text } from "stream/consumers";
+const out = [];
+for (const S of [Readable, Writable, Duplex, PassThrough]) {
+  const s = new S();
+  out.push(s.eventNames().join(), s._eventsCount);
+  const e = () => {};
+  s.on("foo", () => {}); s.on("end", () => {}); s.on("finish", () => {}); s.on("error", e); s.on("drain", () => {});
+  out.push(s.eventNames().join(), s._eventsCount);
+  s.removeListener("error", e); out.push(s.eventNames().join());
+  s.on("error", e); out.push(s.eventNames().join());
+  s.removeAllListeners("end"); out.push(s.eventNames().join(), s._eventsCount);
+  s.removeAllListeners(); out.push(s.eventNames().join(), s._eventsCount);
+}
+for (const bad of [{}, "nope", 1]) {
+  try { new Writable().setDefaultEncoding(bad); } catch (e) { out.push(e.code, e.message); }
+}
+out.push(["drop", "filter", "flatMap", "map", "take", "every", "forEach", "reduce", "toArray", "some", "find"].map((k) => Readable.prototype[k].length).join());
+const p = new PassThrough({ objectMode: true });
+const t = text(p).then(() => "resolved", (e) => e.code);
+p.end({});
+out.push(await t);
+const result = JSON.stringify(out);
+result;
+`)
+	want := `["",0,"error,end,foo,finish,drain",5,"end,foo,finish,drain","error,end,foo,finish,drain","error,foo,finish,drain",4,"",0,"",0,"error,finish,drain,foo,end",5,"finish,drain,foo,end","error,finish,drain,foo,end","error,finish,drain,foo",4,"",0,"",0,"error,finish,drain,end,foo",5,"finish,drain,end,foo","error,finish,drain,end,foo","error,finish,drain,foo",4,"",0,"prefinish",1,"error,prefinish,finish,drain,end,foo",6,"prefinish,finish,drain,end,foo","error,prefinish,finish,drain,end,foo","error,prefinish,finish,drain,foo",5,"",0,"ERR_UNKNOWN_ENCODING","Unknown encoding: {}","ERR_UNKNOWN_ENCODING","Unknown encoding: nope","ERR_UNKNOWN_ENCODING","Unknown encoding: 1","1,2,2,2,1,1,2,3,1,1,2","ERR_INVALID_ARG_TYPE"]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

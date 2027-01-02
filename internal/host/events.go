@@ -23,13 +23,34 @@ function receivedOf(value) {
   return " Received type " + typeof value + " (" + shown + ")";
 }
 
+// The names with a listener. A stream creates its usual keys up front, as
+// Node's does, so that eventNames() lists them in a fixed order.
+function eventKeys(events) {
+  return Reflect.ownKeys(events).filter((key) => events[key] !== undefined);
+}
+
+// Set on a stream whose keys were created up front: a removed event's key
+// stays, so that it is listed in the same place when listened for again.
+const kShapeMode = Symbol.for("noderati.events.shapeMode");
+
+function dropEvent(target, event) {
+  const events = target._events;
+  if (target[kShapeMode]) events[event] = undefined;
+  else delete events[event];
+  target._eventsCount = eventKeys(events).length;
+  if (target._eventsCount === 0) {
+    target._events = Object.create(null);
+    target[kShapeMode] = false;
+  }
+}
+
 function _addListener(target, event, listener, prepend) {
   validateFunction(listener, "listener");
   if (!target._events) target._events = Object.create(null);
   if (target._events.newListener) target.emit("newListener", event, listener.listener ? listener.listener : listener);
   if (!target._events[event]) {
     target._events[event] = [];
-    target._eventsCount = Reflect.ownKeys(target._events).length;
+    target._eventsCount = eventKeys(target._events).length;
   }
   const existing = target._events[event];
   if (prepend) existing.unshift(listener);
@@ -112,10 +133,7 @@ class EventEmitterMethods {
       if (list[i] === listener || list[i].listener === listener) {
         const removed = list[i];
         list.splice(i, 1);
-        if (list.length === 0) {
-          delete this._events[event];
-          this._eventsCount = Reflect.ownKeys(this._events).length;
-        }
+        if (list.length === 0) dropEvent(this, event);
         if (this._events.removeListener) this.emit("removeListener", event, removed.listener || removed);
         break;
       }
@@ -125,9 +143,13 @@ class EventEmitterMethods {
   removeAllListeners(event) {
     if (!this._events) return this;
     if (!this._events.removeListener) {
-      if (event === undefined) this._events = Object.create(null);
-      else delete this._events[event];
-      this._eventsCount = Reflect.ownKeys(this._events).length;
+      if (event === undefined) {
+        this._events = Object.create(null);
+        this._eventsCount = 0;
+        this[kShapeMode] = false;
+      } else if (this._events[event] !== undefined) {
+        dropEvent(this, event);
+      }
       return this;
     }
     if (event === undefined) {
@@ -154,7 +176,7 @@ class EventEmitterMethods {
     return list ? list.slice() : [];
   }
   eventNames() {
-    return this._events ? Reflect.ownKeys(this._events) : [];
+    return this._events ? eventKeys(this._events) : [];
   }
   // Missing entirely - found adding stream.go's own legacy Stream.pipe()
   // (needed to check for an attached 'error' listener before deciding
