@@ -295,3 +295,33 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// fs/promises rejects the arguments fs throws on.
+func TestFSPromisesArgumentChecks(t *testing.T) {
+	got := runScriptString(t, `import fs from "node:fs";
+import * as p from "node:fs/promises";
+import os from "node:os";
+const dir = fs.mkdtempSync(os.tmpdir() + "/pr-");
+const f = dir + "/f";
+fs.writeFileSync(f, "hello");
+const h = await p.open(f);
+const buf = Buffer.alloc(4);
+const calls = [
+  () => p.access(f, 8), () => p.access(1), () => p.mkdir(dir + "/m", "x"), () => p.mkdir(dir + "/m", { recursive: 1 }),
+  () => p.rmdir(dir + "/none", "x"), () => p.rm(dir + "/none", { force: "x" }), () => p.readdir(1), () => p.readdir(dir, "nope"),
+  () => p.unlink(1), () => p.stat(1), () => p.lstat({}), () => p.realpath(1), () => p.realpath(f, "nope"), () => p.readFile(true),
+  () => h.read(0, 0, 0, 0), () => h.read("x"), () => h.read(buf, -1), () => h.read(buf, 9), () => h.read({ buffer: 1 }),
+];
+const out = [];
+for (const call of calls) out.push(await call().then(() => "ok", (e) => e.code));
+out.push(await h.read(null).then((r) => r.bytesRead), await p.readFile(h, "utf8").then((s) => s.length));
+await h.close();
+try { fs.rmdirSync(dir + "/none", "x"); } catch (e) { out.push(e.code); }
+const result = JSON.stringify(out);
+result;
+`)
+	want := `["ERR_OUT_OF_RANGE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_OUT_OF_RANGE","ERR_OUT_OF_RANGE","ERR_INVALID_ARG_TYPE",5,0,"ERR_INVALID_ARG_TYPE"]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

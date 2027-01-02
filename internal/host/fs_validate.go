@@ -44,6 +44,7 @@ func installFSValidation(p *driver.Paserati) {
 		validated[entry.name] = true
 	}
 	paths.install(p, "fs", false, validated)
+	installFSPromisesValidation(p)
 	// The validators see the arguments as given; the body gets its paths as
 	// strings.
 	wrap := func(name string, length int, real func() (vm.Value, error)) vm.Value {
@@ -103,6 +104,67 @@ func installFSValidation(p *driver.Paserati) {
 			def.SetOwn(name, wrapped)
 		}
 	}
+}
+
+// installFSPromisesValidation puts Node's argument checks in front of the
+// fs/promises functions that take a path, as installFSValidation does for fs,
+// except that a failed check rejects.
+func installFSPromisesValidation(p *driver.Paserati) {
+	vmInst := p.GetVM()
+	jv := newJSValidators(p, "noderati-internal:fs-validate", "promises")
+	rec, err := p.LoadModule("fs/promises", ".")
+	if err != nil {
+		return
+	}
+	exports := rec.GetExportValues()
+	var def *vm.PlainObject
+	if d, ok := exports["default"]; ok && d.Type() == vm.TypeObject {
+		def = d.AsPlainObject()
+	}
+	rejecting := func(name string, length int, real func() (vm.Value, error)) vm.Value {
+		checked := jv.wrap(name, length, real)
+		return vm.NewNativeFunction(length, true, name, func(args []vm.Value) (vm.Value, error) {
+			result, err := vmInst.Call(checked, vmInst.GetThis(), args)
+			if err != nil {
+				return vmInst.NewRejectedPromise(vmInst.ExceptionValueFromError(err)), nil
+			}
+			return result, nil
+		})
+	}
+	for _, entry := range fsPromisesValidated {
+		name, length := entry.name, entry.length
+		orig, ok := exports[name]
+		if !ok || !orig.IsCallable() {
+			continue
+		}
+		wrapped := rejecting(name, length, func() (vm.Value, error) { return orig, nil })
+		exports[name] = wrapped
+		if def == nil {
+			continue
+		}
+		if getter, setter, enumerable, configurable, isAccessor := def.GetOwnAccessor(name); isAccessor {
+			w := vm.Undefined
+			newGetter := vm.NewNativeFunction(0, false, "get "+name, func(_ []vm.Value) (vm.Value, error) {
+				if w.IsUndefined() {
+					w = rejecting(name, length, func() (vm.Value, error) {
+						return vmInst.Call(getter, vm.NewValueFromPlainObject(def), nil)
+					})
+				}
+				return w, nil
+			})
+			def.DefineAccessorProperty(name, newGetter, true, setter, setter.IsCallable(), &enumerable, &configurable)
+		} else if _, ok := def.GetOwn(name); ok {
+			def.SetOwn(name, wrapped)
+		}
+	}
+}
+
+var fsPromisesValidated = []struct {
+	name   string
+	length int
+}{
+	{"access", 1}, {"lstat", 1}, {"mkdir", 2}, {"readdir", 2}, {"readFile", 2},
+	{"realpath", 2}, {"rm", 2}, {"rmdir", 2}, {"stat", 1}, {"unlink", 1},
 }
 
 // fsResultNames are the fs functions whose callback gets two results.
