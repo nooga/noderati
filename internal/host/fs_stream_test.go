@@ -144,3 +144,48 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// Ranges of open's flags and FileHandle.read's position, and paths that are
+// relative to a working directory that changes or is removed.
+func TestFSArgumentRangesAndRelativePaths(t *testing.T) {
+	got := runScriptString(t, `import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ar-")));
+const f = path.join(base, "f");
+fs.writeFileSync(f, "hello");
+const out = [];
+const code = (fn) => { try { fn(); return "ok"; } catch (e) { return e.code; } };
+const rejects = (p) => p.then(() => "ok", (e) => e.code);
+out.push([4294967296, 1.5].map((v) => [code(() => fs.openSync(f, v)), code(() => fs.openSync(f, "r", v))]));
+out.push([await rejects(fs.promises.open(f, 4294967296)), await rejects(fs.promises.open(f, 0, 4294967296))]);
+const h = await fs.promises.open(f);
+const empty = Buffer.alloc(0), buf = Buffer.alloc(4);
+out.push([await rejects(h.read(empty, 0, 0, { not: 1 })), await rejects(h.read({ buffer: empty, length: 0, position: "1" }))]);
+for (const position of [2n ** 63n, NaN, -2, true]) out.push(await rejects(h.read(buf, 0, 4, position)));
+await h.close();
+const cwd = process.cwd();
+try {
+  process.chdir(base);
+  out.push([fs.mkdirSync("r/s", { recursive: true }), fs.mkdirSync("r/s", { recursive: true })]);
+  const a = fs.mkdtempDisposableSync("a."), b = await fs.promises.mkdtempDisposable("b.");
+  process.chdir("r");
+  a.remove();
+  await b.remove();
+  out.push([fs.existsSync(path.join(base, a.path)), fs.existsSync(path.join(base, b.path))]);
+  const gone = path.join(base, "gone");
+  fs.mkdirSync(gone);
+  process.chdir(gone);
+  fs.rmdirSync(gone);
+  out.push([code(() => fs.mkdirSync("X", { recursive: true })), code(() => fs.mkdirSync("", { recursive: true }))]);
+} finally {
+  process.chdir(cwd);
+}
+const result = JSON.stringify(out);
+result;
+`)
+	want := `[[["ERR_OUT_OF_RANGE","ERR_OUT_OF_RANGE"],["ERR_OUT_OF_RANGE","ERR_OUT_OF_RANGE"]],["ERR_OUT_OF_RANGE","ERR_OUT_OF_RANGE"],["ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE"],"ERR_OUT_OF_RANGE","ERR_OUT_OF_RANGE","ERR_OUT_OF_RANGE","ERR_INVALID_ARG_TYPE",["r",null],[false,false],["ENOENT","ENOENT"]]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

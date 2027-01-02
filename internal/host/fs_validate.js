@@ -117,7 +117,10 @@ function makeCallback(cb) {
 const kFlags = new Set(["r", "rs", "sr", "r+", "rs+", "sr+", "w", "wx", "xw", "w+", "wx+", "xw+",
   "a", "ax", "xa", "as", "sa", "a+", "ax+", "xa+", "as+", "sa+"]);
 export function stringToFlags(flags, name = "flags") {
-  if (typeof flags === "number") return;
+  if (typeof flags === "number") {
+    validateInt32(flags, name);
+    return;
+  }
   if (flags == null) return;
   if (kFlags.has(flags)) return;
   throw new ERR_INVALID_ARG_VALUE(name, flags);
@@ -177,7 +180,7 @@ function validateOffsetLengthWrite(offset, length, byteLength) {
   validateInt32(length, "length", 0);
 }
 
-function validatePosition(position, name, length) {
+export function validatePosition(position, name, length) {
   if (typeof position === "number") {
     validateInteger(position, name, -1);
   } else if (typeof position === "bigint") {

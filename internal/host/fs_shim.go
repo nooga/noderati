@@ -18,6 +18,7 @@ import { EventEmitter } from "events";
 import { resolve as resolvePath, dirname, join } from "path";
 import { codes } from "noderati-internal:errors";
 import { validateFunction } from "noderati-internal:validators";
+import { validatePosition } from "noderati-internal:fs-validate";
 
 const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
 const kFd = Symbol("kFd");
@@ -677,6 +678,8 @@ class FileHandle extends EventEmitter {
     if (length == null) length = opts.length != null ? opts.length : buffer.byteLength - offset;
     if (position === undefined) position = opts.position;
     if (position === undefined) position = null;
+    // Checked here too: nothing is read for a length of 0.
+    if (position !== null) validatePosition(position, "position", length);
     if (length === 0) return { bytesRead: 0, buffer };
     const bytesRead = await this._use(call("read", fd, buffer, offset, length, position));
     return { bytesRead, buffer };
