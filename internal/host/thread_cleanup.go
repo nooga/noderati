@@ -13,7 +13,7 @@ import (
 
 // vmRegistries are the package's tables keyed by *vm.VM.
 var vmRegistries = []*sync.Map{
-	&inspectLimits, &ipcDrivers, &fsClassSets, &fsConstantsObjects, &statWatchers, &nativeExportSweepers,
+	&inspectLimits, &ipcDrivers, &fsClassSets, &fsConstantsObjects, &nativeExportSweepers,
 	&processStates, &rejectionInspect, &wasmGlobalProtos, &threadsByVM, &shareEnvSymbols,
 }
 

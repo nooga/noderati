@@ -932,7 +932,7 @@ export const fs = {
     getValidatedPath(filename);
     options = getOptions(options);
     if (options.encoding !== undefined && options.encoding !== "buffer") validateEncodingName(options.encoding);
-    if (options.ignore !== undefined) validateIgnore(options.ignore);
+    if (options.ignore !== undefined && options.ignore !== null) validateIgnore(options.ignore);
   },
   watchFile(filename, options, listener) {
     getValidatedPath(filename);
@@ -980,10 +980,10 @@ function validateEncodingName(encoding) {
   }
 }
 
-function validateIgnore(ignore) {
+export function validateIgnore(ignore) {
   const one = (v, name) => {
     if (typeof v === "string") {
-      if (v.length === 0) throw new ERR_INVALID_ARG_VALUE(name, v, "must not be empty");
+      if (v.length === 0) throw new ERR_INVALID_ARG_VALUE(name, v, "must be a non-empty string");
       return;
     }
     if (v instanceof RegExp || typeof v === "function") return;

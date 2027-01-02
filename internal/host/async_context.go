@@ -133,6 +133,24 @@ func (r *asyncContextRuntime) wrap(kind string, cb func()) func() {
 	}
 }
 
+// resourceCallbacks is for a long-lived resource made now, such as a file
+// watcher, whose callbacks the host queues from its own goroutines: the
+// returned function queues one of them, to run on the VM thread in the async
+// context of this moment.
+func resourceCallbacks(vmInst *vm.VM, kind string) func(cb func()) {
+	rt := vmInst.GetAsyncRuntime()
+	r, ok := rt.(*asyncContextRuntime)
+	if !ok || !r.enabled.Load() {
+		return func(cb func()) { scheduleBound(rt, cb) }
+	}
+	parent := r.cur.Load()
+	f := &asyncFrame{id: r.nextID.Add(1), trigger: parent.id, kind: kind, store: parent.store, resource: vm.Undefined}
+	if r.hooks.Load() {
+		r.emit("init", f)
+	}
+	return func(cb func()) { scheduleBound(rt, func() { r.runIn(f, cb) }) }
+}
+
 // bindAsyncContext returns cb wrapped to run in the current async context,
 // for host code that dispatches several JS callbacks from one runtime job.
 func bindAsyncContext(rt prt.AsyncRuntime, kind string, cb func()) func() {
