@@ -17,7 +17,7 @@ const fsExtraShim = `import fs, { Dir as DirForward, Utf8Stream as Utf8StreamFor
 import { EventEmitter } from "events";
 import { resolve as resolvePath, dirname, join } from "path";
 import { codes } from "noderati-internal:errors";
-import { validateFunction } from "noderati-internal:validators";
+import { validateFunction, validateInteger } from "noderati-internal:validators";
 import { validatePosition } from "noderati-internal:fs-validate";
 
 const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
@@ -666,19 +666,23 @@ class FileHandle extends EventEmitter {
   async read(buffer, offset, length, position) {
     const fd = this._fd("read");
     let opts = {};
-    if (buffer != null && !ArrayBuffer.isView(buffer) && typeof buffer === "object") {
-      opts = buffer;
+    if (buffer === null || (typeof buffer === "object" && !ArrayBuffer.isView(buffer))) {
+      opts = buffer ?? {};
       buffer = opts.buffer;
     } else if (offset != null && typeof offset === "object") {
       opts = offset;
       offset = undefined;
     }
-    if (buffer == null) buffer = Buffer.alloc(16384);
+    if (buffer === undefined) buffer = Buffer.alloc(16384);
+    // Checked here too: nothing is read for a length of 0.
+    if (!ArrayBuffer.isView(buffer)) {
+      throw new codes.ERR_INVALID_ARG_TYPE("buffer", ["Buffer", "TypedArray", "DataView"], buffer);
+    }
     if (offset == null) offset = opts.offset != null ? opts.offset : 0;
+    validateInteger(offset, "offset", 0);
     if (length == null) length = opts.length != null ? opts.length : buffer.byteLength - offset;
     if (position === undefined) position = opts.position;
     if (position === undefined) position = null;
-    // Checked here too: nothing is read for a length of 0.
     if (position !== null) validatePosition(position, "position", length);
     if (length === 0) return { bytesRead: 0, buffer };
     const bytesRead = await this._use(call("read", fd, buffer, offset, length, position));
