@@ -491,3 +491,30 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// A Readable turned into a web stream stops reading until its consumer asks,
+// and reports a bad type option as Node does.
+func TestStreamToWebBackpressureMatchesNode(t *testing.T) {
+	got := runScriptString(t, `
+import { Readable } from "stream";
+const out = [];
+try { Readable.toWeb(new Readable({ read() {} }), { type: "wrong" }); } catch (e) { out.push(e.code, e.message); }
+let produced = 0;
+const src = new Readable({ read() { produced++; this.push(Buffer.alloc(1024)); if (produced === 2000) this.push(null); } });
+const reader = Readable.toWeb(src).getReader();
+await new Promise((r) => setTimeout(r, 20));
+out.push(produced < 500);
+for (let i = 0; i < 10; i++) await reader.read();
+await new Promise((r) => setTimeout(r, 20));
+out.push(produced < 500);
+let n = 10;
+while (!(await reader.read()).done) n++;
+out.push(n);
+const result = JSON.stringify(out);
+result;
+`)
+	want := `["ERR_INVALID_ARG_VALUE","The property 'options.type' must be one of: 'bytes', undefined. Received 'wrong'",true,true,2000]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
