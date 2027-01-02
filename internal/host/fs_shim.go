@@ -751,30 +751,6 @@ export async function promises_statfs(path, options) { return fs.statfsSync(path
 export async function promises_symlink(target, path, type) { fs.symlinkSync(target, path, type); }
 export async function promises_truncate(path, len) { fs.truncateSync(path, len); }
 export async function promises_utimes(path, atime, mtime) { fs.utimesSync(path, atime, mtime); }
-export async function* promises_watch(filename, options) {
-  const opts = typeof options === "string" ? { encoding: options } : (options || {});
-  const { signal } = opts;
-  if (signal && signal.aborted) throw abortError(signal);
-  const watcher = fs.watch(filename, { persistent: opts.persistent !== false, recursive: !!opts.recursive, encoding: opts.encoding });
-  const queue = [];
-  let wake = null, error = null, aborted = false;
-  const notify = () => { if (wake) { const w = wake; wake = null; w(); } };
-  watcher.on("change", (eventType, name) => { queue.push({ eventType, filename: name }); notify(); });
-  watcher.on("error", (e) => { error = e; notify(); });
-  const onAbort = () => { aborted = true; notify(); };
-  if (signal) signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    for (;;) {
-      if (error) throw error;
-      if (aborted) throw abortError(signal);
-      if (queue.length) { yield queue.shift(); continue; }
-      await new Promise((resolve) => { wake = resolve; });
-    }
-  } finally {
-    watcher.close();
-    if (signal) signal.removeEventListener("abort", onAbort);
-  }
-}
 `
 
 func declareFSShims() {
@@ -793,13 +769,15 @@ func installFSLazyExtras(p *driver.Paserati) {
 	installLazyJSExports(p, "fs", "noderati-internal:fs-streams",
 		[]string{"createReadStream", "createWriteStream"}, nil)
 	installLazyJSClasses(p, "fs", "noderati-internal:fs-streams", []string{"ReadStream", "WriteStream", "FileReadStream", "FileWriteStream"})
+	installLazyJSExports(p, "fs", "noderati-internal:fs-watch", []string{"watch", "watchFile", "unwatchFile"}, nil)
 	promiseFns := []string{"open", "writeFile", "appendFile", "chmod", "chown", "lchown", "copyFile", "cp", "glob", "link",
 		"lutimes", "mkdtemp", "mkdtempDisposable", "opendir", "readlink", "rename", "rmdir", "statfs",
-		"symlink", "truncate", "utimes", "watch"}
+		"symlink", "truncate", "utimes"}
 	if fsHasLchmod {
 		promiseFns = append(promiseFns, "lchmod")
 	}
 	installLazyJSExportsRenamed(p, "fs/promises", "noderati-internal:fs-extra", "promises_", promiseFns)
+	installLazyJSExportsRenamed(p, "fs/promises", "noderati-internal:fs-watch", "promises", []string{"watch"})
 	setNativeExport(p, "fs/promises", "constants", fsConstantsObject(p.GetVM()))
 }
 

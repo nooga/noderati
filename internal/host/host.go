@@ -78,6 +78,7 @@ func installModules(p *driver.Paserati) {
 	declareUtilTypes()
 	declareFS(p)
 	declareFSShims()
+	declareFSWatch(p)
 	declareURL(p)
 	declareQuerystring(p)
 	declareAssert()

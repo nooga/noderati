@@ -1,10 +1,13 @@
 package host
 
 import (
+	_ "embed"
 	"errors"
 	"io/fs"
+	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -14,10 +17,12 @@ import (
 	"github.com/nooga/paserati/pkg/vm"
 )
 
-// fs_watch.go implements fs.watch (native change notification via
-// fsnotify: inotify on Linux, kqueue on macOS) and fs.watchFile/
-// fs.unwatchFile (stat polling, mirroring libuv's uv_fs_poll exactly).
-// First needed by real chokidar, which builds every watcher on these.
+// fs_watch.go is the change notification (fsnotify: inotify on Linux,
+// kqueue on macOS) and the stat polling (libuv's uv_fs_poll) under
+// fs.watch and fs.watchFile. fs_watch.js has Node's objects and options.
+
+//go:embed fs_watch.js
+var fsWatchShim string
 
 // keepAlive is a ref/unref-able hold on the event loop, the same
 // ref-count-collapsed-to-a-bool model spawnHandle uses for child processes.
@@ -91,130 +96,21 @@ func installRefUnref(obj *vm.PlainObject, k *keepAlive) {
 	}))
 }
 
-// fsWatchEventType maps an fsnotify op to real Node's two fs.watch event
-// types: "rename" when an entry appears, disappears or moves, "change"
-// when its contents or attributes change.
-func fsWatchEventType(op fsnotify.Op) string {
-	if op.Has(fsnotify.Create) || op.Has(fsnotify.Remove) || op.Has(fsnotify.Rename) {
-		return "rename"
-	}
-	return "change"
-}
-
-func addWatchTree(w *fsnotify.Watcher, root string) error {
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			return w.Add(p)
-		}
-		return nil
-	})
-}
-
-func fsWatch(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
-	path, err := pathArg(vmInst, argAt(args, 0))
-	if err != nil {
-		return vm.Undefined, err
-	}
-	persistent, recursive := true, false
-	listener := vm.Undefined
-	for _, a := range args[1:] {
-		switch {
-		case a.IsCallable():
-			listener = a
-		case a.Type() == vm.TypeObject:
-			if v, ok := objOption(a, "persistent"); ok && !isNullish(v) {
-				persistent = v.IsTruthy()
-			}
-			if v, ok := objOption(a, "recursive"); ok {
-				recursive = v.IsTruthy()
-			}
-		}
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return vm.Undefined, wrapFsErr(vmInst, "watch", path, err)
-	}
-	w, err := fsnotify.NewWatcher()
-	if err != nil {
-		return vm.Undefined, wrapFsErr(vmInst, "watch", path, err)
-	}
-	isDir := info.IsDir()
-	if isDir && recursive {
-		err = addWatchTree(w, path)
-	} else {
-		err = w.Add(path)
-	}
-	if err != nil {
-		_ = w.Close()
-		return vm.Undefined, wrapFsErr(vmInst, "watch", path, err)
-	}
-
-	obj := newEventEmitterObject(vmInst)
-	if listener.IsCallable() {
-		addListener(vmInst, obj, "change", listener, false, false)
-	}
+// newWatchHandle is what the JS side holds of a watcher or a poller:
+// close(), ref() and unref(). stop frees what it holds.
+func newWatchHandle(vmInst *vm.VM, persistent bool, stop func()) (vm.Value, *keepAlive) {
+	obj := vm.NewObject(vmInst.ObjectPrototype).AsPlainObject()
 	hold := newKeepAlive(vmInst, persistent)
-	atThreadEnd(vmInst, w, func() { _ = w.Close() })
 	installRefUnref(obj, hold)
-	rt := vmInst.GetAsyncRuntime()
+	atThreadEnd(vmInst, hold, stop)
 	obj.SetOwn("close", vm.NewNativeFunction(0, false, "close", func(_ []vm.Value) (vm.Value, error) {
 		if hold.release() {
-			_ = w.Close()
-			forgetAtThreadEnd(vmInst, w)
-			scheduleEmit(vmInst, obj, "close")
+			stop()
+			forgetAtThreadEnd(vmInst, hold)
 		}
 		return vm.Undefined, nil
 	}))
-	// Real Node's FSWatcher.start() (an internal the watch() factory
-	// calls) is a no-op on an already-started watcher, which every
-	// watcher handed to user code is.
-	obj.SetOwn("start", vm.NewNativeFunction(0, true, "start", func(_ []vm.Value) (vm.Value, error) {
-		return vm.Undefined, nil
-	}))
-
-	go func() {
-		for {
-			select {
-			case ev, ok := <-w.Events:
-				if !ok {
-					return
-				}
-				name := filepath.Base(path)
-				if isDir {
-					rel, err := filepath.Rel(path, ev.Name)
-					if err != nil || rel == "." {
-						continue
-					}
-					name = rel
-				}
-				if recursive && ev.Op.Has(fsnotify.Create) {
-					if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
-						_ = addWatchTree(w, ev.Name)
-					}
-				}
-				eventType := fsWatchEventType(ev.Op)
-				rt.ScheduleNextTick(func() {
-					if !hold.isClosed() {
-						emitOnObject(vmInst, obj, "change", vm.NewString(eventType), vm.NewString(name))
-					}
-				})
-			case werr, ok := <-w.Errors:
-				if !ok {
-					return
-				}
-				msg := werr.Error()
-				rt.ScheduleNextTick(func() {
-					if !hold.isClosed() {
-						emitOnObject(vmInst, obj, "error", newJSError(vmInst, msg))
-					}
-				})
-			}
-		}
-	}()
-	return vm.NewValueFromPlainObject(obj), nil
+	return vm.NewValueFromPlainObject(obj), hold
 }
 
 func newJSError(vmInst *vm.VM, message string) vm.Value {
@@ -224,6 +120,171 @@ func newJSError(vmInst *vm.VM, message string) vm.Value {
 		}
 	}
 	return vm.NewString(message)
+}
+
+// fsEvent is one of Node's fs.watch events: "rename" when an entry appears,
+// disappears or moves, "change" when its contents or attributes change. The
+// name is relative to the watched directory.
+type fsEvent struct{ kind, name string }
+
+// treeWatcher turns what fsnotify reports of a watched path into Node's
+// events. It runs on one goroutine.
+type treeWatcher struct {
+	w         *fsnotify.Watcher
+	root      string
+	isDir     bool
+	recursive bool
+}
+
+// addTree watches root and every directory under it. Symbolic links are
+// not followed, as in Node.
+func (t *treeWatcher) addTree(root string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		return t.w.Add(p)
+	})
+}
+
+// dropTree forgets the directories watched at and under path, which has
+// been moved or removed: their names are stale.
+func (t *treeWatcher) dropTree(path string) {
+	under := path + string(filepath.Separator)
+	for _, p := range t.w.WatchList() {
+		if p != t.root && (p == path || strings.HasPrefix(p, under)) {
+			_ = t.w.Remove(p)
+		}
+	}
+}
+
+func (t *treeWatcher) translate(ev fsnotify.Event, emit func(fsEvent)) {
+	moved := ev.Op.Has(fsnotify.Create) || ev.Op.Has(fsnotify.Remove) || ev.Op.Has(fsnotify.Rename)
+	kind := "change"
+	if moved {
+		kind = "rename"
+	}
+	if !t.isDir {
+		emit(fsEvent{kind, filepath.Base(t.root)})
+		return
+	}
+	rel, err := filepath.Rel(t.root, ev.Name)
+	if err != nil {
+		return
+	}
+	if rel == "." {
+		// Of the directory itself, only its going away is told.
+		if ev.Op.Has(fsnotify.Remove) || ev.Op.Has(fsnotify.Rename) {
+			emit(fsEvent{"rename", filepath.Base(t.root)})
+		}
+		return
+	}
+	if !t.recursive && strings.ContainsRune(rel, filepath.Separator) {
+		return
+	}
+	if !moved {
+		// kqueue watches a link's target, and may still hold the old name of a
+		// moved file: Node reports neither.
+		info, err := os.Lstat(ev.Name)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return
+		}
+	}
+	emit(fsEvent{kind, rel})
+	if !t.recursive || !moved {
+		return
+	}
+	info, err := os.Lstat(ev.Name)
+	if err != nil {
+		t.dropTree(ev.Name)
+		return
+	}
+	if !info.IsDir() || !ev.Op.Has(fsnotify.Create) {
+		return
+	}
+	// A new directory: watch it, then tell of what it already holds, which was
+	// made before the watch was there to see it.
+	_ = t.addTree(ev.Name)
+	_ = filepath.WalkDir(ev.Name, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && p != ev.Name {
+			if rel, err := filepath.Rel(t.root, p); err == nil {
+				emit(fsEvent{"rename", rel})
+			}
+		}
+		return nil
+	})
+}
+
+// fsWatchNative is watch(path, recursive, persistent, onEvent) of
+// noderati-internal:fs-watch-native. onEvent gets an event's type and name,
+// or null and an error.
+func fsWatchNative(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
+	path := argAt(args, 0).ToString()
+	recursive, persistent := argAt(args, 1).IsTruthy(), argAt(args, 2).IsTruthy()
+	onEvent := argAt(args, 3)
+	info, err := os.Stat(path)
+	if err != nil {
+		return vm.Undefined, watchError(vmInst, path, err)
+	}
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		return vm.Undefined, watchError(vmInst, path, err)
+	}
+	t := &treeWatcher{w: w, root: filepath.Clean(path), isDir: info.IsDir(), recursive: recursive && info.IsDir()}
+	if t.recursive {
+		// A link to a directory is followed at the root only.
+		if real, err := filepath.EvalSymlinks(t.root); err == nil {
+			t.root = real
+		}
+		err = t.addTree(t.root)
+	} else {
+		err = w.Add(t.root)
+	}
+	if err != nil {
+		_ = w.Close()
+		return vm.Undefined, watchError(vmInst, path, err)
+	}
+
+	handle, hold := newWatchHandle(vmInst, persistent, func() { _ = w.Close() })
+	deliver := resourceCallbacks(vmInst, "FSEVENTWRAP")
+	emit := func(kind, value vm.Value) {
+		if !hold.isClosed() {
+			callFSCallback(vmInst, onEvent, kind, value)
+		}
+	}
+	go func() {
+		for {
+			select {
+			case ev, ok := <-w.Events:
+				if !ok {
+					return
+				}
+				t.translate(ev, func(e fsEvent) {
+					deliver(func() { emit(vm.NewString(e.kind), vm.NewString(e.name)) })
+				})
+			case werr, ok := <-w.Errors:
+				if !ok {
+					return
+				}
+				msg := werr.Error()
+				deliver(func() { emit(vm.Null, newJSError(vmInst, msg)) })
+			}
+		}
+	}()
+	return handle, nil
+}
+
+// watchError is the error of a path that cannot be watched, which Node also
+// names "filename".
+func watchError(vmInst *vm.VM, path string, cause error) error {
+	err := wrapFsErr(vmInst, "watch", path, cause)
+	var sys *fsSystemError
+	if errors.As(err, &sys) {
+		if obj := sys.exception.AsPlainObject(); obj != nil {
+			obj.SetOwn("filename", vm.NewString(path))
+		}
+	}
+	return err
 }
 
 // pollStat is one uv_fs_poll sample: either a FileInfo or an errno.
@@ -247,33 +308,41 @@ func statbufEqual(a, b os.FileInfo) bool {
 		sa.dev == sb.dev && sa.ctime.Equal(sb.ctime) && sa.birthtime.Equal(sb.birthtime)
 }
 
-type statWatcher struct {
-	obj  *vm.PlainObject
-	hold *keepAlive
-	stop chan struct{}
-}
-
-var statWatchers sync.Map // *vm.VM -> *sync.Map (abs path -> *statWatcher)
-
-func statWatchersFor(vmInst *vm.VM) *sync.Map {
-	m, _ := statWatchers.LoadOrStore(vmInst, &sync.Map{})
-	return m.(*sync.Map)
-}
-
 // zeroStatsValue is the all-zero Stats real Node reports for a missing file.
-func zeroStatsValue(vmInst *vm.VM) vm.Value {
-	obj := vm.NewObject(vm.NewValueFromPlainObject(statsPrototype(vmInst))).AsPlainObject()
-	for _, name := range []string{"dev", "mode", "nlink", "uid", "gid", "rdev", "blksize", "ino", "size", "blocks", "atimeMs", "mtimeMs", "ctimeMs", "birthtimeMs"} {
-		obj.SetOwn(name, vm.NumberValue(0))
+func zeroStatsValue(vmInst *vm.VM, bigint bool) vm.Value {
+	classes := fsClasses(vmInst)
+	proto := classes.statsProto
+	if bigint {
+		proto = classes.bigStatsProto
+	}
+	obj := vm.NewObject(vm.NewValueFromPlainObject(proto)).AsPlainObject()
+	set := func(name string) {
+		if bigint {
+			obj.SetOwn(name, vm.NewBigInt(new(big.Int)))
+		} else {
+			obj.SetOwn(name, vm.NumberValue(0))
+		}
+	}
+	for _, name := range statsNumberFields {
+		set(name)
+	}
+	times := []string{"atime", "mtime", "ctime", "birthtime"}
+	for _, t := range times {
+		set(t + "Ms")
+	}
+	if bigint {
+		for _, t := range times {
+			set(t + "Ns")
+		}
 	}
 	return vm.NewValueFromPlainObject(obj)
 }
 
-func statsOrZero(vmInst *vm.VM, info os.FileInfo) vm.Value {
+func statsOrZero(vmInst *vm.VM, info os.FileInfo, bigint bool) vm.Value {
 	if info == nil {
-		return zeroStatsValue(vmInst)
+		return zeroStatsValue(vmInst, bigint)
 	}
-	return fsStatsValue(vmInst, info)
+	return fsStatsValueOpt(vmInst, info, bigint)
 }
 
 func sampleStat(path string) pollStat {
@@ -292,119 +361,62 @@ func sampleStat(path string) pollStat {
 // sample is only a baseline; an error is reported once per distinct
 // errno (with an all-zero current stat); after that, any sample differing
 // from the last good one is reported.
-func runStatPoll(vmInst *vm.VM, sw *statWatcher, path string, interval time.Duration) {
-	rt := vmInst.GetAsyncRuntime()
+func runStatPoll(path string, interval time.Duration, stop <-chan struct{}, report func(curr, prev os.FileInfo)) {
 	var last os.FileInfo
 	busy := 0 // 0: no sample yet, 1: last sample ok, <0: last sample's errno
-	emit := func(curr, prev os.FileInfo) {
-		rt.ScheduleNextTick(func() {
-			if !sw.hold.isClosed() {
-				emitOnObject(vmInst, sw.obj, "change", statsOrZero(vmInst, curr), statsOrZero(vmInst, prev))
-			}
-		})
-	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		s := sampleStat(path)
 		if s.info == nil {
 			if busy != -int(s.errno) {
-				emit(nil, last)
+				report(nil, last)
 				busy = -int(s.errno)
 			}
 		} else {
 			if busy < 0 || (busy != 0 && !statbufEqual(last, s.info)) {
-				emit(s.info, last)
+				report(s.info, last)
 			}
 			last = s.info
 			busy = 1
 		}
 		select {
-		case <-sw.stop:
+		case <-stop:
 			return
 		case <-ticker.C:
 		}
 	}
 }
 
-func fsWatchFile(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
-	path, err := pathArg(vmInst, argAt(args, 0))
-	if err != nil {
-		return vm.Undefined, err
-	}
-	persistent, interval := true, 5007*time.Millisecond
-	listener := vm.Undefined
-	for _, a := range args[1:] {
-		switch {
-		case a.IsCallable():
-			listener = a
-		case a.Type() == vm.TypeObject:
-			if v, ok := objOption(a, "persistent"); ok && !isNullish(v) {
-				persistent = v.IsTruthy()
-			}
-			if v, ok := objOption(a, "interval"); ok && v.IsNumber() {
-				interval = time.Duration(v.ToFloat() * float64(time.Millisecond))
-			}
-		}
-	}
-	if !listener.IsCallable() {
-		return vm.Undefined, newNodeTypeError(vmInst, "ERR_INVALID_ARG_TYPE", `The "listener" argument must be of type function`)
-	}
+// fsPollNative is poll(path, interval, persistent, bigint, onChange) of
+// noderati-internal:fs-watch-native.
+func fsPollNative(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
+	path := argAt(args, 0).ToString()
+	interval := time.Duration(argAt(args, 1).ToFloat() * float64(time.Millisecond))
 	if interval <= 0 {
 		interval = time.Millisecond
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return vm.Undefined, err
-	}
-	watchers := statWatchersFor(vmInst)
-	if existing, ok := watchers.Load(abs); ok {
-		sw := existing.(*statWatcher)
-		addListener(vmInst, sw.obj, "change", listener, false, false)
-		return vm.NewValueFromPlainObject(sw.obj), nil
-	}
-	sw := &statWatcher{obj: newEventEmitterObject(vmInst), hold: newKeepAlive(vmInst, persistent), stop: make(chan struct{})}
-	atThreadEnd(vmInst, sw, func() { close(sw.stop) })
-	installRefUnref(sw.obj, sw.hold)
-	addListener(vmInst, sw.obj, "change", listener, false, false)
-	watchers.Store(abs, sw)
-	go runStatPoll(vmInst, sw, abs, interval)
-	return vm.NewValueFromPlainObject(sw.obj), nil
+	persistent, bigint := argAt(args, 2).IsTruthy(), argAt(args, 3).IsTruthy()
+	onChange := argAt(args, 4)
+	stop := make(chan struct{})
+	handle, hold := newWatchHandle(vmInst, persistent, func() { close(stop) })
+	deliver := resourceCallbacks(vmInst, "STATWATCHER")
+	go runStatPoll(path, interval, stop, func(curr, prev os.FileInfo) {
+		deliver(func() {
+			if !hold.isClosed() {
+				callFSCallback(vmInst, onChange, statsOrZero(vmInst, curr, bigint), statsOrZero(vmInst, prev, bigint))
+			}
+		})
+	})
+	return handle, nil
 }
 
-func fsUnwatchFile(vmInst *vm.VM, args []vm.Value) (vm.Value, error) {
-	path, err := pathArg(vmInst, argAt(args, 0))
-	if err != nil {
-		return vm.Undefined, err
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return vm.Undefined, err
-	}
-	watchers := statWatchersFor(vmInst)
-	existing, ok := watchers.Load(abs)
-	if !ok {
-		return vm.Undefined, nil
-	}
-	sw := existing.(*statWatcher)
-	if l := argAt(args, 1); l.IsCallable() {
-		removeListener(sw.obj, "change", l)
-	} else {
-		removeAllListeners(sw.obj, []vm.Value{vm.NewString("change")})
-	}
-	if listenerCount(sw.obj, "change") == 0 {
-		watchers.Delete(abs)
-		close(sw.stop)
-		forgetAtThreadEnd(vmInst, sw)
-		if sw.hold.release() {
-			scheduleEmit(vmInst, sw.obj, "stop")
-		}
-	}
-	return vm.Undefined, nil
-}
-
-func declareFSWatch(m *driver.ModuleBuilder, vmInst *vm.VM) {
-	m.Function("watch", func(args ...vm.Value) (vm.Value, error) { return fsWatch(vmInst, args) })
-	m.Function("watchFile", func(args ...vm.Value) (vm.Value, error) { return fsWatchFile(vmInst, args) })
-	m.Function("unwatchFile", func(args ...vm.Value) (vm.Value, error) { return fsUnwatchFile(vmInst, args) })
+func declareFSWatch(p *driver.Paserati) {
+	vmInst := p.GetVM()
+	registerJSShim("noderati-internal:fs-watch", fsWatchShim)
+	p.DeclareModule("noderati-internal:fs-watch-native", func(m *driver.ModuleBuilder) {
+		m.Function("watch", func(args ...vm.Value) (vm.Value, error) { return fsWatchNative(vmInst, args) })
+		m.Function("poll", func(args ...vm.Value) (vm.Value, error) { return fsPollNative(vmInst, args) })
+		m.Function("ignoreMatch", func(pattern, name string) bool { return matchesIgnoreGlob(name, pattern) })
+	})
 }

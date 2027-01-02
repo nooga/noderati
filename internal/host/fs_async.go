@@ -146,7 +146,6 @@ func findAsyncCallback(opts []vm.Value) vm.Value {
 // more of the callback surface -- don't build ahead of evidence.
 func declareFSAsync(m *driver.ModuleBuilder, vmInst *vm.VM) {
 	declareFSFd(m, vmInst)
-	declareFSWatch(m, vmInst)
 	declareFSExtra(m, vmInst)
 	m.Function("stat", func(path string, opts ...vm.Value) (vm.Value, error) {
 		// Real Node's fs.stat(path[, options], callback) -- same trailing-
