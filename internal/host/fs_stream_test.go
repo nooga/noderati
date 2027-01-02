@@ -189,3 +189,51 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// realpath follows paths and reports failures as Node does, and the functions
+// that return names take an encoding.
+func TestFSRealpathAndNameEncodings(t *testing.T) {
+	got := runScriptString(t, `import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rp-")));
+const cwd = process.cwd();
+const out = [];
+const short = (v) => Buffer.isBuffer(v) ? "Buffer:" + v.toString().replace(base, "B") : String(v).replace(base, "B");
+const fail = (e) => [e.code, e.syscall, String(e.path).replace(base, "B")].join(" ");
+const t = (fn) => { try { return short(fn()); } catch (e) { return fail(e); } };
+try {
+  process.chdir(base);
+  fs.mkdirSync("a/b", { recursive: true });
+  fs.writeFileSync("a/b/f", "x");
+  fs.symlinkSync("a/b", "l");
+  fs.symlinkSync("c2", "c1");
+  fs.symlinkSync("c1", "c2");
+  fs.symlinkSync("nothing", "dangling");
+  for (const fn of [fs.realpathSync, fs.realpathSync.native]) {
+    out.push(["l/f", "l/../b", "./l/", "..", "a/b/f/x", "missing", "dangling", "c1/x"].map((p) => t(() => fn(p)).replace(path.dirname(base), "P")));
+    out.push(t(() => fn("l", "buffer")), t(() => fn("l", { encoding: "hex" })).slice(-6));
+  }
+  for (const realpath of [fs.realpath, fs.realpath.native]) {
+    for (const p of ["l/f", "c1"]) {
+      out.push(await new Promise((r) => realpath(p, (e, v) => r(e ? fail(e) : short(v)))));
+    }
+  }
+  out.push(await fs.promises.realpath("l/f").then(short), await fs.promises.realpath("c1").catch(fail));
+  out.push(fs.readlinkSync("l", "buffer").toString("hex"), fs.readlinkSync("l", "hex"), await fs.promises.readlink("l", "base64"));
+  out.push(await new Promise((r) => fs.readlink("l", { encoding: "hex" }, (e, v) => r(v))));
+  out.push(fs.readdirSync("a", "hex"), fs.readdirSync("a/b", "buffer").map((b) => b.toString("hex")));
+  out.push(fs.readdirSync("a", { encoding: "hex", withFileTypes: true }).map((d) => [d.name, d.isDirectory()]));
+  out.push(await fs.promises.readdir("a", "hex"), await new Promise((r) => fs.readdir("a", "base64", (e, v) => r(v))));
+  out.push(Buffer.isBuffer(fs.mkdtempSync("p", "buffer")), fs.mkdtempSync("p", "hex").length, (await fs.promises.mkdtemp("p", "hex")).length);
+} finally {
+  process.chdir(cwd);
+}
+const result = JSON.stringify(out);
+result;
+`)
+	want := `[["B/a/b/f","ENOENT lstat B/b","B/a/b","P","ENOTDIR lstat B/a/b/f/x","ENOENT lstat B/missing","ENOENT stat B/dangling","ELOOP stat B/c1"],"Buffer:B/a/b","612f62",["B/a/b/f","B/a/b","B/a/b","P","ENOTDIR realpath a/b/f/x","ENOENT realpath missing","ENOENT realpath dangling","ELOOP realpath c1/x"],"Buffer:B/a/b","612f62","B/a/b/f","ELOOP stat B/c1","B/a/b/f","ELOOP realpath c1","B/a/b/f","ELOOP realpath c1","612f62","612f62","YS9i","612f62",["62"],["66"],[["62",true]],["62"],["Yg=="],true,14,14]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

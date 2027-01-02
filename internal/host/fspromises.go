@@ -2,7 +2,6 @@ package host
 
 import (
 	"os"
-	"path/filepath"
 
 	"github.com/nooga/paserati/pkg/driver"
 	"github.com/nooga/paserati/pkg/vm"
@@ -36,9 +35,9 @@ func declareFSPromises(p *driver.Paserati) {
 			}
 			return optionalString(first), nil
 		})
-		m.AsyncFunction("readdir", func(path string, opts map[string]interface{}) ([]vm.Value, error) {
+		m.AsyncFunction("readdir", func(path string, opts ...vm.Value) ([]vm.Value, error) {
 			fsTouch("readdir", path)
-			entries, err := readdirEntries(vmInst, path, opts)
+			entries, err := readdirEntries(vmInst, path, argAt(opts, 0))
 			if err != nil {
 				return nil, wrapFsErr(vmInst, "scandir", path, err)
 			}
@@ -77,9 +76,12 @@ func declareFSPromises(p *driver.Paserati) {
 			sc, path, _, err := fsRmBody(vmInst, args)
 			return vm.Undefined, wrapFsErr(vmInst, sc, path, err)
 		})
-		m.AsyncFunction("realpath", func(path string, _ ...interface{}) (string, error) {
-			resolved, err := filepath.EvalSymlinks(path)
-			return resolved, wrapFsErr(vmInst, "realpath", path, err)
+		m.AsyncFunction("realpath", func(path string, opts ...vm.Value) (vm.Value, error) {
+			resolved, err := fsRealpathNative(path)
+			if err != nil {
+				return vm.Undefined, wrapFsErr(vmInst, "realpath", path, err)
+			}
+			return fsNameValue(vmInst, resolved, argAt(opts, 0)), nil
 		})
 		m.Default(nil)
 	})

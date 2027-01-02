@@ -102,7 +102,7 @@ func declareFSExtra(m *driver.ModuleBuilder, vmInst *vm.VM) {
 			dir := prefix + string(rnd[:])
 			err := syscall.Mkdir(dir, 0o700)
 			if err == nil {
-				return "mkdtemp", "", []vm.Value{vm.NewString(dir)}, nil
+				return "mkdtemp", "", []vm.Value{fsNameValue(vmInst, dir, argAt(args, 1))}, nil
 			}
 			if !errors.Is(err, syscall.EEXIST) || tries > 100 {
 				return "mkdtemp", prefix + "XXXXXX", nil, err

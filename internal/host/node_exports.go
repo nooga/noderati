@@ -176,13 +176,38 @@ func setNativeExport(p *driver.Paserati, module, name string, value vm.Value) {
 
 // installFSRealpathNative gives fs.realpath / fs.realpathSync their
 // `.native` variants, as in Node (vite resolves every file through
-// fs.realpathSync.native). Both behave the same here: Go's
-// filepath.EvalSymlinks is already the OS-level resolution.
+// fs.realpathSync.native).
 func installFSRealpathNative(p *driver.Paserati) {
 	vmInst := p.GetVM()
 	rec, err := p.LoadModule("fs", ".")
 	if err != nil {
 		return
+	}
+	resolve := func(args []vm.Value) (vm.Value, error) {
+		path, err := pathArg(vmInst, argAt(args, 0))
+		if err != nil {
+			return vm.Undefined, err
+		}
+		resolved, err := fsRealpathNative(path)
+		if err != nil {
+			return vm.Undefined, wrapFsErr(vmInst, "realpath", path, err)
+		}
+		return fsNameValue(vmInst, resolved, argAt(args, 1)), nil
+	}
+	natives := map[string]vm.Value{
+		"realpathSync": vm.NewNativeFunction(2, true, "realpathSync", resolve),
+		"realpath": vm.NewNativeFunction(3, true, "realpath", func(all []vm.Value) (vm.Value, error) {
+			args, cb, err := splitCallback(vmInst, all)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			if v, err := resolve(args); err != nil {
+				scheduleCallback(vmInst, cb, []vm.Value{fsErrToVM(err)})
+			} else {
+				scheduleCallback(vmInst, cb, []vm.Value{vm.Null, v})
+			}
+			return vm.Undefined, nil
+		}),
 	}
 	for _, name := range []string{"realpathSync", "realpath"} {
 		orig, ok := rec.GetExportValues()[name]
@@ -194,7 +219,7 @@ func installFSRealpathNative(p *driver.Paserati) {
 			return vmInst.Call(orig, vmInst.GetThis(), args)
 		})
 		if props := wrapped.AsNativeFunctionWithProps(); props != nil && props.Properties != nil {
-			props.Properties.SetOwn("native", wrapped)
+			props.Properties.SetOwn("native", natives[name])
 		}
 		setNativeExport(p, "fs", name, wrapped)
 	}
