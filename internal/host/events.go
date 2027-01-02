@@ -33,24 +33,30 @@ function eventKeys(events) {
 // stays, so that it is listed in the same place when listened for again.
 const kShapeMode = Symbol.for("noderati.events.shapeMode");
 
+// _eventsCount is kept, not recounted: every change to the listeners passes
+// here. An emitter whose _events came without one counts NaN, as in Node,
+// and so never throws the object away.
 function dropEvent(target, event) {
-  const events = target._events;
-  if (target[kShapeMode]) events[event] = undefined;
-  else delete events[event];
-  target._eventsCount = eventKeys(events).length;
-  if (target._eventsCount === 0) {
+  if (--target._eventsCount === 0) {
     target._events = Object.create(null);
     target[kShapeMode] = false;
+  } else if (target[kShapeMode]) {
+    target._events[event] = undefined;
+  } else {
+    delete target._events[event];
   }
 }
 
 function _addListener(target, event, listener, prepend) {
   validateFunction(listener, "listener");
-  if (!target._events) target._events = Object.create(null);
+  if (!target._events) {
+    target._events = Object.create(null);
+    target._eventsCount = 0;
+  }
   if (target._events.newListener) target.emit("newListener", event, listener.listener ? listener.listener : listener);
   if (!target._events[event]) {
     target._events[event] = [];
-    target._eventsCount = eventKeys(target._events).length;
+    target._eventsCount++;
   }
   const existing = target._events[event];
   if (prepend) existing.unshift(listener);
@@ -143,10 +149,11 @@ class EventEmitterMethods {
   removeAllListeners(event) {
     if (!this._events) return this;
     if (!this._events.removeListener) {
+      // Unlike removeListener, this forgets the name's place.
+      this[kShapeMode] = false;
       if (event === undefined) {
         this._events = Object.create(null);
         this._eventsCount = 0;
-        this[kShapeMode] = false;
       } else if (this._events[event] !== undefined) {
         dropEvent(this, event);
       }
@@ -159,6 +166,7 @@ class EventEmitterMethods {
       this.removeAllListeners("removeListener");
       this._events = Object.create(null);
       this._eventsCount = 0;
+      this[kShapeMode] = false;
       return this;
     }
     const list = this._events[event];
