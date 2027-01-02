@@ -138,7 +138,7 @@ packages are in `examples/package.json`. A probe must:
 A probe that fails under real Node is reported as `inconclusive` and is
 not counted.
 
-## Results (baseline of 2026-12-22)
+## Results (baseline of 2027-01-02)
 
 noderati `main` with a real `process.stdin` and the `fs`, `Buffer` and
 `process.env` work, paserati `main` 10666d74, Node v26.3.0. The baseline lines
@@ -215,10 +215,19 @@ that its resource was collected) and `test-permission-fs-read-entrypoint.js`
 fails in `es-module`, by cause: WebAssembly modules (about 26 tests), engine limits (paserati #790 to #793), and single
 tests.
 
-`test-fs-watch-recursive-add-file-to-new-folder.js` is recorded as failing: it
-times out on the previous `main` as well.
+`fs` and `stream` then went from 258 to 307 of 317 and from 158 to 162 of 209
+(`main` and the change run on the same machine, paserati d9f38b30). File watching,
+`fs.Dir`, file streams, `FileHandle`, `realpath` and many argument checks behave
+as in Node. A `Readable` no longer takes quadratic time to drain a long buffer,
+`Readable.toWeb` applies backpressure, and a socket over a pipe writes at once.
+What still fails in `fs` is `stream/iter`, Node internals, V8 flags and async
+stack frames, `followSymlinks` in `glob`, and paserati #843. What still fails in
+`stream` is `stream/iter` (42 tests) and five tests waiting on paserati #833,
+#841, #844 and #845. The full run had 87 more failures, all timeouts at a load
+average of 60; each passed when run alone. The baseline keeps the earlier lines
+of flaky ids, so its counts differ from that run's by a few (`fs` is 306 in it).
 
-- **Tier 1: 2839 / 3791 Node tests pass (74.9%)**, 69 time out; 985
+- **Tier 1: 2897 / 3791 Node tests pass (76.4%)**, 58 time out; 985
   skipped (371 need `--expose-internals`, 310 skip under real Node here,
   mostly QUIC; 203 need the inspector; 44 fail under real Node here; the
   rest self-skip or need internals/addons).
@@ -255,10 +264,10 @@ are in `flaky.txt`.
 | module | pass / run | | module | pass / run |
 | --- | --- | --- | --- | --- |
 | http | 383 / 395 (97%) | | child-process | 82 / 100 (82%) |
-| fs | 258 / 317 (81%) | | repl | 65 / 84 (77%) |
-| http2 | 232 / 248 (94%) | | process | 52 / 82 (63%) |
-| stream | 158 / 209 (76%) | | cluster | 80 / 80 (100%) |
-| tls | 160 / 192 (83%) | | dgram | 61 / 67 (91%) |
+| fs | 306 / 317 (97%) | | repl | 65 / 84 (77%) |
+| http2 | 233 / 248 (94%) | | process | 51 / 82 (62%) |
+| stream | 162 / 209 (78%) | | cluster | 80 / 80 (100%) |
+| tls | 162 / 192 (84%) | | dgram | 61 / 67 (91%) |
 | net | 123 / 153 (80%) | | buffer | 52 / 62 (84%) |
 | esm | 105 / 142 (74%) | | zlib | 43 / 62 (69%) |
 | worker | 124 / 137 (91%) | | https | 59 / 63 (94%) |
