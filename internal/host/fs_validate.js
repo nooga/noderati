@@ -42,7 +42,7 @@ function isURL(self) {
   return Boolean(self?.href && self.protocol && self.auth === undefined && self.path === undefined);
 }
 
-function toPathIfFileURL(fileURLOrPath) {
+export function toPathIfFileURL(fileURLOrPath) {
   if (!isURL(fileURLOrPath)) return fileURLOrPath;
   return fileURLToPath(fileURLOrPath);
 }
@@ -947,12 +947,6 @@ export const fs = {
   unwatchFile(filename) {
     getValidatedPath(filename);
   },
-  createReadStream(path, options) {
-    validateStreamOptions(path, options, true);
-  },
-  createWriteStream(path, options) {
-    validateStreamOptions(path, options, false);
-  },
 };
 
 function validateBuffer(buffer) {
@@ -993,60 +987,6 @@ export function validateIgnore(ignore) {
     for (let i = 0; i < ignore.length; i++) one(ignore[i], `options.ignore[${i}]`);
   } else {
     one(ignore, "options.ignore");
-  }
-}
-
-// ReadStream/WriteStream constructor checks (lib/internal/fs/streams.js).
-function validateStreamOptions(path, options, readable) {
-  options = copyStreamOptions(options);
-  if (options.fd == null) {
-    getValidatedPath(path);
-  }
-  if (options.fs !== undefined && options.fs !== null) {
-    validateStreamFs(options.fs, readable, options.fd);
-  }
-  if (options.highWaterMark != null) {
-    const hwm = options.highWaterMark;
-    if (!Number.isInteger(hwm) || hwm < 0) {
-      throw new ERR_INVALID_ARG_VALUE("options.highWaterMark", hwm);
-    }
-  }
-  if (readable) {
-    if (options.start !== undefined) validateInteger(options.start, "start", 0);
-    if (options.end === undefined) {
-      options.end = Infinity;
-    } else if (options.end !== Infinity) {
-      validateInteger(options.end, "end", 0);
-      if (options.start !== undefined && options.start > options.end) {
-        throw new ERR_OUT_OF_RANGE("start", `<= "end" (here: ${options.end})`, options.start);
-      }
-    }
-  } else {
-    if (options.start !== undefined) validateInteger(options.start, "start", 0);
-    if (options.flush != null) validateBoolean(options.flush, "options.flush");
-  }
-}
-
-function copyStreamOptions(options) {
-  if (options == null || typeof options === "function") return {};
-  if (typeof options === "string") {
-    assertEncoding(options);
-    return { encoding: options };
-  }
-  if (options === null || typeof options !== "object") {
-    throw new ERR_INVALID_ARG_TYPE("options", ["string", "Object"], options);
-  }
-  if (options.encoding !== undefined && options.encoding !== null && options.encoding !== "buffer") {
-    assertEncoding(options.encoding);
-  }
-  return { ...options };
-}
-
-function validateStreamFs(stream, readable, fd) {
-  const names = readable ? ["open", "read", "close"] : ["open", "write", "close"];
-  const toCheck = fd == null ? names : names.slice(1);
-  for (const fn of toCheck) {
-    validateFunction(stream[fn], `options.fs.${fn}`);
   }
 }
 

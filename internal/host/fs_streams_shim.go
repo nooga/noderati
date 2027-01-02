@@ -1,327 +1,350 @@
 package host
 
-// fsStreamsShim is fs.ReadStream / fs.WriteStream, following real Node's
-// lib/internal/fs/streams.js on top of the public stream API (_read/push,
-// _write/_writev/_final/_destroy). The file is opened asynchronously
-// after construction ('open' then 'ready'); reads/writes requested before
-// that wait for it, and destroy() during the open closes the fd once it
-// arrives. `fd` may be a number or a fs/promises FileHandle; `fs` may
-// supply replacement open/read/write/writev/close/fsync implementations.
-const fsStreamsShim = `import { callableClass } from "noderati-internal:legacy";
-import fs, { ReadStream as RSForward, FileReadStream as FRSForward, WriteStream as WSForward, FileWriteStream as FWSForward } from "fs";
-import { Readable, Writable } from "stream";
+// fsStreamsShim is fs.ReadStream / fs.WriteStream, behaving as Node's on
+// top of the public stream API (_construct, _read/push, _write/_writev,
+// _destroy).
+//
+// They are plain constructor functions, as Node's are, so that a subclass
+// made the old way (`fs.ReadStream.call(this, path)`, graceful-fs) gets a
+// stream in `this`, and its own open() is called in place of fs.open.
+//
+// `fd` may be a number or a fs/promises FileHandle, which then serves as
+// the stream's fs; `fs` may supply replacement open, read, write, writev,
+// close and fsync functions. The fs functions are looked up on each call,
+// so ones patched later are the ones used.
+const fsStreamsShim = `import fs, { ReadStream as RSForward, FileReadStream as FRSForward, WriteStream as WSForward, FileWriteStream as FWSForward } from "fs";
+import { Readable, Writable, Stream, finished } from "stream";
 import { createInterface } from "readline";
+import { codes } from "noderati-internal:errors";
+import { getOptions, getValidatedFd, getValidatedPath, toPathIfFileURL } from "noderati-internal:fs-validate";
+import { validateBoolean, validateFunction, validateInteger } from "noderati-internal:validators";
 
 const kFs = Symbol("kFs");
-const kHandle = Symbol("kHandle");
 const kIsPerformingIO = Symbol("kIsPerformingIO");
-const kOpening = Symbol("kOpening");
-const kOpenDone = Symbol("kOpenDone");
 const kIoDone = Symbol("kIoDone");
+const kStreamFs = Symbol.for("noderati.fs.streamFs");
+const errorOrDestroy = Stream[Symbol.for("noderati.stream.errorOrDestroy")];
 
+// The options as a fresh object, inherited ones included.
 function copyOptions(options) {
-  if (options == null) return {};
-  if (typeof options === "string") return { encoding: options };
-  return Object.assign({}, options);
-}
-function toPath(p) {
-  if (p && typeof p === "object" && typeof p.href === "string" && p.protocol === "file:") {
-    return decodeURIComponent(p.pathname);
-  }
-  return p;
-}
-function outOfRange(name, range, value) {
-  const err = new RangeError('The value of "' + name + '" is out of range. It must be ' + range + ". Received " + String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "_"));
-  err.code = "ERR_OUT_OF_RANGE";
-  return err;
-}
-function invalidType(name, expected, value) {
-  const err = new TypeError('The "' + name + '" argument must be ' + expected + ". Received " + (value === null ? "null" : typeof value === "string" ? "type string ('" + value + "')" : "type " + typeof value + " (" + String(value) + ")"));
-  err.code = "ERR_INVALID_ARG_TYPE";
-  return err;
-}
-function validateInteger(v, name, min) {
-  if (typeof v !== "number") throw invalidType(name, "of type number", v);
-  if (!Number.isInteger(v)) throw outOfRange(name, "an integer", v);
-  if (v < min || v > Number.MAX_SAFE_INTEGER) throw outOfRange(name, ">= " + min + " && <= " + Number.MAX_SAFE_INTEGER, v);
+  options = getOptions(options, {});
+  const copy = {};
+  for (const key in options) copy[key] = options[key];
+  copy.autoDestroy = copy.autoClose === undefined ? true : copy.autoClose;
+  return copy;
 }
 
-function fsImpl(options, names) {
-  const custom = options.fs;
-  if (!custom) return fs;
-  const impl = {};
-  for (const n of names) impl[n] = typeof custom[n] === "function" ? custom[n] : fs[n];
-  return impl;
-}
-
-function importFd(stream, options) {
-  if (options.fd == null) return false;
+// init gives stream its fs, fd, path, flags and mode; checkFs checks the
+// functions of a given fs that this kind of stream calls.
+function init(stream, path, options, defaultFlags, checkFs) {
   const fd = options.fd;
-  if (typeof fd === "number") {
-    stream.fd = fd;
-    return true;
+  if (fd == null) {
+    stream[kFs] = options.fs || fs;
+    validateFunction(stream[kFs].open, "options.fs.open");
+    stream.fd = null;
+  } else if (typeof fd === "object" && typeof fd[kStreamFs] === "function") {
+    if (options.fs) throw new codes.ERR_METHOD_NOT_IMPLEMENTED("FileHandle with fs");
+    const number = getValidatedFd(fd.fd);
+    stream[kFs] = fd[kStreamFs](stream);
+    stream.fd = number;
+  } else if (typeof fd === "number") {
+    stream[kFs] = options.fs || fs;
+    stream.fd = getValidatedFd(fd);
+  } else {
+    throw new codes.ERR_INVALID_ARG_TYPE("options.fd", ["number", "FileHandle"], fd);
   }
-  if (fd && typeof fd === "object" && typeof fd.fd === "number" && typeof fd.close === "function") {
-    stream[kHandle] = fd;
-    stream.fd = fd.fd;
-    return true;
+  if (options.fs) {
+    checkFs(stream, stream[kFs]);
+    if (options.autoDestroy) validateFunction(stream[kFs].close, "options.fs.close");
   }
-  throw invalidType("options.fd", "of type number or an instance of FileHandle", fd);
+  if (fd == null) {
+    stream.path = toPathIfFileURL(path);
+    getValidatedPath(stream.path);
+    stream.flags = options.flags === undefined ? defaultFlags : options.flags;
+    stream.mode = options.mode === undefined ? 0o666 : options.mode;
+  } else {
+    stream.path = undefined;
+    stream.flags = undefined;
+    stream.mode = undefined;
+  }
 }
 
-function openStream(stream) {
-  stream[kOpening] = true;
-  if (typeof stream.open === "function") {
-    // Backwards compat for monkey patching open(), as Node's _construct:
-    // the patched open() reports through 'open' or 'error'.
-    const orgEmit = stream.emit;
+// construct is the streams' _construct: it opens the file, unless there is
+// an fd already. An open() that a program put on the stream or its
+// prototype is called instead, and reports by emitting 'open' or 'error'.
+function construct(stream, callback) {
+  if (typeof stream.fd === "number") {
+    callback();
+  } else if (typeof stream.open === "function") {
+    const emit = stream.emit;
     stream.emit = function(...args) {
       if (args[0] === "open") {
-        this.emit = orgEmit;
-        stream[kOpening] = false;
-        Reflect.apply(orgEmit, this, args);
-        orgEmit.call(this, kOpenDone, null);
+        this.emit = emit;
+        callback();
+        Reflect.apply(emit, this, args);
       } else if (args[0] === "error") {
-        this.emit = orgEmit;
-        stream[kOpening] = false;
-        orgEmit.call(this, kOpenDone, args[1]);
-        if (!stream.destroyed) stream.destroy(args[1]);
+        this.emit = emit;
+        callback(args[1]);
       } else {
-        Reflect.apply(orgEmit, this, args);
+        Reflect.apply(emit, this, args);
       }
     };
     stream.open();
+  } else {
+    stream[kFs].open(stream.path, stream.flags, stream.mode, (err, fd) => {
+      if (err) {
+        callback(err);
+        return;
+      }
+      stream.fd = fd;
+      callback();
+      stream.emit("open", stream.fd);
+      stream.emit("ready");
+    });
+  }
+}
+
+function closeFd(stream, err, callback) {
+  if (stream.fd === null) {
+    callback(err);
     return;
   }
-  stream[kFs].open(stream.path, stream.flags, stream.mode, (er, fd) => {
-    stream[kOpening] = false;
-    if (er) {
-      stream.emit(kOpenDone, er);
-      if (!stream.destroyed) stream.destroy(er);
-      return;
+  stream[kFs].close(stream.fd, (er) => callback(er || err));
+  stream.fd = null;
+}
+
+// destroy is the streams' _destroy: after the operation in flight, sync the
+// file if the stream is to be flushed, then close it.
+function destroy(stream, err, callback) {
+  const close = (er) => {
+    if (stream.flush && stream.fd !== null) {
+      stream[kFs].fsync(stream.fd, (syncError) => closeFd(stream, syncError || er, callback));
+    } else {
+      closeFd(stream, er, callback);
     }
-    stream.fd = fd;
-    stream.emit("open", fd);
-    stream.emit("ready");
-    stream.emit(kOpenDone, null);
+  };
+  if (stream[kIsPerformingIO]) stream.once(kIoDone, (er) => close(err || er));
+  else close(err);
+}
+
+function defineAccessors(cls, stateName) {
+  const check = (stream) => {
+    if (stream === null || typeof stream !== "object" || stream[stateName] === undefined) {
+      throw new codes.ERR_INVALID_THIS(cls.name);
+    }
+    return stream[stateName];
+  };
+  Object.defineProperty(cls.prototype, "autoClose", {
+    get() { return check(this).autoDestroy; },
+    set(value) { check(this).autoDestroy = value; },
+  });
+  Object.defineProperty(cls.prototype, "pending", {
+    get() { return this.fd === null; },
+    configurable: true,
   });
 }
 
-function closeStream(stream, err, cb) {
-  if (stream.fd === null || stream.fd === undefined) {
-    cb(err);
-  } else if (stream[kHandle]) {
-    const handle = stream[kHandle];
-    stream.fd = null;
-    handle.close().then(() => cb(err), (er) => cb(er || err));
-  } else {
-    const fd = stream.fd;
-    stream.fd = null;
-    stream[kFs].close(fd, (er) => cb(er || err));
+function checkReadFs(stream, fs) {
+  validateFunction(fs.read, "options.fs.read");
+}
+// A given fs may write with write, writev or both.
+function checkWriteFs(stream, fs) {
+  const { write, writev } = fs;
+  if (write || !writev) validateFunction(write, "options.fs.write");
+  else stream._write = null;
+  if (writev) validateFunction(writev, "options.fs.writev");
+  else stream._writev = null;
+}
+
+function ReadStream(path, options) {
+  if (!(this instanceof ReadStream)) return new ReadStream(path, options);
+  options = copyOptions(options);
+  if (options.highWaterMark === undefined) options.highWaterMark = 64 * 1024;
+  init(this, path, options, "r", checkReadFs);
+  this.start = options.start;
+  this.end = options.end;
+  this.pos = undefined;
+  if (this.start !== undefined) {
+    validateInteger(this.start, "start", 0);
+    this.pos = this.start;
   }
-}
-
-function destroyImpl(stream, err, cb) {
-  if (stream[kOpening]) {
-    stream.once(kOpenDone, (er) => (er ? cb(err || er) : closeStream(stream, err, cb)));
-  } else if (stream[kIsPerformingIO]) {
-    stream.once(kIoDone, (er) => closeStream(stream, err || er, cb));
-  } else {
-    closeStream(stream, err, cb);
-  }
-}
-
-function whenOpen(stream, fn) {
-  if (stream.fd !== null) return true;
-  stream.once(kOpenDone, (er) => { if (!er) fn(); });
-  return false;
-}
-
-function closeWithCallback(stream, cb) {
-  if (typeof cb === "function") {
-    if (stream.closed) process.nextTick(cb);
-    else {
-      const onClose = () => { stream.removeListener("error", onError); cb(); };
-      const onError = (err) => { stream.removeListener("close", onClose); cb(err); };
-      stream.once("close", onClose);
-      stream.once("error", onError);
+  if (this.end === undefined) {
+    this.end = Infinity;
+  } else if (this.end !== Infinity) {
+    validateInteger(this.end, "end", 0);
+    if (this.start !== undefined && this.start > this.end) {
+      throw new codes.ERR_OUT_OF_RANGE("start", '<= "end" (here: ' + this.end + ")", this.start);
     }
   }
+  this.bytesRead = 0;
+  this[kIsPerformingIO] = false;
+  Readable.call(this, options);
 }
+Object.setPrototypeOf(ReadStream.prototype, Readable.prototype);
+Object.setPrototypeOf(ReadStream, Readable);
+defineAccessors(ReadStream, "_readableState");
 
-export class ReadStream extends Readable {
-  constructor(path, options) {
-    options = copyOptions(options);
-    if (options.highWaterMark === undefined) options.highWaterMark = 64 * 1024;
-    if (options.autoDestroy === undefined) options.autoDestroy = options.autoClose === undefined ? true : options.autoClose;
-    super(options);
-    this[kFs] = fsImpl(options, ["open", "read", "close"]);
+ReadStream.prototype._construct = function _construct(callback) { construct(this, callback); };
+ReadStream.prototype._read = function _read(size) {
+  // Without a position, end counts from the first byte read.
+  const left = this.end - (this.pos !== undefined ? this.pos : this.bytesRead) + 1;
+  size = Math.min(left, size);
+  if (size <= 0) {
+    this.push(null);
+    return;
+  }
+  const buffer = Buffer.allocUnsafeSlow(size);
+  this[kIsPerformingIO] = true;
+  this[kFs].read(this.fd, buffer, 0, size, this.pos, (err, bytesRead) => {
     this[kIsPerformingIO] = false;
-    this[kOpening] = false;
-    this.fd = null;
-    this.path = toPath(path);
-    this.flags = options.flags === undefined ? "r" : options.flags;
-    this.mode = options.mode === undefined ? 0o666 : options.mode;
-    const hasFd = importFd(this, options);
-    this.start = options.start;
-    this.end = options.end === undefined ? Infinity : options.end;
-    this.pos = undefined;
-    this.bytesRead = 0;
-    if (this.start !== undefined) {
-      validateInteger(this.start, "start", 0);
-      this.pos = this.start;
-    }
-    if (this.end !== Infinity) {
-      validateInteger(this.end, "end", 0);
-      if (this.start !== undefined && this.start > this.end) {
-        throw outOfRange("start", '<= "end" (here: ' + this.end + ")", this.start);
-      }
-    }
-    this.autoClose = options.autoClose === undefined ? true : options.autoClose;
-    // As Node's _construct, the open runs even if the stream is destroyed
-    // first: destroy() waits for it, then closes the fd.
-    if (!hasFd) { this[kOpening] = true; process.nextTick(() => openStream(this)); }
-  }
-  get pending() { return this.fd === null; }
-  _read(n) {
-    if (!whenOpen(this, () => this._read(n))) return;
-    n = this.pos !== undefined ? Math.min(this.end - this.pos + 1, n) : Math.min(this.end - this.bytesRead + 1, n);
-    if (n <= 0) {
-      this.push(null);
+    // destroy() is waiting for the read to be over.
+    if (this.destroyed) {
+      this.emit(kIoDone, err);
       return;
     }
-    const buf = Buffer.allocUnsafeSlow ? Buffer.allocUnsafeSlow(n) : Buffer.alloc(n);
-    this[kIsPerformingIO] = true;
-    const done = (er, bytesRead) => {
-      this[kIsPerformingIO] = false;
-      if (this.destroyed) {
-        this.emit(kIoDone, er);
-        return;
-      }
-      if (er) {
-        if (this.autoClose) this.destroy(er);
-        else this.emit("error", er);
-      } else if (bytesRead > 0) {
-        if (this.pos !== undefined) this.pos += bytesRead;
-        this.bytesRead += bytesRead;
-        this.push(bytesRead !== buf.length ? Buffer.from(buf.subarray(0, bytesRead)) : buf);
-      } else {
-        this.push(null);
-      }
-    };
-    if (this[kHandle]) {
-      this[kHandle].read(buf, 0, n, this.pos === undefined ? null : this.pos).then((r) => done(null, r.bytesRead), (er) => done(er));
-    } else {
-      this[kFs].read(this.fd, buf, 0, n, this.pos === undefined ? null : this.pos, (er, bytesRead) => done(er, bytesRead));
+    if (err) {
+      errorOrDestroy(this, err);
+      return;
     }
+    if (bytesRead > 0) {
+      if (this.pos !== undefined) this.pos += bytesRead;
+      this.bytesRead += bytesRead;
+      let chunk = buffer;
+      if (bytesRead !== buffer.length) {
+        // Not to keep the unused rest of the buffer alive.
+        chunk = Buffer.allocUnsafeSlow(bytesRead);
+        buffer.copy(chunk, 0, 0, bytesRead);
+      }
+      this.push(chunk);
+    } else {
+      this.push(null);
+    }
+  });
+};
+ReadStream.prototype._destroy = function _destroy(err, callback) { destroy(this, err, callback); };
+ReadStream.prototype.close = function close(callback) {
+  if (typeof callback === "function") finished(this, callback);
+  this.destroy();
+};
+
+function WriteStream(path, options) {
+  if (!(this instanceof WriteStream)) return new WriteStream(path, options);
+  options = copyOptions(options);
+  options.decodeStrings = true;
+  init(this, path, options, "w", checkWriteFs);
+  if (options.flush == null) {
+    this.flush = false;
+  } else {
+    validateBoolean(options.flush, "options.flush");
+    this.flush = options.flush;
   }
-  _destroy(err, cb) { destroyImpl(this, err, cb); }
-  close(cb) {
-    closeWithCallback(this, cb);
-    this.destroy();
+  if (this.flush && options.fs) validateFunction(this[kFs].fsync, "options.fs.fsync");
+  this.start = options.start;
+  this.pos = undefined;
+  if (this.start !== undefined) {
+    validateInteger(this.start, "start", 0);
+    this.pos = this.start;
   }
+  this.bytesWritten = 0;
+  this[kIsPerformingIO] = false;
+  Writable.call(this, options);
+  if (options.encoding) this.setDefaultEncoding(options.encoding);
+}
+Object.setPrototypeOf(WriteStream.prototype, Writable.prototype);
+Object.setPrototypeOf(WriteStream, Writable);
+defineAccessors(WriteStream, "_writableState");
+
+// How often in a row a write may make no progress (zero bytes, or EAGAIN).
+const kMaxRetries = 5;
+
+function noProgress(syscall) {
+  const err = new Error("A system error occurred: undefined returned undefined (undefined)");
+  err.name = "SystemError";
+  err.code = "ERR_SYSTEM_ERROR";
+  err.syscall = syscall;
+  return err;
 }
 
-export class WriteStream extends Writable {
-  constructor(path, options) {
-    options = copyOptions(options);
-    options.decodeStrings = true;
-    if (options.autoDestroy === undefined) options.autoDestroy = options.autoClose === undefined ? true : options.autoClose;
-    super(options);
-    this[kFs] = fsImpl(options, ["open", "write", "writev", "close", "fsync"]);
-    this[kIsPerformingIO] = false;
-    this[kOpening] = false;
-    this.fd = null;
-    this.path = toPath(path);
-    this.flags = options.flags === undefined ? "w" : options.flags;
-    this.mode = options.mode === undefined ? 0o666 : options.mode;
-    this.flush = options.flush == null ? false : !!options.flush;
-    const hasFd = importFd(this, options);
-    this.start = options.start;
-    this.pos = undefined;
-    this.bytesWritten = 0;
-    if (this.start !== undefined) {
-      validateInteger(this.start, "start", 0);
-      this.pos = this.start;
+// writeAll writes all of data, going on after short writes and EAGAIN.
+// With several buffers it uses writev.
+function writeAll(stream, buffers, callback) {
+  const syscall = buffers.length === 1 && stream[kFs].write ? "write" : "writev";
+  let size = 0;
+  for (const b of buffers) size += b.length;
+  let position = stream.pos;
+  if (stream.pos !== undefined) stream.pos += size;
+  let retries = 0;
+  const done = (err, written) => {
+    if (err && err.code === "EAGAIN") {
+      err = null;
+      written = 0;
     }
-    this.autoClose = options.autoClose === undefined ? true : options.autoClose;
-    if (options.encoding) this.setDefaultEncoding(options.encoding);
-    // As Node's _construct, the open runs even if the stream is destroyed
-    // first: destroy() waits for it, then closes the fd.
-    if (!hasFd) { this[kOpening] = true; process.nextTick(() => openStream(this)); }
-  }
-  get pending() { return this.fd === null; }
-  _write(data, encoding, cb) {
-    if (!whenOpen(this, () => this._write(data, encoding, cb))) return;
-    if (typeof data === "string") data = Buffer.from(data, encoding);
-    this[kIsPerformingIO] = true;
-    const done = (er, bytes) => {
-      this[kIsPerformingIO] = false;
-      if (this.destroyed) {
-        cb(er);
-        this.emit(kIoDone, er);
-        return;
+    if (err || stream.destroyed) {
+      callback(err);
+      return;
+    }
+    stream.bytesWritten += written;
+    retries = written ? 0 : retries + 1;
+    size -= written;
+    if (position !== undefined) position += written;
+    if (retries > kMaxRetries) {
+      callback(noProgress(syscall));
+    } else if (size > 0) {
+      if (written) {
+        buffers = [(buffers.length === 1 ? buffers[0] : Buffer.concat(buffers)).subarray(written)];
       }
-      if (er) return cb(er);
-      this.bytesWritten += bytes;
-      cb();
-    };
-    const position = this.pos === undefined ? null : this.pos;
-    if (this[kHandle]) {
-      this[kHandle].write(data, 0, data.length, position).then((r) => done(null, r.bytesWritten), (er) => done(er));
+      write();
     } else {
-      this[kFs].write(this.fd, data, 0, data.length, position, (er, bytes) => done(er, bytes));
+      callback();
     }
-    if (this.pos !== undefined) this.pos += data.length;
-  }
-  _writev(chunks, cb) {
-    if (!whenOpen(this, () => this._writev(chunks, cb))) return;
-    const bufs = chunks.map((c) => (typeof c.chunk === "string" ? Buffer.from(c.chunk, c.encoding) : c.chunk));
-    let size = 0;
-    for (const b of bufs) size += b.length;
-    this[kIsPerformingIO] = true;
-    const done = (er, bytes) => {
-      this[kIsPerformingIO] = false;
-      if (this.destroyed) {
-        cb(er);
-        this.emit(kIoDone, er);
-        return;
-      }
-      if (er) return cb(er);
-      this.bytesWritten += bytes;
-      cb();
-    };
-    const position = this.pos === undefined ? null : this.pos;
-    if (this[kHandle]) {
-      this[kHandle].writev(bufs, position).then((r) => done(null, r.bytesWritten), (er) => done(er));
-    } else if (typeof this[kFs].writev === "function") {
-      this[kFs].writev(this.fd, bufs, position, (er, bytes) => done(er, bytes));
+  };
+  const write = () => {
+    if (syscall === "write") {
+      stream[kFs].write(stream.fd, buffers[0], 0, buffers[0].length, position, done);
     } else {
-      const all = Buffer.concat(bufs);
-      this[kFs].write(this.fd, all, 0, all.length, position, (er, bytes) => done(er, bytes));
+      stream[kFs].writev(stream.fd, buffers, position, done);
     }
-    if (this.pos !== undefined) this.pos += size;
-  }
-  _final(cb) {
-    if (!whenOpen(this, () => this._final(cb))) return;
-    if (!this.flush) return cb();
-    if (this[kHandle]) return this[kHandle].sync().then(() => cb(), cb);
-    this[kFs].fsync(this.fd, (er) => cb(er));
-  }
-  _destroy(err, cb) { destroyImpl(this, err, cb); }
-  close(cb) {
-    if (cb) {
-      if (this.closed) {
-        process.nextTick(cb);
-        return;
-      }
-      this.on("close", cb);
-    }
-    if (!this.autoClose) this.on("finish", this.destroy);
-    this.end();
-  }
-  destroySoon(...args) { return this.end(...args); }
+  };
+  write();
 }
+
+function writeChunks(stream, buffers, callback) {
+  stream[kIsPerformingIO] = true;
+  writeAll(stream, buffers, (err) => {
+    stream[kIsPerformingIO] = false;
+    if (!stream.destroyed) {
+      callback(err);
+      return;
+    }
+    callback(err || new codes.ERR_STREAM_DESTROYED("write"));
+    // destroy() is waiting for the write to be over.
+    stream.emit(kIoDone, err);
+  });
+}
+
+WriteStream.prototype._construct = function _construct(callback) { construct(this, callback); };
+// Writable calls this when it has one chunk, unless a fs without write
+// removed it.
+WriteStream.prototype._write = function _write(data, encoding, callback) {
+  writeChunks(this, [data], callback);
+};
+WriteStream.prototype._writev = function _writev(chunks, callback) {
+  writeChunks(this, chunks.map((c) => c.chunk), callback);
+};
+WriteStream.prototype._destroy = function _destroy(err, callback) { destroy(this, err, callback); };
+WriteStream.prototype.close = function close(callback) {
+  if (callback) {
+    if (this.closed) {
+      process.nextTick(callback);
+      return;
+    }
+    this.on("close", callback);
+  }
+  // Without autoClose, 'finish' alone would leave the file open.
+  if (!this.autoClose) this.on("finish", this.destroy);
+  this.end();
+};
+WriteStream.prototype.destroySoon = Writable.prototype.end;
 
 Object.defineProperty(ReadStream, Symbol.for("noderati.fs.readLines"), {
   value: (input) => createInterface({ input, crlfDelay: Infinity }),
@@ -343,11 +366,8 @@ function linkLazyClass(cls, ...forwards) {
 }
 linkLazyClass(ReadStream, RSForward, FRSForward);
 linkLazyClass(WriteStream, WSForward, FWSForward);
-// Node's fs.ReadStream and fs.WriteStream are functions: callable
-// without new.
-ReadStream = callableClass(ReadStream);
-WriteStream = callableClass(WriteStream);
 
+export { ReadStream, WriteStream };
 export const FileReadStream = ReadStream;
 export const FileWriteStream = WriteStream;
 

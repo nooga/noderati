@@ -256,6 +256,4 @@ var fsValidated = []struct {
 	{"watch", 3},
 	{"watchFile", 3},
 	{"unwatchFile", 2},
-	{"createReadStream", 2},
-	{"createWriteStream", 2},
 }

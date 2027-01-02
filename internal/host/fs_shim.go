@@ -21,7 +21,17 @@ import { validateFunction } from "noderati-internal:validators";
 
 const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
 const kFd = Symbol("kFd");
-const kPending = Symbol("kPending");
+// A FileHandle counts who is using its fd: itself until close(), each
+// operation in flight, and each stream made on it. The fd is closed when
+// the count drops to zero.
+const kRefs = Symbol("kRefs");
+const kRef = Symbol("kRef");
+const kUnref = Symbol("kUnref");
+const kClosing = Symbol("kClosing");
+const kClosed = Symbol("kClosed");
+const kLocked = Symbol("kLocked");
+// What fs.ReadStream and fs.WriteStream ask a FileHandle for.
+const kStreamFs = Symbol.for("noderati.fs.streamFs");
 const kTransferred = Symbol("kTransferred");
 const messaging = globalThis.__noderatiMessaging;
 const kDirPath = Symbol("kDirPath");
@@ -568,15 +578,51 @@ class FileHandle extends EventEmitter {
   constructor(fd) {
     super();
     this[kFd] = fd;
-    this[kPending] = new Set();
+    this[kRefs] = 1;
+    this[kClosing] = null;
+    this[kClosed] = null;
+    this[kLocked] = false;
+  }
+  [kRef]() { this[kRefs]++; }
+  [kUnref]() {
+    if (--this[kRefs] > 0 || this[kFd] === -1) return;
+    const fd = this[kFd], settle = this[kClosed];
+    this[kFd] = -1;
+    try { fs.closeSync(fd); } catch (err) {
+      if (settle) settle.reject(err);
+      return;
+    }
+    if (settle) settle.resolve();
   }
   // Keeps the fd open until op, a promise for an operation on it, is over.
   _use(op) {
-    const pending = this[kPending];
-    pending.add(op);
-    const over = () => pending.delete(op);
+    this[kRef]();
+    const over = () => this[kUnref]();
     op.then(over, over);
     return op;
+  }
+  // The handle as the fs of a stream made on it: the stream calls the
+  // handle's methods, as they are at the time of each call.
+  [kStreamFs](stream) {
+    const handle = this;
+    handle[kRef]();
+    handle.on("close", () => stream.close());
+    return {
+      read(fd, buffer, offset, length, position, cb) {
+        handle.read(buffer, offset, length, position).then((r) => cb(null, r.bytesRead, r.buffer), cb);
+      },
+      write(fd, buffer, offset, length, position, cb) {
+        handle.write(buffer, offset, length, position).then((r) => cb(null, r.bytesWritten, r.buffer), cb);
+      },
+      writev(fd, buffers, position, cb) {
+        handle.writev(buffers, position).then((r) => cb(null, r.bytesWritten, r.buffers), cb);
+      },
+      fsync(fd, cb) { handle.sync().then(() => cb(), cb); },
+      close(fd, cb) {
+        handle[kUnref]();
+        handle.close().then(() => cb(), cb);
+      },
+    };
   }
   get fd() { return this[kFd]; }
   _fd(syscall) {
@@ -590,7 +636,7 @@ class FileHandle extends EventEmitter {
   }
   // What another thread gets when this is on a transfer list.
   [messaging.transferSymbol]() {
-    if (this[kFd] === -1 || this[kPending].size > 0) {
+    if (this[kFd] === -1 || this[kRefs] > 1) {
       throw new DOMException("Cannot transfer FileHandle while in use", "DataCloneError");
     }
     const fd = this[kFd];
@@ -602,13 +648,15 @@ class FileHandle extends EventEmitter {
   async appendFile(data, options) { return this.writeFile(data, options); }
   async chmod(mode) { fs.fchmodSync(this._fd("fchmod"), mode); }
   async chown(uid, gid) { fs.fchownSync(this._fd("fchown"), uid, gid); }
-  async close() {
-    if (this[kFd] === -1) return;
-    const fd = this[kFd];
-    this[kFd] = -1;
-    while (this[kPending].size > 0) await Promise.allSettled(this[kPending]);
-    fs.closeSync(fd);
+  close() {
+    if (this[kFd] === -1) return Promise.resolve();
+    if (this[kClosing]) return this[kClosing];
+    const closing = new Promise((resolve, reject) => { this[kClosed] = { resolve, reject }; });
+    this[kClosing] = closing;
+    this[kUnref]();
+    // Streams made on the handle close themselves on this.
     this.emit("close");
+    return closing;
   }
   async datasync() { fs.fdatasyncSync(this._fd("fdatasync")); }
   async sync() { fs.fsyncSync(this._fd("fsync")); }
@@ -700,27 +748,66 @@ class FileHandle extends EventEmitter {
   async stat(options) { return fs.fstatSync(this._fd("fstat"), options); }
   async truncate(len) { fs.ftruncateSync(this._fd("ftruncate"), len || 0); }
   async utimes(atime, mtime) { fs.futimesSync(this._fd("futime"), atime, mtime); }
-  createReadStream(options) { return fs.createReadStream(null, Object.assign({}, options, { fd: this })); }
-  createWriteStream(options) { return fs.createWriteStream(null, Object.assign({}, options, { fd: this })); }
+  createReadStream(options) { return new fs.ReadStream(undefined, Object.assign({}, options, { fd: this })); }
+  createWriteStream(options) { return new fs.WriteStream(undefined, Object.assign({}, options, { fd: this })); }
   readLines(options) {
     const input = this.createReadStream(options);
     return fs.ReadStream[Symbol.for("noderati.fs.readLines")](input);
   }
-  readableWebStream(options) {
+  readableWebStream(options = {}) {
+    if (options === null || typeof options !== "object") {
+      throw new codes.ERR_INVALID_ARG_TYPE("options", "Object", options);
+    }
+    const { autoClose = false, type } = options;
+    if (typeof autoClose !== "boolean") {
+      throw new codes.ERR_INVALID_ARG_TYPE("options.autoClose", "boolean", autoClose);
+    }
+    if (type !== undefined && type !== "bytes") {
+      process.emitWarning('A non-"bytes" options.type has no effect. A byte-oriented steam is always created.', "ExperimentalWarning");
+    }
+    const state = this[kFd] === -1 ? "closed" : this[kClosing] ? "closing" : this[kLocked] ? "locked" : null;
+    if (state) throw new codes.ERR_INVALID_STATE("The FileHandle is " + state);
+    this[kLocked] = true;
+    this[kRef]();
     const handle = this;
-    const autoClose = options && options.autoClose;
+    let controller, done = false;
+    // Lets go of the handle once, when the stream is over.
+    const finish = () => {
+      if (done) return Promise.resolve();
+      done = true;
+      handle.removeListener("close", onClose);
+      handle[kUnref]();
+      return autoClose ? handle.close() : Promise.resolve();
+    };
+    const end = () => {
+      controller.close();
+      if (controller.byobRequest) controller.byobRequest.respond(0);
+    };
+    const onClose = () => {
+      if (done) return;
+      end();
+      finish();
+    };
+    handle.on("close", onClose);
     return new ReadableStream({
-      async pull(controller) {
-        const buf = Buffer.alloc(16384);
-        const { bytesRead: n } = await handle.read(buf, 0, buf.length, null);
-        if (n === 0) {
-          controller.close();
-          if (autoClose) handle.close();
+      type: "bytes",
+      autoAllocateChunkSize: 16384,
+      start(c) { controller = c; },
+      async pull() {
+        // paserati has no byobRequest yet (nooga/paserati#841).
+        const request = controller.byobRequest;
+        const view = request ? request.view : new Uint8Array(16384);
+        const { bytesRead } = await handle.read(view, 0, view.byteLength, null);
+        if (done) return;
+        if (bytesRead > 0) {
+          if (request) request.respond(bytesRead);
+          else controller.enqueue(view.subarray(0, bytesRead));
           return;
         }
-        controller.enqueue(new Uint8Array(buf.buffer, buf.byteOffset, n));
+        end();
+        await finish();
       },
-      cancel() { if (autoClose) return handle.close(); },
+      cancel() { return finish(); },
     });
   }
   async [Symbol.asyncDispose]() { return this.close(); }
