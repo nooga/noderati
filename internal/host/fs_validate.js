@@ -295,6 +295,12 @@ let warnedExistsSync = false;
 
 // ---- the validators, by export name ------------------------------------
 
+function checkRmdirOptions(options) {
+  if (options === undefined) return;
+  validateObject(options, "options");
+  if (options.recursive !== undefined) validateRecursiveRmdir(options);
+}
+
 export const fs = {
   access(path, mode, callback) {
     if (typeof mode === "function") {
@@ -606,17 +612,13 @@ export const fs = {
       callback = options;
       options = undefined;
     }
-    if (options?.recursive !== undefined) {
-      validateRecursiveRmdir(options);
-    }
+    checkRmdirOptions(options);
     makeCallback(callback);
     getValidatedPath(path);
   },
   rmdirSync(path, options) {
     getValidatedPath(path);
-    if (options?.recursive !== undefined) {
-      validateRecursiveRmdir(options);
-    }
+    checkRmdirOptions(options);
   },
   rm(path, options, callback) {
     if (typeof options === "function") {
@@ -998,3 +1000,27 @@ export function validateIgnore(ignore) {
 }
 
 export { validateOneOf, validateString };
+
+// fs/promises checks the same arguments as the sync calls, and rejects.
+export const promises = {
+  access: fs.accessSync,
+  lstat: fs.lstatSync,
+  mkdir: fs.mkdirSync,
+  readdir: fs.readdirSync,
+  rm: fs.rmSync,
+  rmdir: fs.rmdirSync,
+  stat: fs.statSync,
+  unlink: fs.unlinkSync,
+  // Unlike realpathSync, which takes anything as a string.
+  realpath(path, options) {
+    getOptions(options);
+    getValidatedPath(path);
+  },
+  readFile(path, options) {
+    // A FileHandle was checked when it was opened.
+    if (typeof path === "object" && path !== null && typeof path.fd === "number") return;
+    options = getOptions(options, { flag: "r" });
+    getValidatedPath(path);
+    stringToFlags(options.flag);
+  },
+};
