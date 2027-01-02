@@ -187,21 +187,18 @@ func fsMkdir(path string, opt vm.Value) (string, error) {
 	if !recursive {
 		return "", os.Mkdir(path, perm)
 	}
-	// The path is not cleaned: in a/../b, "a" has to be made too.
-	abs := path
-	if !filepath.IsAbs(abs) {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return "", err
-		}
-		abs = cwd + string(os.PathSeparator) + path
+	// The path is not cleaned, since in a/../b "a" has to be made too, and
+	// not made absolute: in a working directory that has been removed the
+	// system refuses a relative path, and the result is relative.
+	if path == "" {
+		return "", syscall.ENOENT
 	}
 	// A file in the way is EEXIST at the end of the path, ENOTDIR before it.
-	if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+	if st, err := os.Stat(path); err == nil && !st.IsDir() {
 		return "", syscall.EEXIST
 	}
 	first := ""
-	for p := strings.TrimRight(abs, "/"); p != ""; p = strings.TrimRight(p[:strings.LastIndexByte(p, '/')+1], "/") {
+	for p := strings.TrimRight(path, "/"); p != ""; p = strings.TrimRight(p[:strings.LastIndexByte(p, '/')+1], "/") {
 		if _, err := os.Stat(p); err == nil {
 			break
 		}
@@ -210,7 +207,7 @@ func fsMkdir(path string, opt vm.Value) (string, error) {
 			break
 		}
 	}
-	if err := os.MkdirAll(abs, perm); err != nil {
+	if err := os.MkdirAll(path, perm); err != nil {
 		return "", err
 	}
 	return first, nil
