@@ -135,7 +135,15 @@ async function text(stream) {
   let str = "";
   for await (const chunk of iterable(stream)) {
     if (typeof chunk === "string") str += chunk;
-    else str += dec.decode(chunk, { stream: true });
+    else {
+      try {
+        str += dec.decode(chunk, { stream: true });
+      } catch (e) {
+        // Node's TextDecoder names this error; the engine's does not.
+        if (e instanceof TypeError) e.code ??= "ERR_INVALID_ARG_TYPE";
+        throw e;
+      }
+    }
   }
   str += dec.decode(undefined, { stream: false });
   return str;
