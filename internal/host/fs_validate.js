@@ -148,12 +148,16 @@ function getValidMode(mode, type) {
   }
 }
 
+// fs._toUnixTimestamp: the time in seconds. A negative number is now, a
+// negative numeric string is not.
 function toUnixTimestamp(time, name = "time") {
-  if (typeof time === "string" && +time == time) return;
-  if (Number.isFinite(time)) return;
-  if (time instanceof Date) return;
+  if (typeof time === "string" && +time == time) return +time;
+  if (Number.isFinite(time)) return time < 0 ? Date.now() / 1000 : time;
+  if (time instanceof Date) return time.getTime() / 1000;
   throw new ERR_INVALID_ARG_TYPE(name, ["Date", "Time in seconds"], time);
 }
+
+export { toUnixTimestamp as _toUnixTimestamp };
 
 function validateOffsetLengthRead(offset, length, bufferLength) {
   if (offset < 0) {
@@ -816,35 +820,33 @@ export const fs = {
   utimes(path, atime, mtime, callback) {
     makeCallback(callback);
     getValidatedPath(path);
-    toUnixTimestamp(atime);
-    toUnixTimestamp(mtime);
+    return [path, toUnixTimestamp(atime), toUnixTimestamp(mtime), callback];
   },
   utimesSync(path, atime, mtime) {
     getValidatedPath(path);
-    toUnixTimestamp(atime);
-    toUnixTimestamp(mtime);
+    return [path, toUnixTimestamp(atime), toUnixTimestamp(mtime)];
   },
   futimes(fd, atime, mtime, callback) {
-    toUnixTimestamp(atime, "atime");
-    toUnixTimestamp(mtime, "mtime");
+    atime = toUnixTimestamp(atime, "atime");
+    mtime = toUnixTimestamp(mtime, "mtime");
     makeCallback(callback);
     getValidatedFd(fd);
+    return [fd, atime, mtime, callback];
   },
   futimesSync(fd, atime, mtime) {
-    toUnixTimestamp(atime, "atime");
-    toUnixTimestamp(mtime, "mtime");
+    atime = toUnixTimestamp(atime, "atime");
+    mtime = toUnixTimestamp(mtime, "mtime");
     getValidatedFd(fd);
+    return [fd, atime, mtime];
   },
   lutimes(path, atime, mtime, callback) {
     makeCallback(callback);
     getValidatedPath(path);
-    toUnixTimestamp(atime);
-    toUnixTimestamp(mtime);
+    return [path, toUnixTimestamp(atime), toUnixTimestamp(mtime), callback];
   },
   lutimesSync(path, atime, mtime) {
     getValidatedPath(path);
-    toUnixTimestamp(atime);
-    toUnixTimestamp(mtime);
+    return [path, toUnixTimestamp(atime), toUnixTimestamp(mtime)];
   },
   fsync(fd, callback) {
     makeCallback(callback);
