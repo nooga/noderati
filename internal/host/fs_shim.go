@@ -419,7 +419,9 @@ export function cp(src, dest, options, cb) {
 
 export function mkdtempDisposableSync(prefix, options) {
   const path = fs.mkdtempSync(prefix, options);
-  const remove = () => fs.rmSync(path, { recursive: true, force: true });
+  // Resolved now: remove() may run after a chdir.
+  const full = resolvePath(String(path));
+  const remove = () => fs.rmSync(full, { recursive: true, force: true });
   return { path, remove, [Symbol.dispose]: remove };
 }
 
@@ -855,7 +857,8 @@ export async function promises_lutimes(path, atime, mtime) { fs.lutimesSync(path
 export async function promises_mkdtemp(prefix, options) { return fs.mkdtempSync(prefix, options); }
 export async function promises_mkdtempDisposable(prefix, options) {
   const path = fs.mkdtempSync(prefix, options);
-  const remove = async () => { fs.rmSync(path, { recursive: true, force: true }); };
+  const full = resolvePath(String(path));
+  const remove = async () => { fs.rmSync(full, { recursive: true, force: true }); };
   return { path, remove, [Symbol.asyncDispose]: remove };
 }
 export async function promises_opendir(path, options) { return opendirImpl(path, options); }
