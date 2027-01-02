@@ -75,6 +75,7 @@ Object.defineProperty(eos, kCustomPromisify, {
   get() { return promises.finished; },
 });
 Stream.Stream = Stream;
+Stream[Symbol.for("noderati.stream.errorOrDestroy")] = errorOrDestroy;
 Stream._isArrayBufferView = isArrayBufferView;
 Stream._isUint8Array = isUint8Array;
 Stream._uint8ArrayToBuffer = uint8ArrayToBuffer;

@@ -1,0 +1,146 @@
+package host
+
+import "testing"
+
+// The scripts of these tests print the same under real Node v26.
+
+// fs.ReadStream and fs.WriteStream: their argument checks, open() replaced
+// as graceful-fs replaces it, short and refused writes, flush, patched fs
+// functions and FileHandle input.
+func TestFSStreamsMatchNode(t *testing.T) {
+	got := runScriptString(t, `import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "st-"));
+const f = path.join(dir, "f"), w = path.join(dir, "w");
+fs.writeFileSync(f, "hello world");
+const out = [];
+const closed = (s) => new Promise((r) => s.on("close", r));
+const events = (s) => {
+  const seen = [];
+  for (const ev of ["open", "ready", "data", "end", "finish", "error", "close"]) {
+    s.on(ev, (x) => seen.push(ev === "data" ? String(x) : ev === "error" ? "error:" + x.code : ev));
+  }
+  return seen;
+};
+const code = (fn) => { try { fn(); return "ok"; } catch (e) { return e.code; } };
+
+// Constructor checks, called with and without new.
+for (const C of ["ReadStream", "WriteStream"]) {
+  out.push([
+    code(() => fs[C](f, "nope")), code(() => fs[C](f, { encoding: "nope" })), code(() => new fs[C](f, 5)),
+    code(() => new fs[C](5)), code(() => new fs[C](null, { fd: "1" })), code(() => new fs[C](null, { fd: -1 })),
+    code(() => new fs[C](f, { fs: {} })), code(() => new fs[C](f, { fs: { open() {}, read() {}, write() {}, close: 1 } })),
+    code(() => new fs[C](f, { fs: { open() {}, write() {}, writev: "x", close() {} } })),
+    code(() => fs[C].prototype.autoClose),
+  ]);
+}
+
+// A subclass made the old way, as graceful-fs makes them: its open() is used.
+function Old(p) { if (!(this instanceof Old)) return new Old(p); fs.ReadStream.call(this, p); this.tag = 1; }
+Object.setPrototypeOf(Old.prototype, fs.ReadStream.prototype);
+Old.prototype.open = function () {
+  fs.open(this.path, this.flags, this.mode, (err, fd) => { this.fd = fd; this.emit("open", fd); this.read(); });
+};
+let s = Old(f);
+let seen = events(s);
+await closed(s);
+out.push([s instanceof fs.ReadStream, s.tag, seen]);
+s = fs.createReadStream(f);
+s.open = function () { this.emit("error", Object.assign(new Error("x"), { code: "EOPEN" })); };
+seen = events(s);
+await closed(s);
+out.push(seen);
+
+// Short writes go on; EAGAIN and empty writes are retried, but not for ever.
+const calls = [];
+s = fs.createWriteStream(w, { fs: { open: fs.open, close: fs.close, write(fd, b, o, l, p, cb) { calls.push(l); fs.write(fd, b, o, Math.min(l, 3), p, cb); } } });
+seen = events(s);
+s.write("abcdefgh");
+s.end("12345");
+await closed(s);
+out.push([calls, fs.readFileSync(w, "utf8"), s.bytesWritten, seen]);
+let n = 0;
+s = fs.createWriteStream(w, { fs: { open: fs.open, close: fs.close, write(fd, b, o, l, p, cb) { n++; cb(Object.assign(new Error("again"), { code: "EAGAIN" }), 0, b); } } });
+seen = events(s);
+s.end("x");
+await closed(s);
+out.push([n, seen]);
+
+// Functions patched onto fs after the stream is made are the ones used.
+const write = fs.write;
+s = fs.createWriteStream(w);
+fs.write = (...a) => process.nextTick(a[a.length - 1], Object.assign(new Error("BAM"), { code: "EBAM" }));
+seen = events(s);
+s.write("x", (e) => seen.push("cb:" + e.code));
+await closed(s);
+fs.write = write;
+out.push([seen, s.fd]);
+
+// flush syncs after 'finish', before the close.
+const order = [];
+s = fs.createWriteStream(w, { flush: true, fs: { open: fs.open, write: fs.write, fsync(fd, cb) { order.push("fsync"); cb(); }, close(fd, cb) { order.push("close()"); fs.close(fd, cb); } } });
+s.on("finish", () => order.push("finish"));
+s.end("y");
+await closed(s);
+out.push([...order]);
+
+// Streams on a FileHandle use its methods and hold it until they close.
+let h = await fs.promises.open(f);
+h.on("close", () => order.push("handle"));
+const read = h.read;
+let reads = 0;
+h.read = function (...a) { reads++; return read.apply(this, a); };
+order.length = 0;
+s = h.createReadStream();
+seen = events(s);
+await closed(s);
+out.push([seen, reads, h.fd, order, code(() => h.createReadStream())]);
+h = await fs.promises.open(f);
+out.push(code(() => fs.createReadStream(null, { fd: h, fs })));
+s = h.createReadStream();
+seen = events(s);
+const closing = h.close();
+await closing;
+await new Promise((r) => setTimeout(r, 20));
+out.push([seen, h.fd, s.destroyed]);
+const result = JSON.stringify(out);
+result;
+`)
+	want := `[["ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_OUT_OF_RANGE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_THIS"],["ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_VALUE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_OUT_OF_RANGE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE","ERR_INVALID_THIS"],[true,1,["open","hello world","end","close"]],["error:EOPEN","close"],[[8,5,2,5,2],"abcdefgh12345",13,["open","ready","finish","close"]],[6,["open","ready","error:ERR_SYSTEM_ERROR","close"]],[["open","ready","cb:EBAM","error:EBAM","close"],null],["finish","fsync","close()"],[["hello world","end","close"],2,-1,["handle"],"ERR_OUT_OF_RANGE"],"ERR_METHOD_NOT_IMPLEMENTED",[["close"],-1,true]]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// fs.Dir's checks of this and of concurrent operations, and fs.read's of
+// its arguments.
+func TestFSDirAndReadChecksMatchNode(t *testing.T) {
+	got := runScriptString(t, `import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dr-"));
+fs.writeFileSync(path.join(dir, "a"), "1");
+const out = [];
+const code = (fn) => { try { fn(); return "ok"; } catch (e) { return e.code; } };
+out.push([code(() => new fs.Dir()), code(() => fs.Dir.prototype.path)]);
+let d = fs.opendirSync(dir);
+out.push([d.path === dir, code(() => d.constructor.prototype.path), code(() => d.read("x")), code(() => d.close("x"))]);
+const p = d.read();
+out.push([code(() => d.readSync()), code(() => d.closeSync())]);
+out.push((await p).name);
+out.push(code(() => d.closeSync()));
+out.push([code(() => d.read(() => {})), await d.read().catch((e) => e.code), await d.close().catch((e) => e.code)]);
+out.push(await new Promise((r) => d.close((e) => r(e.code))));
+// FileHandle reads check their position, and fs.read wants its callback.
+const h = await fs.promises.open(path.join(dir, "a"));
+out.push([code(() => fs.read(h.fd, Buffer.alloc(1), 0, 1, 0)), code(() => fs.read(h.fd, { buffer: null }, () => {}))]);
+await h.close();
+const result = JSON.stringify(out);
+result;
+`)
+	want := `[["ERR_MISSING_ARGS","ERR_INVALID_THIS"],[true,"ERR_INVALID_THIS","ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE"],["ERR_DIR_CONCURRENT_OPERATION","ERR_DIR_CONCURRENT_OPERATION"],"a","ok",["ERR_DIR_CLOSED","ERR_DIR_CLOSED","ERR_DIR_CLOSED"],"ERR_DIR_CLOSED",["ERR_INVALID_ARG_TYPE","ERR_INVALID_ARG_TYPE"]]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
