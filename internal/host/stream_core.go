@@ -95,6 +95,14 @@ function invalidArgTypeMessage(name, expected, actual) {
   return msg + ". Received " + determineSpecificType(actual);
 }
 
+function presetEvents(stream, names) {
+  if (stream._events !== undefined && stream._events !== Object.getPrototypeOf(stream)._events) return;
+  const events = Object.create(null);
+  for (const name of names) events[name] = undefined;
+  stream._events = events;
+  stream._eventsCount = 0;
+  stream[Symbol.for("noderati.events.shapeMode")] = true;
+}
 function makeNodeError(Base, code, format) {
   const NodeError = class extends Base {
     constructor(...args) {
