@@ -518,3 +518,35 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// The emitter keeps _eventsCount rather than recounting, and
+// removeAllListeners(name) forgets that name's place in eventNames().
+func TestStreamEventCountMatchesNode(t *testing.T) {
+	got := runScriptString(t, `
+import { EventEmitter } from "events";
+import { Readable } from "stream";
+const out = [];
+const f = () => {};
+const show = (e) => out.push(e.eventNames().join(), e._eventsCount);
+const s = new Readable({ read() {} });
+s.on("foo", f).on("data", f);
+s.removeAllListeners("data").on("bar", f).on("data", f);
+show(s);
+s.removeListener("foo", f); s.on("foo", f); show(s);
+const w = new Readable({ read() {} });
+w.on("removeListener", f).on("foo", f).on("data", f);
+w.removeAllListeners("data"); w.on("bar", f).on("data", f); show(w);
+w.removeAllListeners(); show(w);
+const o = { on: EventEmitter.prototype.on, removeListener: EventEmitter.prototype.removeListener };
+o.on("a", f).on("b", f); o.removeListener("a", f); out.push(o._eventsCount);
+const n = new EventEmitter();
+n._events = { __proto__: null, a: [f] }; n._eventsCount = undefined;
+n.on("b", f); n.removeListener("b", f); out.push(String(n._eventsCount), n.listenerCount("a"));
+const result = JSON.stringify(out);
+result;
+`)
+	want := `["foo,bar,data",3,"bar,data,foo",3,"data,removeListener,foo,bar",4,"",0,1,"NaN",1]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
