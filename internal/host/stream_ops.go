@@ -440,6 +440,9 @@ function newReadableStreamFromStreamReadable(streamReadable, options) {
     throw new ERR_INVALID_ARG_TYPE("streamReadable", "stream.Readable", streamReadable);
   }
   validateObject(options, "options");
+  if (options.type !== undefined && options.type !== "bytes") {
+    throw new ERR_INVALID_ARG_VALUE("options.type", options.type, "must be one of: 'bytes', undefined");
+  }
   const isBYOB = options.type === "bytes";
   let controller;
   let wasCanceled = false;
@@ -489,7 +492,9 @@ function newReadableStreamFromStreamReadable(streamReadable, options) {
     streamReadable.on("data", function onData(chunk) {
       if (Buffer.isBuffer(chunk) && !objectMode) chunk = new Uint8Array(chunk);
       controller.enqueue(chunk);
-      if (controller.desiredSize <= 0) streamReadable.pause();
+      // The engine's controller has no desiredSize yet (nooga/paserati#844):
+      // then wait for pull() after each chunk.
+      if (!(controller.desiredSize > 0)) streamReadable.pause();
     });
   }
   return readableStream;
