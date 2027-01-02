@@ -16,14 +16,18 @@ import (
 const fsExtraShim = `import fs, { Dir as DirForward, Utf8Stream as Utf8StreamForward } from "fs";
 import { EventEmitter } from "events";
 import { resolve as resolvePath, dirname, join } from "path";
+import { codes } from "noderati-internal:errors";
+import { validateFunction } from "noderati-internal:validators";
 
 const constants = { errno: { EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 } };
 const kFd = Symbol("kFd");
 const kPending = Symbol("kPending");
 const kTransferred = Symbol("kTransferred");
 const messaging = globalThis.__noderatiMessaging;
+const kDirPath = Symbol("kDirPath");
 const kDirEntries = Symbol("kDirEntries");
 const kDirClosed = Symbol("kDirClosed");
+const kDirPending = Symbol("kDirPending");
 
 // linkLazyClass splices the placeholder prototypes of fs's lazy
 // named-export forwarders (fs_shim.go installLazyJSClasses) into cls's
@@ -41,11 +45,7 @@ function linkLazyClass(cls, ...forwards) {
 }
 function nextTick(fn, ...args) { process.nextTick(() => fn(...args)); }
 function maybeCallback(cb) {
-  if (typeof cb !== "function") {
-    const err = new TypeError('The "cb" argument must be of type function. Received ' + (cb === undefined ? "undefined" : typeof cb));
-    err.code = "ERR_INVALID_ARG_TYPE";
-    throw err;
-  }
+  validateFunction(cb, "cb");
   return cb;
 }
 // callbackify runs a synchronous body and reports to a Node-style
@@ -128,53 +128,81 @@ async function writeAllAsync(fd, buf) {
 // ---------- Dir ----------
 
 function dirClosedError() {
-  return codeError(Error, "ERR_DIR_CLOSED", "Directory handle was closed");
+  return new codes.ERR_DIR_CLOSED();
+}
+
+// checkDir: Dir's methods want a Dir as this.
+function checkDir(dir) {
+  if (dir === null || typeof dir !== "object" || dir[kDirEntries] === undefined) {
+    throw new codes.ERR_INVALID_THIS("Dir");
+  }
+}
+
+// The sync methods refuse while an asynchronous one is under way.
+function checkIdle(dir) {
+  if (dir[kDirPending] > 0) throw new codes.ERR_DIR_CONCURRENT_OPERATION();
 }
 
 export class Dir {
-  constructor(path, entries, options) {
-    this[kDirEntries] = entries;
+  constructor(handle, path) {
+    // Node's takes the native directory handle; here its entries.
+    if (handle == null) throw new codes.ERR_MISSING_ARGS("handle");
+    this[kDirEntries] = handle;
     this[kDirClosed] = false;
-    this._path = path;
-    this._options = options || {};
+    this[kDirPending] = 0;
+    this[kDirPath] = path;
   }
-  get path() { return this._path; }
+  get path() {
+    checkDir(this);
+    return this[kDirPath];
+  }
   readSync() {
+    checkDir(this);
     if (this[kDirClosed]) throw dirClosedError();
+    checkIdle(this);
     return this[kDirEntries].length ? this[kDirEntries].shift() : null;
   }
   read(cb) {
     if (cb === undefined) {
-      try { return Promise.resolve(this.readSync()); } catch (e) { return Promise.reject(e); }
+      return new Promise((resolve, reject) => this.read((err, ent) => (err ? reject(err) : resolve(ent))));
     }
+    checkDir(this);
     maybeCallback(cb);
-    let ent = null, err = null;
-    try { ent = this.readSync(); } catch (e) { err = e; }
-    nextTick(() => err ? cb(err) : cb(null, ent));
+    if (this[kDirClosed]) throw dirClosedError();
+    const ent = this[kDirEntries].length ? this[kDirEntries].shift() : null;
+    this[kDirPending]++;
+    nextTick(() => {
+      this[kDirPending]--;
+      cb(null, ent);
+    });
   }
   closeSync() {
+    checkDir(this);
     if (this[kDirClosed]) throw dirClosedError();
+    checkIdle(this);
     this[kDirClosed] = true;
     this[kDirEntries] = [];
   }
   close(cb) {
     if (cb === undefined) {
-      try { this.closeSync(); return Promise.resolve(); } catch (e) { return Promise.reject(e); }
+      return new Promise((resolve, reject) => this.close((err) => (err ? reject(err) : resolve())));
     }
+    checkDir(this);
     maybeCallback(cb);
-    let err = null;
-    try { this.closeSync(); } catch (e) { err = e; }
+    const err = this[kDirClosed] ? dirClosedError() : null;
+    this[kDirClosed] = true;
+    this[kDirEntries] = [];
     nextTick(() => cb(err));
   }
   async *entries() {
     try {
       for (;;) {
-        const ent = this.readSync();
+        const ent = await this.read();
         if (ent === null) break;
         yield ent;
       }
     } finally {
-      if (!this[kDirClosed]) this.closeSync();
+      if (!this[kDirClosed]) await this.close();
     }
   }
   [Symbol.asyncIterator]() { return this.entries(); }
@@ -198,7 +226,7 @@ function opendirImpl(path, options) {
     }
     throw e;
   }
-  return new Dir(path, entries, opts);
+  return new Dir(entries, path);
 }
 export function opendirSync(path, options) { return opendirImpl(path, options); }
 export function opendir(path, ...rest) { callbackify((p, o) => opendirImpl(p, o), [path, ...rest]); }
