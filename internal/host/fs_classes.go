@@ -93,17 +93,29 @@ func buildStatsBaseProto(vmInst *vm.VM) *vm.PlainObject {
 		{"isDirectory", sIFDIR}, {"isFile", sIFREG}, {"isBlockDevice", sIFBLK}, {"isCharacterDevice", sIFCHR},
 		{"isSymbolicLink", sIFLNK}, {"isFIFO", sIFIFO}, {"isSocket", sIFSOCK},
 	} {
-		want := e.bits
+		want, method := e.bits, e.name
 		proto.SetOwn(e.name, vm.NewNativeFunction(0, false, e.name, func(_ []vm.Value) (vm.Value, error) {
-			obj := vmInst.GetThis().AsPlainObject()
-			if obj == nil {
-				return vm.False, nil
+			this := vmInst.GetThis()
+			if !this.IsObject() {
+				return vm.Undefined, vmInst.NewTypeError(method + " called on a value that is not a Stats object")
 			}
-			modeVal, _ := obj.Get("mode")
+			modeVal, err := vmInst.GetProperty(this, "mode")
+			if err != nil {
+				return vm.Undefined, err
+			}
 			return vm.BooleanValue(valueUint(modeVal)&sIFMT == want), nil
 		}))
 	}
 	return proto
+}
+
+// thisPlainObject is the receiver, or nil if it is not a plain object.
+// AsPlainObject panics on anything else.
+func thisPlainObject(vmInst *vm.VM) *vm.PlainObject {
+	if this := vmInst.GetThis(); this.Type() == vm.TypeObject {
+		return this.AsPlainObject()
+	}
+	return nil
 }
 
 // buildStatsProto builds Stats.prototype / BigIntStats.prototype: lazy
@@ -118,7 +130,7 @@ func buildStatsProto(vmInst *vm.VM, base *vm.PlainObject) *vm.PlainObject {
 	for _, name := range []string{"atime", "mtime", "ctime", "birthtime"} {
 		field := name
 		getter := vm.NewNativeFunction(0, false, "get "+field, func(_ []vm.Value) (vm.Value, error) {
-			obj := vmInst.GetThis().AsPlainObject()
+			obj := thisPlainObject(vmInst)
 			if obj == nil {
 				return vm.Undefined, nil
 			}
@@ -128,7 +140,7 @@ func buildStatsProto(vmInst *vm.VM, base *vm.PlainObject) *vm.PlainObject {
 			return date, nil
 		})
 		setter := vm.NewNativeFunction(1, false, "set "+field, func(args []vm.Value) (vm.Value, error) {
-			if obj := vmInst.GetThis().AsPlainObject(); obj != nil {
+			if obj := thisPlainObject(vmInst); obj != nil {
 				obj.DefineOwnProperty(field, argAt(args, 0), &yes, &yes, &yes)
 			}
 			return vm.Undefined, nil
@@ -140,7 +152,7 @@ func buildStatsProto(vmInst *vm.VM, base *vm.PlainObject) *vm.PlainObject {
 	for _, name := range []string{"atime", "mtime", "ctime", "birthtime"} {
 		field := name
 		getter := vm.NewNativeFunction(0, false, "get "+field+"Instant", func(_ []vm.Value) (vm.Value, error) {
-			obj := vmInst.GetThis().AsPlainObject()
+			obj := thisPlainObject(vmInst)
 			if obj == nil {
 				return vm.Undefined, nil
 			}
@@ -156,11 +168,14 @@ func buildStatsProto(vmInst *vm.VM, base *vm.PlainObject) *vm.PlainObject {
 		proto.DefineAccessorProperty(field+"Instant", getter, true, vm.Undefined, false, &yes, &yes)
 	}
 	proto.SetOwn("_checkModeProperty", vm.NewNativeFunction(1, false, "_checkModeProperty", func(args []vm.Value) (vm.Value, error) {
-		obj := vmInst.GetThis().AsPlainObject()
-		if obj == nil {
-			return vm.False, nil
+		this := vmInst.GetThis()
+		if !this.IsObject() {
+			return vm.Undefined, vmInst.NewTypeError("_checkModeProperty called on a value that is not a Stats object")
 		}
-		modeVal, _ := obj.Get("mode")
+		modeVal, err := vmInst.GetProperty(this, "mode")
+		if err != nil {
+			return vm.Undefined, err
+		}
 		return vm.BooleanValue(valueUint(modeVal)&sIFMT == valueUint(argAt(args, 0))), nil
 	}))
 	return proto
@@ -311,7 +326,11 @@ func buildDirentProto(vmInst *vm.VM, typeSym vm.Value) *vm.PlainObject {
 	} {
 		want := float64(e.typ)
 		proto.SetOwnNonEnumerable(e.name, vm.NewNativeFunction(0, false, e.name, func(_ []vm.Value) (vm.Value, error) {
-			obj := vmInst.GetThis().AsPlainObject()
+			this := vmInst.GetThis()
+			if this.IsUndefined() || this.Type() == vm.TypeNull {
+				return vm.Undefined, vmInst.NewTypeError("Cannot read properties of " + this.ToString())
+			}
+			obj := thisPlainObject(vmInst)
 			if obj == nil {
 				return vm.False, nil
 			}

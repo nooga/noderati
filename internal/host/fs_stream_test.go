@@ -237,3 +237,23 @@ result;
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// A receiver or option that is not an object throws or is ignored. Both used
+// to panic in the VM.
+func TestFSNonObjectReceiversAndOptions(t *testing.T) {
+	got := runScriptString(t, `
+		import fs from "node:fs";
+		const out = [];
+		for (const v of ["x", 1, undefined, null]) {
+			try { out.push(fs.Stats.prototype.isFile.call(v)); } catch (e) { out.push(e.name); }
+			try { out.push(fs.Dirent.prototype.isFile.call(v)); } catch (e) { out.push(e.name); }
+		}
+		out.push(await new Promise((r) => fs.readdir(".", "hex", (e) => r(e))));
+		const result = JSON.stringify(out);
+		result;
+	`)
+	want := `["TypeError",false,"TypeError",false,"TypeError","TypeError","TypeError","TypeError",null]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
